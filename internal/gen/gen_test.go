@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/sr/srfake"
+
 	"kafka101/internal/chaos"
 	"kafka101/internal/ledger"
+	"kafka101/internal/schema"
 	"kafka101/internal/sim"
 	"kafka101/internal/sink"
 )
@@ -31,6 +34,10 @@ func (m *memSink) Send(_ context.Context, _, v []byte, ack sink.Ack) {
 func (m *memSink) Close() error { return nil }
 
 func generate(t *testing.T, d chaos.Dials, limit int64) (*memSink, []ledger.Row) {
+	return generateWith(t, JSON{}, d, limit)
+}
+
+func generateWith(t *testing.T, enc Encoding, d chaos.Dials, limit int64) (*memSink, []ledger.Row) {
 	t.Helper()
 	board, err := chaos.NewBoard(d)
 	if err != nil {
@@ -43,6 +50,7 @@ func generate(t *testing.T, d chaos.Dials, limit int64) (*memSink, []ledger.Row)
 	}
 	s := &memSink{}
 	g := New(sim.NewWorld(1, 100, 2), board, s, lw)
+	g.Encoding = enc
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	g.Run(ctx, limit)
@@ -110,5 +118,37 @@ func TestLateEventsKeepTheirEventTime(t *testing.T) {
 		if r.Kind != ledger.Late {
 			t.Fatalf("kind %s, want late", r.Kind)
 		}
+	}
+}
+
+func TestAvro(t *testing.T) {
+	reg := srfake.New()
+	defer reg.Close()
+	enc, err := schema.NewEncoder(reg.URL(), schema.Subject("game.events"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec, err := schema.NewDecoder(reg.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, rows := generateWith(t, enc, chaos.Dials{Rate: 20000, SchemaVersion: 2, PoisonRatio: 0.2}, 500)
+	poison := 0
+	for i, v := range s.vals {
+		ev, err := dec.Decode(context.Background(), v)
+		switch {
+		case rows[i].Kind == ledger.Poison:
+			poison++
+			if err == nil && ev.Amount >= 0 {
+				t.Fatalf("row %d: poison decoded as a sound event: %+v", i, ev)
+			}
+		case err != nil:
+			t.Fatalf("row %d: %v", i, err)
+		case ev.EventID != rows[i].EventID || ev.SchemaVersion != 2 || ev.Platform == "":
+			t.Fatalf("row %d: decoded %+v, ledger %+v", i, ev, rows[i])
+		}
+	}
+	if poison < 50 || poison > 150 {
+		t.Errorf("%d poison records of 500 at ratio 0.2", poison)
 	}
 }

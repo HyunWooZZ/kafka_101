@@ -1,0 +1,72 @@
+{
+  "type": "record",
+  "name": "GameEvent",
+  "namespace": "studio",
+  "doc": "One event from a Partition Studio game server. Schema version 2: adds platform.",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "doc": "login, match_start, match_end, purchase, or logout"
+    },
+    {
+      "name": "player_id",
+      "type": "string"
+    },
+    {
+      "name": "server_id",
+      "type": "string"
+    },
+    {
+      "name": "session_id",
+      "type": "string"
+    },
+    {
+      "name": "event_time",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      }
+    },
+    {
+      "name": "match_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "result",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "win or lose, on match_end"
+    },
+    {
+      "name": "item_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "amount",
+      "type": "long",
+      "doc": "Price paid in cents on purchase, 0 otherwise. Finance sums it."
+    },
+    {
+      "name": "platform",
+      "type": "string",
+      "default": "unknown",
+      "doc": "pc, ios, or android"
+    }
+  ]
+}
