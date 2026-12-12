@@ -10,7 +10,21 @@ on:
   workflow_dispatch:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet and unit tests
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::run gofmt"; exit 1; }
+          go vet ./...
+          go test ./...
+
   verify:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -35,6 +49,9 @@ jobs:
 
       - name: Start cluster
         run: make up
+
+      - name: quest doctor
+        run: bin/quest doctor
 
       - name: Verify ${{ matrix.level }}
         run: scripts/verify-level.sh ${{ matrix.level }}

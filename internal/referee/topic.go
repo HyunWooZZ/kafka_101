@@ -30,6 +30,12 @@ type Report struct {
 	SLI         map[string]float64 `json:"sli"`
 }
 
+// SLINames lists every SLI a Report carries, for validating level files.
+var SLINames = []string{
+	"lost_events", "duplicate_events", "unparseable_events", "delivered_ratio",
+	"latency_p50_ms", "latency_p99_ms", "latency_max_ms",
+}
+
 // PartitionStats shows where latency came from: a slow partition usually
 // points at its leader broker.
 type PartitionStats struct {
