@@ -8,3 +8,10 @@ partial  L2-3  fail
 # final: the reference solution.
 final    L2-2  pass
 final    L2-3  pass
+# Regression: a normal-day quest right after a boss fight must not inherit
+# the restarted broker's slowness (seen as p99 ~10 s before quest waited for
+# replicas to exist on disk).
+final    L2-3  pass
+final    L2-2  pass
+final    L2-3  pass
+final    L2-2  pass
