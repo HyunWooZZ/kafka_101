@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        level: [L2-event-night]
+        level: [L1-first-events, L2-event-night, L3-the-dashboard-lies, L4-the-payment-topic, L5-exactly-once]
     steps:
       - uses: actions/checkout@v4
 
@@ -60,11 +60,21 @@ jobs:
       - name: Smoke-test guide commands (L2-1)
         if: matrix.level == 'L2-event-night'
         run: |
-          kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-topics.sh \
+          kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh \
             --bootstrap-server localhost:9092 --create --topic perf --partitions 6 --replication-factor 3
-          kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-producer-perf-test.sh \
+          kubectl -n kafka exec studio-broker-0 -- bin/kafka-producer-perf-test.sh \
             --topic perf --num-records 20000 --record-size 1024 --throughput -1 \
             --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=5 compression.type=lz4
+
+      - name: Smoke-test guide commands (L5-1)
+        if: matrix.level == 'L5-exactly-once'
+        run: |
+          kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh \
+            --bootstrap-server localhost:9092 list
+          for iso in read_uncommitted read_committed; do
+            kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+              --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level $iso | wc -l
+          done
 
       - name: Cluster state on failure
         if: failure()
@@ -72,3 +82,5 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl -n kafka describe kafka studio || true
           kubectl -n kafka logs deployment/strimzi-cluster-operator --tail=100 || true
+          kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments || true
+          kubectl -n kafka logs studio-controller-3 --tail=300 | grep -iE 'unclean|elr|eligible|fenc' | tail -60 || true

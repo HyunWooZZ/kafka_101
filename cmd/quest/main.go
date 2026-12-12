@@ -26,12 +26,16 @@ import (
 // did not pass, so scripts and CI can tell it apart from a broken environment.
 var errNotPassed = errors.New("quest not passed")
 
+// errPrepared makes `quest check` exit with status 3 when it only set up
+// something for the learner to do (or asked for a prediction first).
+var errPrepared = errors.New("quest prepared")
+
 // Per-broker NodePorts of the lab cluster (see k8s/kafka.yaml).
 var brokers = []string{"localhost:30093", "localhost:30094", "localhost:30095"}
 
 func newCluster() *quest.Cluster {
 	return &quest.Cluster{
-		Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3,
+		Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "broker", Nodes: 3,
 		Logf: func(format string, a ...any) { fmt.Printf(format, a...) },
 	}
 }
@@ -40,6 +44,9 @@ func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, errNotPassed) {
 			os.Exit(2)
+		}
+		if errors.Is(err, errPrepared) {
+			os.Exit(3)
 		}
 		fmt.Fprintln(os.Stderr, "quest:", err)
 		os.Exit(1)
@@ -195,9 +202,12 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 		Out:     os.Stdout,
 	}
 	r := prog.Record(q.ID)
-	passed, sli, err := runner.Check(ctx, l, q)
+	passed, prepared, sli, err := runner.Check(ctx, l, q)
 	if err != nil {
 		return err
+	}
+	if prepared {
+		return errPrepared
 	}
 	r.Attempts++
 	if sli != nil {

@@ -1,0 +1,161 @@
+id: L3
+act: 1
+title: The Dashboard Lies
+book: "Ch. 4 Kafka Consumers"
+guide: docs/levels/L3-the-dashboard-lies.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the live-ops team, who watch the player dashboard during events:
+  - Every purchase and finished match is counted exactly once in player_stats.
+  - The dashboard is never more than 30 seconds behind the game, even while consumer pods restart.
+
+quests:
+  - id: L3-1
+    type: tutorial
+    title: Who reads which partition
+    points: 10
+    goal: |
+      Run the starter consumer as 1, then 3, then 7 instances in the same group, and watch
+      the partition assignment with kafka-consumer-groups.sh. Commands are in the guide.
+    predict: ["L3-1 Prediction"]
+    answer: ["L3-1 Observation"]
+    review: |
+      A partition is read by exactly one member of a group at a time, so a group can use at most
+      as many consumers as the topic has partitions; extra members sit idle as standbys.
+      Every join or leave triggers a rebalance. With the classic protocol the group stops while
+      assignments are recomputed; cooperative rebalancing and the new consumer protocol (KIP-848)
+      move only the partitions that need to move.
+
+  - id: L3-2
+    type: mission
+    title: Make the dashboard honest
+    points: 30
+    goal: |
+      Fill in the TODO(L3-2) items in levels/L3-the-dashboard-lies/consumer/main.go.
+      Two instances must keep up with Event Night traffic, and duplicates sent by the
+      game servers must count once.
+    predict: ["L3-2 Prediction"]
+    run:
+      kind: consumer
+      program: ./levels/L3-the-dashboard-lies/consumer
+      instances: 2
+      group: dashboard
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 60000
+      rate: 3000
+      seed: 21
+      duplicate_ratio: 0.02
+      drain_timeout: 60s
+      timeout: 150s
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA says every purchase and match is counted.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA says exactly once, even though the game servers deliver some events twice.
+      - sli: drain_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: On a normal night we must use at most half of the 30 s SLA, leaving the rest for restarts.
+    hints:
+      - "Two problems, two fixes. For speed: one instance owns several partitions, and records in different partitions have no order between them. For duplicates: how can the database tell that it has already applied an event_id?"
+      - "Docs: FetchPartition and EachPartition in franz-go (https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Fetches.EachPartition), PostgreSQL INSERT ... ON CONFLICT DO NOTHING with the command tag's RowsAffected, and studio.EnsureSchema for creating your own table when several instances start at once."
+      - "Pseudocode: after each poll, process every partition's records in its own goroutine (in order within the partition) and wait for all of them; for each event, in one transaction insert its event_id into a table of applied events and update player_stats only if that insert added a row."
+    review: |
+      Parallelism in Kafka is per partition: order is guaranteed only within a partition, so process
+      partitions concurrently and records within a partition sequentially. Upstream at-least-once
+      delivery means consumers must be idempotent: record what was applied in the same transaction
+      as the effect, so a retry finds it and does nothing.
+
+  - id: L3-3
+    type: boss
+    title: "Rolling restart at peak"
+    points: 50
+    goal: |
+      Three instances run during peak traffic. One of them crashes (SIGKILL), comes back, and crashes
+      again while it is still catching up, like a pod in a crash loop; then another one crashes.
+      Keep the SLA.
+    predict: ["L3-3 Prediction"]
+    answer: ["L3-3 Retrospective"]
+    run:
+      kind: consumer
+      program: ./levels/L3-the-dashboard-lies/consumer
+      instances: 3
+      group: dashboard
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 75000
+      rate: 3000
+      seed: 33
+      duplicate_ratio: 0.02
+      drain_timeout: 90s
+      timeout: 200s
+    chaos:
+      # Instance 0 crashes, comes back with a backlog, and crashes again while
+      # it is catching up (a crash loop). Then instance 1 crashes once.
+      - {at: 6s, action: kill_instance, target: 0}
+      - {at: 9s, action: start_instance, target: 0}
+      - {at: 11s, action: kill_instance, target: 0}
+      - {at: 14s, action: start_instance, target: 0}
+      - {at: 18s, action: kill_instance, target: 1}
+      - {at: 21s, action: start_instance, target: 1}
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: events
+        why: A crash must not lose events, even ones the crashed instance had already read.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: events
+        why: Records read again after a crash must not count twice.
+      - sli: drain_seconds
+        op: "<="
+        target: 30
+        unit: s
+        why: The SLA allows 30 s behind the game, restarts included.
+    hints:
+      - "Two things go wrong after a crash. Some offsets may be committed for records nobody finished. And the group may not notice the dead member for a long time: how long is the default session timeout, and what happens to that member's partitions meanwhile?"
+      - "Docs: DisableAutoCommit, CommitUncommittedOffsets, BlockRebalanceOnPoll, SessionTimeout, and InstanceID (static membership, KIP-345) in https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupOpt. Book chapter 4: 'Commits and Offsets' and 'Static Group Membership'."
+      - "Pseudocode: turn off autocommit; commit only after every record of a poll is applied; block rebalances while a poll is being processed; give each instance a stable group.instance.id so a restarted pod gets its partitions back at once."
+    review: |
+      A committed offset is a promise: everything before it is done. Commit after processing, never before,
+      and accept that a crash replays the uncommitted tail (your idempotent apply makes that harmless).
+      A crashed member keeps its partitions until its session expires; static membership lets a restarted
+      instance with the same group.instance.id take them back without a rebalance, and a shorter session
+      timeout bounds how long a dead member blocks them.
+      Other options: storing offsets in the database in the same transaction as the effects (exactly-once
+      into the database without deduplication tables), or the new consumer protocol (KIP-848), which
+      reassigns incrementally on the broker side.
+
+  - id: L3-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
+    answer: ["L3-4 Quiz 1", "L3-4 Quiz 2", "L3-4 Quiz 3"]
+    review: |
+      1. No. Members beyond the partition count are idle. Add partitions (which changes key-to-partition
+         mapping for future records) or make each record cheaper to process.
+      2. Lag in records says how much work is waiting; lag in time says how stale the results are, which
+         is what an SLA talks about. Alert on time.
+      3. At-most-once: commit before processing (a crash loses records). At-least-once: commit after
+         processing (a crash replays records, so processing must be idempotent). Exactly-once: offsets and
+         results committed atomically, in Kafka transactions (L5) or in the same database transaction.

@@ -9,6 +9,8 @@
 #   <variant> <quest-id> pass|fail
 # Variant "starter" is the code as shipped. Any other variant is a directory
 # solutions/<level>/<variant>/ whose files are copied over levels/<level>/.
+# If the variant has a setup.sh, it runs first (for quests solved with
+# commands, such as creating or fixing a topic) and is not copied.
 set -euo pipefail
 
 LEVEL="$1"
@@ -24,18 +26,33 @@ fill_notes() {
 }
 
 failures=0
-while read -r variant quest want; do
+ran=0
+# The loop reads expectations on fd 3 and every command gets /dev/null as
+# stdin: a command that reads stdin (kubectl exec -i, for one) would
+# otherwise swallow the remaining expectations and end the loop early.
+while read -r variant quest want <&3; do
   [[ -z "$variant" || "$variant" == \#* ]] && continue
+  ran=$((ran + 1))
   git checkout -q -- "levels/$LEVEL"
   if [[ "$variant" != "starter" ]]; then
-    cp -R "$SOL_DIR/$variant/." "$LEVEL_DIR/"
+    rsync -a --exclude setup.sh "$SOL_DIR/$variant/" "$LEVEL_DIR/"
+    if [[ -f "$SOL_DIR/$variant/setup.sh" ]]; then
+      echo "::group::$variant / $quest setup.sh"
+      bash -euo pipefail "$SOL_DIR/$variant/setup.sh" </dev/null
+      echo "::endgroup::"
+    fi
   fi
   fill_notes
 
   echo "::group::$variant / $quest (want $want)"
   set +e
-  bin/quest check "$quest"
+  bin/quest check "$quest" </dev/null
   code=$?
+  if [[ $code == 3 ]]; then
+    # The quest set up data to inspect; the answer is already in the notes.
+    bin/quest check "$quest" </dev/null
+    code=$?
+  fi
   set -e
   echo "::endgroup::"
 
@@ -50,7 +67,12 @@ while read -r variant quest want; do
     echo "::error::$variant / $quest: got $got, want $want"
     failures=$((failures + 1))
   fi
-done < "$SOL_DIR/expect.txt"
+done 3< "$SOL_DIR/expect.txt"
 
 git checkout -q -- "levels/$LEVEL"
+want_runs=$(grep -cvE '^\s*(#|$)' "$SOL_DIR/expect.txt")
+if [[ $ran != "$want_runs" ]]; then
+  echo "::error::ran $ran of $want_runs expectations"
+  exit 1
+fi
 exit $((failures > 0))

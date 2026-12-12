@@ -1,56 +1,24 @@
-# Kafka Quest 레벨 맵
+# 레벨 맵
 
-> 구조와 채점 방식은 [DESIGN.md](DESIGN.md). 이 문서는 레벨별로 무엇을 배우고 어떤 퀘스트를 깨는지 정리한다.
+> 구조와 채점 방식은 [설계](design.md), 채점 기준은 [SLA, SLO, SLI](../slo.md). 이 문서는 레벨별로 무엇을 배우고 어떤 퀘스트를 깨는지 정리한다.
+> English: [Level map](../curriculum.md)
 > 각 레벨은 **📖 책**(『카프카 핵심 가이드』 2판)을 읽고, **🆕 2026**(책 이후 현업 방식)을 더해, 퀘스트로 확인하는 순서로 진행한다.
 
 퀘스트 기호: 🟢 튜토리얼 · 🔵 미션 · 💀 보스전 · 🧠 퀴즈 · 🗺️ 탐험
 
 ---
 
-## Act 1. 신입 온콜: Kafka 핵심
+## Act 1. 신입 온콜: Kafka 핵심 ✅ 플레이 가능
 
-### L1. 첫 이벤트 · 📖 1~2장
+레벨 가이드는 영어로 되어 있다.
 
-- **🆕 2026**: Kafka 4.x는 KRaft 전용. 컨트롤러 쿼럼과 메타데이터 로그
-- **📕→🆕 달라진 점**: 책의 ZooKeeper 설치·설정 내용은 건너뛴다
-- **퀘스트**
-  - 🟢 3 브로커 클러스터를 띄우고 `game.events` 토픽을 직접 만든다 (파티션 수는 직접 정하고 이유를 적는다)
-  - 🔵 플레이어 `p0000042`의 이벤트가 어느 파티션에 몇 건 있는지 찾는다
-  - 🧠 "Kafka는 메시지 큐인가?" 로그 추상화로 설명하기
-
-### L2. 이벤트 나이트 · 📖 3장 프로듀서
-
-- **🆕 2026**: Kafka 3.0부터 idempotent producer가 기본값(`acks=all`), sticky partitioner, zstd 압축
-- **퀘스트**
-  - 🔵 직접 짠 프로듀서로 초당 N건을 유실 0으로 보낸다 (`linger.ms`, `batch.size`, 압축 튜닝 결과를 표로)
-  - 💀 버스트 중에 브로커 1대가 재시작된다. ledger 기준 유실 0, 중복 0
-  - 🧠 idempotent producer가 막아 주는 중복과 못 막는 중복
-
-### L3. 랙과의 싸움 · 📖 4장 컨슈머
-
-- **🆕 2026**: 새 컨슈머 그룹 프로토콜(KIP-848, `group.protocol=consumer`)은 할당을 브로커가 하고 점진적으로 리밸런스한다
-- **📕→🆕 달라진 점**: 책의 리밸런스 설명(eager / cooperative, 클라이언트 측 할당)은 classic 프로토콜 기준. 두 프로토콜을 같은 장애로 비교한다
-- **다이얼**: `hot_key_ratio`, `duplicate_ratio`
-- **퀘스트**
-  - 🔵 시간 기준 랙 5초 이하 유지 (컨슈머 수와 처리 방식은 자유)
-  - 🔵 중복 이벤트가 섞여도 결과 테이블에는 한 번만 반영 (멱등 처리)
-  - 💀 핫 키가 켜지고 처리가 느려지면서 리밸런스가 폭주한다. classic과 KIP-848 각각에서 처리량 0 구간을 측정하고 해결한다
-
-### L4. 브로커가 죽었다 · 📖 6~7장 내부 구조, 신뢰성
-
-- **퀘스트**
-  - 🟢 `kafka-dump-log.sh`로 세그먼트를 직접 읽고 오프셋, 배치, 압축 확인
-  - 💀 리더 브로커 kill → 쓰기 유지. 2대 kill → 쓰기는 막히고 데이터는 지켜지는 설정을 직접 고른다 (`replication.factor`, `min.insync.replicas`)
-  - 🧠 `RF=3, min.isr=2, acks=all`에서 몇 대 장애까지 쓰기/읽기가 되나
-
-### L5. 결제는 한 번만 · 📖 8장 Exactly-Once
-
-- **🆕 2026**: Transactional Outbox, 트랜잭션 프로듀서와 KIP-848의 조합, Kafka 밖(DB, Iceberg)으로는 EOS가 자동으로 이어지지 않는다는 점
-- **퀘스트**
-  - 🔵 `game.events`에서 구매만 골라 `game.purchases`로 보내는 consume-transform-produce를 트랜잭션으로 구현. 서버별 매출 합계가 ledger와 정확히 일치
-  - 💀 트랜잭션 중간에 프로세스 kill, 같은 `transactional.id`로 좀비 인스턴스 실행 → 결과 불변
-
----
+| 레벨 | 📖 책 | 배우는 것 | 보스전 |
+|---|---|---|---|
+| [L1 First Events](../levels/L1-first-events.md) | 1~2장 | 토픽, 파티션, 오프셋, 키, KRaft | (없음: 명령줄 도구로 플레이어의 이벤트 위치 찾기) |
+| [L2 Event Night](../levels/L2-event-night.md) | 3장 | 프로듀서 버퍼, acks, 멱등성, 전달 타임아웃, 배치 | 트래픽 도중 파티션 리더 크래시 |
+| [L3 The Dashboard Lies](../levels/L3-the-dashboard-lies.md) | 4장 | 컨슈머 그룹, 파티션 단위 병렬 처리, 멱등 쓰기, 커밋 시점, static membership | 피크 시간에 컨슈머 Pod 크래시와 재시작 |
+| [L4 The Payment Topic](../levels/L4-the-payment-topic.md) | 6~7장 | 복제, ISR, high watermark, `min.insync.replicas`, unclean election, 재할당 | 결제가 흐르는 동안 브로커 두 대가 멈추고, 이어서 세 번째가 멈춤 |
+| [L5 Exactly Once](../levels/L5-exactly-once.md) | 8장 | 트랜잭션, consume-transform-produce, `read_committed`, 좀비 펜싱 | 프로세서가 멈췄다가 좀비로 깨어남 |
 
 ## Act 2. 데이터 계약: 스키마 진화
 
@@ -190,10 +158,10 @@
 
 ## 진행 순서와 생성기 버전
 
-| Act | 필요한 생성기 | Compose profile |
+| Act | 필요한 생성기 | 추가 구성 요소 |
 |---|---|---|
-| 1 | v0 (완료) | `core` |
-| 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | `core`, `contract` |
-| 3 | v2: PostgreSQL 마스터 데이터 | + `lake`, `cdc` |
-| 4 | v3 트래픽 곡선, v4 이상 행동 | + `stream` |
-| 5 | v3 | + `ops` |
+| 1 | v0 (완료) | Kafka, PostgreSQL |
+| 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | Schema Registry |
+| 3 | v2: PostgreSQL 마스터 데이터 | MinIO, Lakekeeper, Kafka Connect |
+| 4 | v3 트래픽 곡선, v4 이상 행동 | Flink |
+| 5 | v3 | Prometheus, Grafana |

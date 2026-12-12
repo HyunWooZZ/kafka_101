@@ -1,0 +1,51 @@
+site_name: Kafka Quest
+site_description: Learn Apache Kafka by keeping a game studio's event pipeline alive through injected failures.
+site_url: https://hyunwoozz.github.io/kafka_101/
+repo_url: https://github.com/HyunWooZZ/kafka_101
+repo_name: HyunWooZZ/kafka_101
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - How grading works: slo.md
+  - "Act 1: Kafka fundamentals":
+      - L1 First Events: levels/L1-first-events.md
+      - L2 Event Night: levels/L2-event-night.md
+      - L3 The Dashboard Lies: levels/L3-the-dashboard-lies.md
+      - L4 The Payment Topic: levels/L4-the-payment-topic.md
+      - L5 Exactly Once: levels/L5-exactly-once.md
+  - Level map: curriculum.md
+  - Design: design.md
+  - 한국어:
+      - 레벨 맵: ko/curriculum.md
+      - 설계: ko/design.md
