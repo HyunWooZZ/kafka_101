@@ -29,11 +29,16 @@ up() {
     k3d cluster start "$CLUSTER" --wait
   fi
 
+  # k3d reports the cluster ready before its API server has settled; on a
+  # busy machine (CI) watches then fail with "apiserver not ready".
+  wait_for_api
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
   curl -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
     | sed "s/namespace: .*/namespace: ${NS}/" \
     | kubectl apply -n "$NS" -f - >/dev/null
-  kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s
+  # A rollout watch can die with the API server's hiccups; check once more.
+  kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s \
+    || { wait_for_api && kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s; }
 
   kubectl -n "$NS" apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
   echo "Waiting for Kafka to become ready (first start takes a few minutes)..."
@@ -41,6 +46,19 @@ up() {
   kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
   echo "Kafka is ready. Bootstrap: localhost:30092"
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
+}
+
+# wait_for_api waits up to 2 minutes for the API server and the node to be ready.
+wait_for_api() {
+  local deadline=$((SECONDS + 120))
+  until kubectl get --raw=/readyz >/dev/null 2>&1; do
+    if (( SECONDS > deadline )); then
+      echo "The Kubernetes API server is not ready after 2 minutes. Try: make down && make up" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  kubectl wait node --all --for=condition=Ready --timeout=120s >/dev/null
 }
 
 down() {
