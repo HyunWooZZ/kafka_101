@@ -1,0 +1,47 @@
+# Reference solution for L11. Learners see this only after passing, to
+# compare approaches; there is more than one correct answer.
+# Debezium's PostgreSQL source for the players table of the lab's studio
+# database. quest applies it (with players-changelog.yaml) for L11-2 and
+# L11-4. Docs: https://debezium.io/documentation/reference/stable/connectors/postgresql.html
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: players-source
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: postgres
+    database.port: 5432
+    database.user: studio
+    database.password: studio
+    database.dbname: studio
+
+    # Topics are <topic.prefix>.<schema>.<table>: cdc.public.players.
+    topic.prefix: cdc
+    # debezium_heartbeat is captured too, so heartbeat writes reach the
+    # connector (pgoutput sends only published tables).
+    table.include.list: public.players,public.debezium_heartbeat
+
+    # pgoutput is PostgreSQL's built-in logical decoding plugin. The slot
+    # remembers how far this connector has read; the publication says which
+    # tables it receives.
+    plugin.name: pgoutput
+    slot.name: players
+    publication.name: players
+    publication.autocreate.mode: filtered
+
+    key.converter: io.confluent.connect.avro.AvroConverter
+    key.converter.schema.registry.url: http://schema-registry:8081
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: http://schema-registry:8081
+
+    # L11-4: every second, write a row the connector reads, so it always
+    # has something to confirm and the slot moves forward while players is
+    # quiet and other tables are busy.
+    heartbeat.interval.ms: 1000
+    heartbeat.action.query: >-
+      INSERT INTO debezium_heartbeat (id, ts) VALUES (1, now())
+      ON CONFLICT (id) DO UPDATE SET ts = EXCLUDED.ts

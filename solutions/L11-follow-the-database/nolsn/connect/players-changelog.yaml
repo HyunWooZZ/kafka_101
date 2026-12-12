@@ -1,0 +1,37 @@
+# Wrong variant for CI: flattens the events but adds no __lsn, so nobody
+# can tell which change is the newest.
+# The Iceberg sink that lands Debezium's change events for players in the
+# append-only table studio.players_changelog. quest applies it after
+# players-source.yaml.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: players-changelog
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  config:
+    topics: cdc.public.players
+    key.converter: io.confluent.connect.avro.AvroConverter
+    key.converter.schema.registry.url: http://schema-registry:8081
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: http://schema-registry:8081
+
+    # One flat row per change: `after`, plus the change's op and LSN, and
+    # deletes kept as rows marked __deleted=true (their tombstones dropped).
+    transforms: unwrap
+    transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    transforms.unwrap.delete.tombstone.handling.mode: rewrite
+    transforms.unwrap.add.fields: op,source.ts_ms
+
+    iceberg.catalog.type: rest
+    iceberg.catalog.uri: http://lakekeeper:8181/catalog
+    iceberg.catalog.warehouse: lake
+    iceberg.tables: studio.players_changelog
+    iceberg.tables.auto-create-enabled: true
+    iceberg.tables.evolve-schema-enabled: true
+    iceberg.tables.schema-force-optional: true
+    iceberg.kafka.group.protocol: consumer
+    iceberg.control.commit.interval-ms: 5000

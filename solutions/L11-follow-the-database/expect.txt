@@ -1,0 +1,11 @@
+# variant      quest   want
+starter        L11-2   fail
+nolsn          L11-2   fail
+dropdeletes    L11-2   fail
+final          L11-2   pass
+starter        L11-3   fail
+javaonly       L11-3   fail
+final          L11-3   pass
+starter        L11-4   fail
+noheartbeat    L11-4   fail
+final          L11-4   pass
