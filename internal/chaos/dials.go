@@ -19,10 +19,13 @@ type Dials struct {
 	// HotKeyRatio is the share of events produced by a handful of hot players,
 	// which piles traffic onto a few partitions.
 	HotKeyRatio float64 `json:"hot_key_ratio"`
-	// PoisonRatio is the share of records whose value is not valid JSON.
-	PoisonRatio   float64 `json:"poison_ratio"`
-	SchemaVersion int     `json:"schema_version"`
-	Paused        bool    `json:"paused"`
+	// PoisonRatio is the share of records a careful consumer must not apply:
+	// they do not parse, or (in Avro) carry an impossible value.
+	PoisonRatio float64 `json:"poison_ratio"`
+	// SchemaVersion is the game event schema to write: 2 adds platform, 3
+	// replaces amount with price (Avro only; JSON writes v2 for it).
+	SchemaVersion int  `json:"schema_version"`
+	Paused        bool `json:"paused"`
 }
 
 func (d Dials) Validate() error {
@@ -42,8 +45,8 @@ func (d Dials) Validate() error {
 	if d.LateMaxDelayMs < 0 {
 		return fmt.Errorf("late_max_delay_ms must be >= 0")
 	}
-	if d.SchemaVersion != 1 && d.SchemaVersion != 2 {
-		return fmt.Errorf("schema_version must be 1 or 2")
+	if d.SchemaVersion < 1 || d.SchemaVersion > 3 {
+		return fmt.Errorf("schema_version must be 1, 2, or 3")
 	}
 	return nil
 }

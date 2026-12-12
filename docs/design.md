@@ -116,7 +116,7 @@ Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard,
 ## 5. Event sources
 
 - **`pkg/studio`**: what learner programs import. `NewGameServer` hands events to a producer quest and records the ledger; `Decode`, `OpenDB`, `EnsureSchema`, and `FraudCheck` (a ~1 ms per-event cost) serve consumer quests.
-- **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records.
+- **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records. `-format avro` writes the Confluent wire format and registers each schema version under `<topic>-value` on first use (`internal/schema`, schemas in `internal/schema/avsc/`).
 
 | Version | Adds | For |
 |---|---|---|

@@ -116,7 +116,7 @@ Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요
 ## 5. 이벤트 원천
 
 - **`pkg/studio`**: 학습자 프로그램이 import하는 패키지. `NewGameServer`는 프로듀서 퀘스트에 이벤트를 넘기며 ledger를 남긴다. `Decode`, `OpenDB`, `EnsureSchema`, `FraudCheck`(이벤트마다 약 1ms 비용)는 컨슈머 퀘스트용.
-- **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger.
+- **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger. `-format avro`는 Confluent wire format으로 쓰고, 스키마 버전마다 처음 쓸 때 `<토픽>-value`에 등록한다(`internal/schema`, 스키마는 `internal/schema/avsc/`).
 
 | 버전 | 추가 | 대상 |
 |---|---|---|

@@ -9,7 +9,7 @@ func TestValidate(t *testing.T) {
 	}
 	bad := []Dials{
 		{Rate: -1, SchemaVersion: 1},
-		{Rate: 1, SchemaVersion: 3},
+		{Rate: 1, SchemaVersion: 4},
 		{Rate: 1, SchemaVersion: 1, DuplicateRatio: 1.5},
 		{Rate: 1, SchemaVersion: 1, PoisonRatio: -0.1},
 		{Rate: 1, SchemaVersion: 1, LateMaxDelayMs: -5},

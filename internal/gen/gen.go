@@ -6,6 +6,7 @@ import (
 	"container/heap"
 	"context"
 	"encoding/json"
+	"math/rand"
 	"sync/atomic"
 	"time"
 
@@ -39,17 +40,39 @@ func (s *Stats) View() StatsView {
 	return StatsView{s.Generated.Load(), s.Acked.Load(), s.Failed.Load(), s.LateHeld.Load()}
 }
 
+// Encoding turns events into record values.
+type Encoding interface {
+	// Encode writes ev with schema version v.
+	Encode(ev sim.Event, v int) ([]byte, error)
+	// Poison returns a record built from ev that a careful consumer must not
+	// apply.
+	Poison(rng *rand.Rand, ev sim.Event, v int) ([]byte, error)
+}
+
+// JSON is the encoding of Act 1. Its poison is an event cut in half: it
+// still looks like an event but fails to parse.
+type JSON struct{}
+
+func (JSON) Encode(ev sim.Event, _ int) ([]byte, error) { return json.Marshal(ev) }
+
+func (JSON) Poison(_ *rand.Rand, ev sim.Event, _ int) ([]byte, error) {
+	b, err := json.Marshal(ev)
+	return b[:len(b)/2], err
+}
+
 type Generator struct {
 	world  *sim.World
 	board  *chaos.Board
 	sink   sink.Sink
 	ledger *ledger.Writer
-	Stats  Stats
-	late   lateQueue
+	// Encoding defaults to JSON.
+	Encoding Encoding
+	Stats    Stats
+	late     lateQueue
 }
 
 func New(w *sim.World, b *chaos.Board, s sink.Sink, l *ledger.Writer) *Generator {
-	return &Generator{world: w, board: b, sink: s, ledger: l}
+	return &Generator{world: w, board: b, sink: s, ledger: l, Encoding: JSON{}}
 }
 
 // Run generates until ctx is done or limit events were generated (0 = no
@@ -98,13 +121,22 @@ func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
 	ev := g.world.Step(i, now, d.SchemaVersion)
 	g.Stats.Generated.Add(1)
 
-	value, _ := json.Marshal(ev)
+	var value []byte
+	var err error
 	kind := ledger.Normal
-	switch {
-	case rng.Float64() < d.PoisonRatio:
-		// Cut the JSON in half: still looks like an event, fails to parse.
-		value = value[:len(value)/2]
+	if rng.Float64() < d.PoisonRatio {
+		value, err = g.Encoding.Poison(rng, ev, d.SchemaVersion)
 		kind = ledger.Poison
+	} else {
+		value, err = g.Encoding.Encode(ev, d.SchemaVersion)
+	}
+	if err != nil {
+		// Never sent, so not in the ledger either.
+		g.Stats.Failed.Add(1)
+		return
+	}
+	switch {
+	case kind == ledger.Poison:
 	case d.LateMaxDelayMs > 0 && rng.Float64() < d.LateRatio:
 		delay := time.Duration(rng.Intn(d.LateMaxDelayMs)+1) * time.Millisecond
 		heap.Push(&g.late, lateRecord{release: now.Add(delay), ev: ev, value: value})

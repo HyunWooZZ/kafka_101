@@ -1,0 +1,91 @@
+{
+  "type": "record",
+  "name": "GameEvent",
+  "namespace": "studio",
+  "doc": "One event from a Partition Studio game server. Schema version 3: price with a currency replaces amount.",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "doc": "login, match_start, match_end, purchase, or logout"
+    },
+    {
+      "name": "player_id",
+      "type": "string"
+    },
+    {
+      "name": "server_id",
+      "type": "string"
+    },
+    {
+      "name": "session_id",
+      "type": "string"
+    },
+    {
+      "name": "event_time",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      }
+    },
+    {
+      "name": "match_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "result",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "win or lose, on match_end"
+    },
+    {
+      "name": "item_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "platform",
+      "type": "string",
+      "default": "unknown",
+      "doc": "pc, ios, or android"
+    },
+    {
+      "name": "price",
+      "type": [
+        "null",
+        {
+          "type": "record",
+          "name": "Price",
+          "fields": [
+            {
+              "name": "amount_micros",
+              "type": "long",
+              "doc": "Millionths of the currency unit"
+            },
+            {
+              "name": "currency",
+              "type": "string",
+              "doc": "ISO 4217 code"
+            }
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Set on purchase"
+    }
+  ]
+}
