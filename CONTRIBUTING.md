@@ -43,6 +43,10 @@ docs(curriculum): plan scaling out in Act 5
 
 **Branches**: name them `<type>/<short-topic>`, for example `feat/l3-partitions`. Branch from the latest `main`, and do not stack pull requests on other open branches: a squash merge gives the commits new identities, and a stacked branch would carry the old ones along. Merged branches are deleted automatically.
 
+**Keeping up with `main`: rebase, never merge.** When `main` moves, rebase your branch onto it (`git fetch && git rebase origin/main`, then `git push --force-with-lease`), or use *Update branch → Update with rebase* on the pull request. No merge commits on branches: together with squash merges, both your branch and `main` stay linear. The "Rebase and merge" button stays off on purpose: it copies every commit of a pull request onto `main` with new identities, so every commit would need a conventional title and branches based on it would carry duplicates.
+
+**Reference solutions**: `solutions` always matches `main`. If your pull request changes a level and its solution, push the solution to `solutions-pr/<your branch>` (for example `solutions-pr/feat/l3-partitions`, branched from `solutions`). CI uses it for your pull request only, and the `solutions-pr` workflow merges it into `solutions` when your pull request merges. Never push level-specific changes straight to `solutions` while they are not on `main`: every other open pull request would test against them.
+
 ## Commits
 
 Commits inside a pull request disappear into the squash, so their messages are free. Use the same convention anyway if you can; it makes the squash message easy to write.
