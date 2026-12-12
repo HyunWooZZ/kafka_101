@@ -1,0 +1,40 @@
+# The Iceberg sink that lands game.events in the table studio.game_events.
+# quest applies this file (kubectl apply) for L9-2 and L9-3, so edit it and
+# run the check again. Strimzi passes spec.config to Kafka Connect.
+#
+# Docs: https://iceberg.apache.org/docs/latest/kafka-connect/
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: game-events-sink
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  config:
+    topics: game.events
+
+    # TODO(L9-2): game.events holds Avro in the Confluent wire format
+    # (L6), not JSON. Which converter reads it, and what does it need to
+    # know? Schema Registry is http://schema-registry:8081 in the cluster.
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+
+    # The catalog: Lakekeeper's warehouse "lake".
+    iceberg.catalog.type: rest
+    iceberg.catalog.uri: http://lakekeeper:8181/catalog
+    iceberg.catalog.warehouse: lake
+
+    iceberg.tables: studio.game_events
+    # TODO(L9-2): the table does not exist yet. Let the sink create it,
+    # partitioned by the day of event_time.
+
+    # The sink's control-topic consumers poll with poll(0); classic-protocol
+    # consumers never finish joining their group that way. Keep this.
+    iceberg.kafka.group.protocol: consumer
+
+    # TODO(L9-2): how often does the sink commit by default, and what does
+    # that do to the 2-minute freshness SLO?
+
+    # TODO(L9-3): the game servers will move to schema v3 mid-run.

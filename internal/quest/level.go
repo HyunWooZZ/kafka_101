@@ -130,6 +130,16 @@ type Run struct {
 	OutputSchemaVersion int `yaml:"output_schema_version"`
 	// KeepTopic uses the topic as the learner left it instead of recreating it.
 	KeepTopic bool `yaml:"keep_topic"`
+
+	// Connector runs only (Act 3): Connector is the learner's KafkaConnector
+	// file, Table the Iceberg table it must fill ("namespace.table"), and
+	// RequireColumns the columns the table must have at the end.
+	Connector      string   `yaml:"connector"`
+	Table          string   `yaml:"table"`
+	RequireColumns []string `yaml:"require_columns"`
+	// PartitionBy is the partition spec the table must have, like
+	// "day(event_time)".
+	PartitionBy string `yaml:"partition_by"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

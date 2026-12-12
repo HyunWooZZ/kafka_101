@@ -1,0 +1,176 @@
+id: L9
+act: 3
+title: Topics into Tables
+book: "Ch. 9 Building Data Pipelines (Kafka Connect), with Apache Iceberg"
+guide: docs/levels/L9-topics-into-tables.md
+notes: NOTES.md
+needs: [schema-registry, lakehouse, connect]
+
+sla: |
+  Our promise to analytics, who now query tables instead of topics:
+  - Every event in game.events shows up in studio.game_events exactly once, within
+    2 minutes in normal operation and within 5 minutes through a Connect failure.
+  - A schema change upstream grows the table; it never stops ingestion.
+
+quests:
+  - id: L9-1
+    type: tutorial
+    title: Read the metadata
+    points: 10
+    goal: |
+      Create a table with DuckDB through the REST catalog (make duckdb), insert rows a few
+      times, and follow the chain in RustFS's console: metadata.json -> manifest list ->
+      manifests -> Parquet files. Commands are in the guide.
+    predict: ["L9-1 Prediction"]
+    answer: ["L9-1 Observation"]
+    review: |
+      An Iceberg table is a pointer (the catalog's current metadata.json) to an immutable tree.
+      Each commit writes new data files, a new manifest for them, a new manifest list that names
+      every live manifest, and a new metadata.json with the new snapshot; then it swaps the
+      catalog's pointer. Readers see one snapshot or the next, never half a commit, and old
+      snapshots stay readable until they are expired (L10).
+
+  - id: L9-2
+    type: mission
+    title: Topics into tables
+    points: 30
+    goal: |
+      Fix the TODO(L9-2) items in levels/L9-topics-into-tables/connect/game-events-sink.yaml:
+      the Iceberg sink must read game.events (Avro, schema v2), create studio.game_events
+      partitioned by day(event_time), and keep it within the 2-minute freshness SLO.
+    predict: ["L9-2 Prediction"]
+    run:
+      kind: connector
+      connector: levels/L9-topics-into-tables/connect/game-events-sink.yaml
+      table: studio.game_events
+      partition_by: day(event_time)
+      format: avro
+      schema_versions: [2]
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 15000
+      rate: 1500
+      seed: 91
+      timeout: 120s
+      drain_timeout: 180s
+    slos:
+      - sli: lost_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Every event in the topic must reach the table.
+      - sli: duplicate_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Analysts count purchases from this table; a duplicate is double revenue.
+      - sli: freshness_seconds
+        op: "<="
+        target: 120
+        unit: s
+        why: The SLA promises the newest event in the table within 2 minutes.
+      - sli: wrong_partitioning
+        op: "<="
+        target: 0
+        unit: tables
+        why: Queries filter by day; without hidden partitioning they scan every file.
+    hints:
+      - "The sink sees bytes until a converter turns them into a Connect record with a schema. Which converter speaks the Confluent wire format? https://docs.confluent.io/platform/current/schema-registry/connect.html"
+      - "The sink's table options are iceberg.tables.auto-create-enabled and iceberg.tables.default-partition-by; its commit interval is iceberg.control.commit.interval-ms (default 5 minutes). https://iceberg.apache.org/docs/latest/kafka-connect/#configuration"
+      - "Pseudocode: value.converter io.confluent.connect.avro.AvroConverter + value.converter.schema.registry.url -> auto-create on, default-partition-by day(event_time) -> commit interval about 10 s."
+    review: |
+      Kafka Connect splits the work: a converter turns bytes into records with a schema, the
+      connector writes them. The Iceberg sink creates the table from the first record's schema,
+      and a central coordinator commits every task's files at each interval, so the table
+      changes in one snapshot per interval, not per record. The interval is the trade between
+      freshness and file count, which L10 pays for.
+
+  - id: L9-3
+    type: boss
+    title: The worker dies mid-commit
+    points: 50
+    goal: |
+      quest kills the Kafka Connect worker while the sink is writing, and the game servers move
+      to schema v3 (price replaces amount, from L7). Fix the TODO(L9-3) item in the same file:
+      the table must keep every event exactly once and grow a price column instead of failing.
+    predict: ["L9-3 Prediction"]
+    answer: ["L9-3 Retrospective"]
+    run:
+      kind: connector
+      connector: levels/L9-topics-into-tables/connect/game-events-sink.yaml
+      table: studio.game_events
+      require_columns: [price]
+      format: avro
+      schema_versions: [2, 3]
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 24000
+      rate: 1000
+      seed: 92
+      timeout: 120s
+      drain_timeout: 300s
+    # Steps run in order: the worker dies first, then v3 starts while it is down.
+    chaos:
+      - at: 8s
+        action: kill_connect
+      - at: 12s
+        action: schema_version
+        version: 3
+    slos:
+      - sli: lost_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: A crash must not lose events.
+      - sli: duplicate_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: A crash must not apply events twice either.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: The SLA says a schema change grows the table.
+      - sli: freshness_seconds
+        op: "<="
+        target: 300
+        unit: s
+        why: Through a Connect failure, the SLA allows 5 minutes.
+    hints:
+      - "Two things change at once. For the crash: where does the sink keep the offsets it has committed, and what happens to files written but not yet committed? For v3: what does the sink do with a field the table does not have?"
+      - "Look at iceberg.tables.evolve-schema-enabled and iceberg.tables.schema-force-optional. Then think about amount: the table made it a required column from v2, and v3 records do not have it."
+      - "Pseudocode: evolve-schema on (new fields become columns) + schema-force-optional on (no column is required, so a field that disappears becomes null instead of failing the task)."
+    review: |
+      The sink's exactly-once does not come from Kafka transactions on the data: the coordinator
+      writes the Kafka offsets into the Iceberg snapshot it commits, and on restart the sink
+      resumes from the offsets in the table. Files written but never committed are just garbage
+      (orphan files, cleaned up later). Schema evolution adds columns as fields appear, but it
+      cannot make old rows have a value: a column must be optional before a field can go away,
+      which is why lakehouse teams make ingestion columns optional from the start.
+
+  - id: L9-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L9-4 Quiz 1", "L9-4 Quiz 2", "L9-4 Quiz 3"]
+    review: |
+      1. Store the offsets with the data: the Iceberg sink writes them into the snapshot summary
+         in the same commit, so data and offsets move together or not at all. Kafka's own
+         transactions (L5) only cover writes to Kafka.
+      2. Each writer builds a new metadata.json from the version it read and asks the catalog to
+         swap the pointer only if it is still that version. The loser re-reads, re-applies its
+         change if it does not conflict (appends rarely do), and retries; it fails for good when
+         its change conflicts, such as rewriting files someone else deleted.
+      3. Iceberg derives the partition from event_time, so queries filter on event_time and still
+         skip whole days; nobody has to know a dt column exists or fill it correctly, and the
+         spec can change later (hour instead of day) without rewriting the table.
