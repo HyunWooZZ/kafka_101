@@ -114,6 +114,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if len(run.GroupProtocols) > 0 {
 		return r.runProtocols(ctx, q, bin, runDir)
 	}
+	if run.Kind == "schema_check" {
+		return r.runSchemaCheck(ctx, q, bin)
+	}
 	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
 		return false, nil, err
 	}

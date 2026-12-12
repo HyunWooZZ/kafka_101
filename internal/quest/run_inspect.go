@@ -44,6 +44,8 @@ func (r *Runner) inspect(ctx context.Context, l *Level, q *Quest) (passed, prepa
 		sli, prepared, err = r.inspectPlayerLocation(ctx, l, in, runDir)
 	case "fix_topic":
 		sli, prepared, err = r.inspectFixTopic(ctx, in, runDir)
+	case "compatibility_gate":
+		sli, err = r.inspectCompatibilityGate(ctx, in)
 	default:
 		err = fmt.Errorf("unknown inspect kind %q", in.Kind)
 	}

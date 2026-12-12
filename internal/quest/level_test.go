@@ -25,7 +25,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames)
 	knownProtocols := []string{"classic", "consumer"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version"}
@@ -67,7 +67,9 @@ func TestLevelFiles(t *testing.T) {
 				if (q.Type == "mission" || q.Type == "boss") && len(q.Hints) == 0 {
 					t.Errorf("%s: missions and boss fights need hints", q.ID)
 				}
-				if q.Type == "boss" && len(q.Chaos) == 0 {
+				// A compatibility gate's chaos is another team's release.
+				gate := q.Inspect != nil && q.Inspect.Kind == "compatibility_gate"
+				if q.Type == "boss" && len(q.Chaos) == 0 && !gate {
 					t.Errorf("%s: a boss fight needs chaos", q.ID)
 				}
 				for _, c := range q.Chaos {
@@ -103,10 +105,19 @@ func TestLevelFiles(t *testing.T) {
 						if in.Legacy == nil || in.Events <= 0 || in.Rate <= 0 {
 							t.Errorf("%s: fix_topic needs legacy, events, and rate", q.ID)
 						}
+					case "compatibility_gate":
+						if in.Subject == "" || in.Base == "" || len(in.Proposals) == 0 {
+							t.Errorf("%s: compatibility_gate needs subject, base, and proposals", q.ID)
+						}
+						for _, f := range append([]string{in.Base}, proposalFiles(in.Proposals)...) {
+							if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+								t.Errorf("%s: %v", q.ID, err)
+							}
+						}
 					default:
 						t.Errorf("%s: unknown inspect kind %q", q.ID, in.Kind)
 					}
-					if in.Topic.Name == "" || len(q.SLOs) == 0 {
+					if (in.Topic.Name == "" && in.Kind != "compatibility_gate") || len(q.SLOs) == 0 {
 						t.Errorf("%s: inspect needs a topic name and SLOs", q.ID)
 					}
 				}
@@ -116,14 +127,28 @@ func TestLevelFiles(t *testing.T) {
 							t.Errorf("%s: program %s: %v", q.ID, r.Program, err)
 						}
 					}
-					if r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0)) {
+					if r.Kind != "schema_check" && (r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
 						t.Errorf("%s: topic needs name, partitions, and replication_factor (unless keep_topic)", q.ID)
 					}
-					if r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0 {
+					if r.Kind != "schema_check" && (r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
 					case "", "producer", "traffic":
+					case "schema_check":
+						if len(r.Cases) == 0 {
+							t.Errorf("%s: schema_check needs cases", q.ID)
+						}
+						for _, c := range r.Cases {
+							if c.Want != "compatible" && c.Want != "incompatible" {
+								t.Errorf("%s: case %s wants %q", q.ID, c.Name, c.Want)
+							}
+							for _, f := range append([]string{c.Candidate}, c.Registered...) {
+								if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+									t.Errorf("%s: case %s: %v", q.ID, c.Name, err)
+								}
+							}
+						}
 					case "consumer", "processor":
 						if r.Kind == "processor" && r.Output.Name == "" {
 							t.Errorf("%s: processor run needs an output topic", q.ID)
@@ -175,4 +200,12 @@ func TestSLOMet(t *testing.T) {
 			t.Errorf("%v %s %v: got %v, want %v", c.v, c.op, c.target, got, c.want)
 		}
 	}
+}
+
+func proposalFiles(ps []Proposal) []string {
+	fs := make([]string, len(ps))
+	for i, p := range ps {
+		fs[i] = p.File
+	}
+	return fs
 }

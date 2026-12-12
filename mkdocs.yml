@@ -46,6 +46,7 @@ nav:
       - L5 Exactly Once: levels/L5-exactly-once.md
   - "Act 2: Data contracts":
       - L6 Signing the Contract: levels/L6-signing-the-contract.md
+      - L7 Contract Breach: levels/L7-contract-breach.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:
