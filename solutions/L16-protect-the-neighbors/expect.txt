@@ -1,0 +1,6 @@
+# variant      quest   want
+starter        L16-2   fail
+mission        L16-2   pass
+final          L16-2   pass
+mission        L16-4   fail
+final          L16-4   pass

@@ -1,0 +1,26 @@
+# The L16-2 answer: least privilege, no quota. Passes L16-2; fails L16-4.
+# The analytics team's login: their backfill jobs write and read topics
+# that start with analytics. quest applies this file for L16-2 and L16-4.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: analytics
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Everything that starts with analytics., and nothing else.
+      - resource:
+          type: topic
+          name: analytics.
+          patternType: prefix
+        operations: [Read, Write, Describe, Create]
+      - resource:
+          type: group
+          name: analytics
+          patternType: prefix
+        operations: [Read]

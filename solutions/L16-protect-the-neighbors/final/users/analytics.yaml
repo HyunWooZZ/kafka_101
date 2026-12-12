@@ -1,0 +1,32 @@
+# Reference solution for L16 (L16-2 and L16-4). Learners see this only after
+# passing, to compare approaches; there is more than one correct answer.
+# The analytics team's login: their backfill jobs write and read topics
+# that start with analytics. quest applies this file for L16-2 and L16-4.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: analytics
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Everything that starts with analytics., and nothing else.
+      - resource:
+          type: topic
+          name: analytics.
+          patternType: prefix
+        operations: [Read, Write, Describe, Create]
+      - resource:
+          type: group
+          name: analytics
+          patternType: prefix
+        operations: [Read]
+  # A fair share: the brokers delay analytics' requests beyond these rates
+  # (bytes per second, per broker), so the backfill cannot crowd out others.
+  quotas:
+    producerByteRate: 2097152
+    consumerByteRate: 4194304
