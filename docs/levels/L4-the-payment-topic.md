@@ -89,9 +89,11 @@ Payment servers write to your fixed `payments` topic with `acks=all` while broke
 
 ```
 t=5s    brokers 0 and 1 freeze (alive, but answering nobody)
-t=20s   brokers 0 and 1 come back, and broker 2 freezes
-t=35s   broker 2 comes back
+t=20s   broker 2 crashes (SIGKILL), and brokers 0 and 1 come back
+later   Kubernetes replaces broker 2's pod and it rejoins
 ```
+
+Afterwards, run `kafka-topics.sh --describe --topic payments` and look at the `Elr` and `LastKnownElr` columns.
 
 Write **L4-3 Prediction** first: with the previous owner's settings, what happens to payments acknowledged while only broker 2 was answering?
 
@@ -115,7 +117,7 @@ Three questions in `NOTES.md`.
 ## What changed since the book
 
 - **KRaft.** Leader election is done by the KRaft controller quorum, not by a ZooKeeper-based controller. Brokers that stop heartbeating are **fenced** after `broker.session.timeout.ms` and removed from the ISR.
-- **Eligible Leader Replicas (KIP-966).** Newer Kafka versions track replicas that were in the ISR when it shrank below `min.insync.replicas`, so the controller can pick a safe leader in more failure cases. Read the KIP and compare it with chapter 7's description of unclean election.
+- **Eligible Leader Replicas ([KIP-966](https://cwiki.apache.org/confluence/display/KAFKA/KIP-966%3A+Eligible+Leader+Replicas)).** Kafka 4 remembers replicas that left the ISR while it was below `min.insync.replicas` (the ELR): they still hold every acknowledged record, so the controller can elect one of them safely instead of going offline or electing an unclean leader. A broker that **crashes** is dropped from the ELR when it restarts, because a crash can lose unflushed data. That is why this boss crashes broker 2 instead of freezing it: frozen, it would stay eligible and come back as a safe leader. Compare this with chapter 7's description of unclean election.
 - **Tiered storage (KIP-405)** moves old segments to object storage. Act 5 covers it.
 
 ## Official docs

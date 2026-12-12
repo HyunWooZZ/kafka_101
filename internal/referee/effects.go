@@ -142,6 +142,12 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 // marker that consumers never see, so reading also stops after a few seconds
 // without new records.
 func ReadTopic(ctx context.Context, brokers []string, topic string, fn func(*kgo.Record)) error {
+	return ReadTopicFrom(ctx, brokers, topic, nil, fn)
+}
+
+// ReadTopicFrom is ReadTopic starting each partition at its offset in from
+// (partitions missing from from start at the beginning).
+func ReadTopicFrom(ctx context.Context, brokers []string, topic string, from map[int32]int64, fn func(*kgo.Record)) error {
 	adm, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
 	if err != nil {
 		return err
@@ -152,15 +158,19 @@ func ReadTopic(ctx context.Context, brokers []string, topic string, fn func(*kgo
 		return fmt.Errorf("list end offsets: %w", err)
 	}
 	remaining := map[int32]int64{}
+	starts := map[int32]kgo.Offset{}
 	ends.Each(func(o kadm.ListedOffset) {
-		if o.Offset > 0 {
+		starts[o.Partition] = kgo.NewOffset().AtStart()
+		if at, ok := from[o.Partition]; ok {
+			starts[o.Partition] = kgo.NewOffset().At(at)
+		}
+		if o.Offset > from[o.Partition] {
 			remaining[o.Partition] = o.Offset
 		}
 	})
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
-		kgo.ConsumeTopics(topic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{topic: starts}),
 		kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 	)
 	if err != nil {

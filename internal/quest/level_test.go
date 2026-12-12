@@ -27,7 +27,7 @@ func TestLevelFiles(t *testing.T) {
 
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "freeze_brokers", "thaw_brokers"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {

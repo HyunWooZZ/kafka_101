@@ -94,10 +94,6 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 			r.printf("✋ Topic %s does not exist. Finish the previous quest of this level first.\n", run.Topic.Name)
 			return false, nil, nil
 		}
-		r.printf("🧹 Emptying topic %s (your configuration stays as it is)\n", run.Topic.Name)
-		if err := r.Cluster.EmptyTopic(ctx, run.Topic.Name); err != nil {
-			return false, nil, err
-		}
 	} else {
 		r.printf("🧹 Resetting topic %s\n", run.Topic.Name)
 		if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
@@ -210,6 +206,13 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 		msg, err = r.Cluster.KillLeader(ctx, topic)
 	case "freeze_brokers":
 		msg, err = fmt.Sprintf("brokers %v frozen (SIGSTOP): alive, but answering nobody", step.Brokers), r.Cluster.SignalBrokers(ctx, "STOP", step.Brokers)
+	case "kill_brokers":
+		for _, n := range step.Brokers {
+			if err = r.Cluster.KillBroker(ctx, n); err != nil {
+				break
+			}
+		}
+		msg = fmt.Sprintf("brokers %v crashed (JVM SIGKILLed, pod replaced)", step.Brokers)
 	case "thaw_brokers":
 		msg, err = fmt.Sprintf("brokers %v resumed (SIGCONT)", step.Brokers), r.Cluster.SignalBrokers(ctx, "CONT", step.Brokers)
 	default:

@@ -52,6 +52,12 @@ type PartitionStats struct {
 // counted as Unknown. The topic should use LogAppendTime so record timestamps
 // are the moment Kafka stored the record.
 func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool) (Report, error) {
+	return CheckTopicFrom(ctx, brokers, topic, ledgerPath, keep, nil)
+}
+
+// CheckTopicFrom is CheckTopic reading each partition from its offset in
+// from, for topics that already held records before the ledger started.
+func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool, from map[int32]int64) (Report, error) {
 	rows, err := ledger.Read(ledgerPath)
 	if err != nil {
 		return Report{}, fmt.Errorf("read ledger: %w", err)
@@ -81,7 +87,7 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string,
 	var latencies []float64
 	perPart := map[int32][]float64{}
 	rep := Report{Expected: len(expected)}
-	err = ReadTopic(ctx, brokers, topic, func(r *kgo.Record) {
+	err = ReadTopicFrom(ctx, brokers, topic, from, func(r *kgo.Record) {
 		rep.Records++
 		var v struct {
 			EventID   string    `json:"event_id"`

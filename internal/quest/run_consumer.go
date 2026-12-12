@@ -233,6 +233,12 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 	ledgerPath := filepath.Join(runDir, "ledger.csv")
 	os.Remove(ledgerPath)
 
+	// The topic is the learner's and may hold records from earlier quests and
+	// attempts; grade only what this attempt writes.
+	from, err := r.Cluster.EndOffsets(ctx, run.Topic.Name)
+	if err != nil {
+		return false, nil, err
+	}
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
 	r.printf("🎮 Payment servers send %d events at %.0f/s into %s (acks=all, retrying until acknowledged)\n",
@@ -271,7 +277,7 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 	r.printf("⚖️  Grading: every acknowledged event must still be in %s\n", run.Topic.Name)
 	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer refCancel()
-	rep, err := referee.CheckTopic(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil)
+	rep, err := referee.CheckTopicFrom(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, from)
 	if err != nil {
 		return false, nil, err
 	}

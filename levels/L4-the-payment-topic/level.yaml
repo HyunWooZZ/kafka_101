@@ -88,8 +88,8 @@ quests:
     points: 50
     goal: |
       Payment servers write to your payments topic with acks=all while brokers misbehave: two brokers
-      freeze, then come back just as the third one freezes. Every payment that was acknowledged must
-      still be there at the end.
+      freeze, then the third one crashes just as the two come back. Every payment that was acknowledged
+      must still be there at the end.
     predict: ["L4-3 Prediction"]
     answer: ["L4-3 Retrospective"]
     run:
@@ -103,9 +103,8 @@ quests:
       timeout: 240s
     chaos:
       - {at: 5s, action: freeze_brokers, brokers: [0, 1]}
+      - {at: 20s, action: kill_brokers, brokers: [2]}
       - {at: 20s, action: thaw_brokers, brokers: [0, 1]}
-      - {at: 20s, action: freeze_brokers, brokers: [2]}
-      - {at: 35s, action: thaw_brokers, brokers: [2]}
     slos:
       - sli: lost_events
         op: "<="
@@ -113,13 +112,15 @@ quests:
         unit: events
         why: The SLA says an acknowledged payment is never lost.
     hints:
-      - "Walk through it on paper. While brokers 0 and 1 are frozen, who is in the ISR, and does Kafka still acknowledge writes? When broker 2 freezes and 0 and 1 return, which replicas have those writes?"
+      - "Walk through it on paper. While brokers 0 and 1 are frozen, who is in the ISR, and does Kafka still acknowledge writes? When broker 2 crashes and 0 and 1 return, which replicas have those writes?"
       - "Book chapter 7: 'Replication', 'Unclean Leader Election', and 'Minimum In-Sync Replicas'. If L4-2 passes, check that nothing changed the configs since."
       - "This boss fight has nothing to code: it tests the configuration you chose in L4-2 under fire. If you lose events, re-read your L4-2 settings and what each one prevents."
     review: |
       With min.insync.replicas=1, broker 2 kept acknowledging payments alone while 0 and 1 were frozen.
-      When 2 froze too, an unclean election could make 0 or 1 leader without those payments, and when 2
-      came back it truncated its log to match: acknowledged payments gone.
+      When 2 crashed, no in-sync replica was left. Kafka 4 remembers 2 as an eligible leader replica
+      (KIP-966), but a broker that crashed cannot prove its log is complete, so when it restarted the
+      controller dropped it from that list. With unclean election on, 0 or 1 became leader without those
+      payments, and 2 truncated its log to match: acknowledged payments gone.
       With min.insync.replicas=2, Kafka refused those writes (the producer kept retrying), so nothing was
       acknowledged on a single copy. With unclean election off, a partition whose only in-sync replica is
       down stays offline until that replica returns: unavailable, but nothing lost.

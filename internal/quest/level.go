@@ -138,7 +138,7 @@ func (s SLO) Met(v float64) bool {
 type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
-	// freeze_instance, thaw_instance, freeze_brokers, thaw_brokers.
+	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`

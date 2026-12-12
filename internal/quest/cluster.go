@@ -311,13 +311,24 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 	if node < 0 {
 		return "", fmt.Errorf("topic %s has no leaders", topic)
 	}
+	if err := c.KillBroker(ctx, node); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed, pod replaced), leader of %d/%d partitions", node, c.pod(node), led[node], len(t.Partitions)), nil
+}
+
+// KillBroker crashes broker node the way KillLeader describes: SIGKILL its
+// JVM, confirm the container died, then replace the pod. A broker killed this
+// way shuts down uncleanly, so on restart the controller cannot trust that its
+// log is complete (KIP-966 drops it from the eligible leader replicas).
+func (c *Cluster) KillBroker(ctx context.Context, node int32) error {
 	pod := c.pod(node)
 	// "[k]afka.Kafka" matches the broker's main class but not this script's
 	// own command line.
 	const crash = `for p in /proc/[0-9]*; do if tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q '[k]afka.Kafka'; then kill -9 "${p#/proc/}"; fi; done`
 	before, err := c.containerState(ctx, pod)
 	if err != nil {
-		return "", err
+		return err
 	}
 	// The exec session may die with the container, so its error says nothing;
 	// a change in the container's state is the proof that the broker crashed.
@@ -329,14 +340,11 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 			break
 		}
 		if time.Now().After(deadline) {
-			return "", fmt.Errorf("broker %d did not crash (exec: %v)", node, execErr)
+			return fmt.Errorf("broker %d did not crash (exec: %v)", node, execErr)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if err := c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false"); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed, pod replaced), leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
+	return c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false")
 }
 
 // SignalBrokers sends sig (STOP or CONT) to the JVM of each broker. A
@@ -365,27 +373,23 @@ type TopicState struct {
 }
 
 // DescribeTopic reports a topic's layout and effective configs.
-// EmptyTopic deletes every record in topic but keeps the topic, its
-// configuration, and its replica assignment, so a quest that grades the
-// learner's own topic starts from a clean log on every attempt.
-func (c *Cluster) EmptyTopic(ctx context.Context, topic string) error {
+// EndOffsets returns the next offset of every partition of topic.
+func (c *Cluster) EndOffsets(ctx context.Context, topic string) (map[int32]int64, error) {
 	adm, done, err := c.admin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer done()
 	ends, err := adm.ListEndOffsets(ctx, topic)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := ends.Error(); err != nil {
-		return err
+		return nil, err
 	}
-	res, err := adm.DeleteRecords(ctx, ends.Offsets())
-	if err != nil {
-		return err
-	}
-	return res.Error()
+	out := map[int32]int64{}
+	ends.Each(func(o kadm.ListedOffset) { out[o.Partition] = o.Offset })
+	return out, nil
 }
 
 func (c *Cluster) DescribeTopic(ctx context.Context, topic string) (TopicState, error) {
