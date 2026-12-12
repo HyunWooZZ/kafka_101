@@ -13,9 +13,16 @@ Quest types: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🧠 quiz · �
 |---|---|---|---|
 | [L1 First Events](levels/L1-first-events.md) | Ch. 1-2 | Topics, partitions, offsets, keys, KRaft | (none: find a player's events from the command line) |
 | [L2 Event Night](levels/L2-event-night.md) | Ch. 3 | Producer buffering, acks, idempotence, delivery timeouts, batching | The partition leader crashes mid-traffic |
-| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership | Consumer pods crash and restart at peak |
-| [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment | Two brokers freeze, then the third, while payments flow |
+| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership; *planned:* adding partitions to a keyed topic, the KIP-848 group protocol | Consumer pods crash and restart at peak |
+| [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment | Two brokers freeze, then the last in-sync one crashes, while payments flow |
 | [L5 Exactly Once](levels/L5-exactly-once.md) | Ch. 8 | Transactions, consume-transform-produce, `read_committed`, zombie fencing | A processor freezes and wakes up as a zombie |
+
+### Planned additions to L3
+
+Two things a developer runs into as soon as one consumer group is not enough:
+
+- **More partitions, please** 🔵: traffic doubles and six partitions cap the group at six consumers. Adding partitions to `game.events` moves players to new partitions while older events still wait in the old ones, so a player's last-known state (online, offline, current match) is applied out of order. Scale out without breaking per-player order: make the write order-safe (apply an event only if it is newer than the stored one), or drain and cut over to a new topic. Graded on wrong player states and lag.
+- **The new group protocol** 🗺️: replay the L3 crash fight with the classic protocol and with KIP-848 (`group.protocol=consumer`) and compare how long partitions stay unowned. Write down when the difference matters.
 
 ## Act 2 · Data contracts: schema evolution (planned)
 
@@ -45,8 +52,9 @@ Book chapters 10-13.
 
 - **L15 Make it visible** (monitoring): KIP-714 client metrics, lag in time, Prometheus and Grafana; alerts must catch five injected failures.
 - **L16 Protect the neighbors** (security): SASL/SCRAM, ACLs, quotas; one team's backfill slows another until quotas isolate it.
-- **L17 Out of disk** (administration and object storage): retention, reassignment, tiered storage (KIP-405); 🗺️ local disks versus tiered versus diskless (KIP-1150) for our traffic.
-- **L18 The region is gone** (mirroring): MirrorMaker 2, offset translation, failing consumers over to a DR cluster.
+- **L17 Scaling out** (book ch. 12, Strimzi + Cruise Control): traffic triples and the studio adds a fourth broker, which joins empty. Move load onto it with Strimzi's `KafkaRebalance` (Cruise Control) under a replication throttle, then fix leader imbalance with preferred leader election, and change broker settings dynamically without restarts. 💀 The rebalance must finish while producers keep their p99 SLO: no throttle saturates the network, too low a throttle never finishes.
+- **L18 Out of disk** (administration and object storage): retention, tiered storage (KIP-405); 🗺️ local disks versus tiered versus diskless (KIP-1150) for our traffic.
+- **L19 The region is gone** (mirroring): MirrorMaker 2, offset translation, failing consumers over to a DR cluster.
 
 ## Final raid: Partition Studio's real-time platform (planned)
 
