@@ -1,6 +1,6 @@
 K3D_VERSION := v5.9.0
 
-.PHONY: tools up down status build
+.PHONY: tools up down status build hooks
 
 ## tools: install k3d if missing (kubectl comes with the dev container)
 tools:
@@ -22,3 +22,8 @@ status:
 build:
 	go build -o bin/quest ./cmd/quest
 	go build -o bin/loggen ./cmd/loggen
+
+## hooks: check commit messages and gofmt/vet before each commit (for maintainers; optional)
+hooks:
+	git config core.hooksPath scripts/hooks
+	@echo "Hooks installed. Undo with: git config --unset core.hooksPath"

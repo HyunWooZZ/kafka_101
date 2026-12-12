@@ -8,7 +8,8 @@
 # Rules for a changed file:
 #   levels/<L>/... or docs/levels/<L>.md     verify level L
 #   other docs, *.md, mkdocs.yml, the docs   nothing (the docs workflow builds them)
-#   workflow, .devcontainer/, LICENSE
+#   workflow, .devcontainer/, LICENSE,
+#   contribution checks and their hooks
 #   anything else (internal/, cmd/, pkg/,    every level: shared code and the
 #   k8s/, scripts/, go.mod, Makefile, ...)   cluster can break any of them
 # An empty or unknown base (a new branch) also means every level.
@@ -54,6 +55,8 @@ while IFS= read -r f; do
     docs/levels/*.md)
       l="${f#docs/levels/}"; picked+=("${l%.md}") ;;
     docs/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
+      ;;
+    .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
       ;;
     *)
       echo "$f is shared: verifying every level" >&2
