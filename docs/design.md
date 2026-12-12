@@ -81,11 +81,11 @@ Scores: quest points minus 5 per hint (with a floor), best score kept.
 |---|---|
 | 1 | Kafka (3 brokers, 1 dedicated KRaft controller), PostgreSQL |
 | 2 | Confluent Schema Registry |
-| 3 | MinIO, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium) |
+| 3 | RustFS, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium), Spark for one quest |
 | 4 | Flink (Flink Kubernetes Operator) |
 | 5 | Prometheus, Grafana; Strimzi upgrades and security |
 
-Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run with `scripts/cluster.sh start <component>` (by hand: `make schema-registry`). Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, MinIO, and Lakekeeper.
+Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run with `scripts/cluster.sh start <component>` (by hand: `make schema-registry`). Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, RustFS, and Lakekeeper (section 10).
 
 ### Making failures fair
 
@@ -184,6 +184,7 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 | Tool language | Go (franz-go) | Python (easier to read, but the generator could become the bottleneck) / Java (the ecosystem's standard, but harder to ship as one binary) |
 | Learner language | Java (from 2026-12; see section 9) | Go (Acts 1-2 were built with it: one binary and fast, but learners translate the book's Java configs and learn one client's quirks) / both (two starters and two sets of CI variants per level) / Java only where it matters (learners would switch languages between levels) |
 | Schema Registry | Confluent Schema Registry | Apicurio Registry 3 (Apache 2.0, can store in PostgreSQL, but defaults such as compatibility rules differ from the API the guides teach) / Karapace (Apache 2.0 and lightest, smallest ecosystem). All three implement the Confluent REST API and wire format, which is all learners touch, so levels would not change if we switched |
+| Object storage (Act 3) | RustFS | MinIO (community edition no longer maintained since 2025-10) / Garage (lighter, but AGPL and a smaller S3 API) / SeaweedFS (too many components for a lab). See section 10 |
 | Consumer grading store | PostgreSQL | An output topic (would hide the idempotent-sink lesson) / SQLite (not shared across processes) |
 | Practice style | Fading scaffolding, hint ladder, AI off | An empty repository (early drop-off) / reading finished code (illusion of understanding) / AI allowed (quests pass, concepts do not stick) |
 
@@ -229,6 +230,32 @@ One pull request per step, each verified in CI like any level change (starter fa
 
 Lessons found with Go are checked again in Java. Some disappear (L5's slow transactional start), some stay (L3's deadlock retry, L6's schema cache), and some may be new.
 
+## 10. Act 3: the lakehouse (decided 2026-12)
+
+Act 3 lands Kafka data in Apache Iceberg. The level plan is in the [level map](curriculum.md#act-3-into-the-lakehouse-kafka-to-iceberg-planned); this section records the lab pieces and why.
+
+### Lab pieces
+
+| Piece | Choice | Why |
+|---|---|---|
+| Object storage | RustFS (Apache 2.0) | MinIO stopped publishing community images in 2025-10 and archived its repository in 2026-04. RustFS is the closest replacement: one binary, S3 API and console on the same ports, 1.0 since 2026. Garage is lighter but AGPL and lacks parts of the S3 API that Act 5's tiered storage may need; SeaweedFS has too many moving parts for a lab |
+| Iceberg catalog | Lakekeeper (REST catalog, Rust) | Small, Apache 2.0, stores its state in the lab's PostgreSQL. Apache Polaris is the alternative |
+| Kafka Connect | One Strimzi `KafkaConnect` worker with the Iceberg sink (`org.apache.iceberg:iceberg-kafka-connect`, 1.12) and Debezium for PostgreSQL | Iceberg does not publish its connector runtime zip yet, but the connector jar is on Maven Central. The image is built from a Dockerfile and loaded with `k3d image import`, so neither the lab nor CI needs a registry |
+| Learner queries | DuckDB CLI with the iceberg extension, attached to the REST catalog | Runs only when a learner runs it |
+| Compaction | Both: a learner-written Java job on Iceberg's core API (`expireSnapshots`, `rewriteManifests`, and data compaction with `newRewrite`), then the same with Spark (`rewrite_data_files`) | Writing it once teaches manifests, snapshots, and commit conflicts; running Spark afterwards shows what teams use in production and what it costs |
+| CDC into Iceberg | Both: an append-only changelog table with a "latest row" view, and upserts with equality deletes | The changelog is the robust bronze pattern; upserts keep the table equal to the source at the price of delete files. If the Apache sink's upsert support is not ready, L11's upsert quest moves to Act 4 (Flink) |
+| Grading | The Go referee reads tables through the catalog with iceberg-go (v0.8: REST catalog, scans to Arrow) and compares them with the ledger or the source database | No JVM in the referee, same as Acts 1 and 2 |
+
+### Memory
+
+Act 1 uses about 7 GiB and Schema Registry 0.5 GiB. Act 3 adds Connect (about 1.5 GiB), RustFS (about 0.25 GiB), and Lakekeeper (about 0.15 GiB), started only through `needs:`, so about 9.5 GiB of the 16 GB Codespace. Spark (about 2 GiB) runs only during L10's comparison quest and stops afterwards. Measure with `kubectl top` on a real Codespace when the first Act 3 level lands.
+
+### Order of work
+
+1. Lab: RustFS, Lakekeeper, the Connect image and `KafkaConnect`, DuckDB in the dev container, `needs:` entries, and `kill_connect` / `pause_connector` chaos.
+2. Referee: iceberg-go table reads and ledger comparison.
+3. L9, L10, L11, one pull request each, verified like Act 2's levels.
+
 ## Technology baseline (2026-12)
 
 | Area | Choice | Notes |
@@ -238,8 +265,9 @@ Lessons found with Go are checked again in Java. Some disappear (L5's slow trans
 | Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. franz-go consumes share groups since v1.21; no transactions yet |
 | Object storage | Tiered storage (KIP-405) hands-on; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
 | Schemas | Confluent Schema Registry (Confluent Community License); Avro in levels, Protobuf and JSON Schema compared in a tutorial | Avro maps to Iceberg most cleanly. Go: franz-go `pkg/sr` with `hamba/avro` |
-| Lakehouse | Apache Iceberg (v2 tables; v3 `variant` as an extra) + Lakekeeper + MinIO | Alternative catalog: Apache Polaris |
-| Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project) | Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
+| Lakehouse | Apache Iceberg 1.12 (v2 tables; v3 `variant` as an extra) + Lakekeeper 0.15 + RustFS 1.0 | Alternative catalog: Apache Polaris. MinIO's community edition is archived |
+| Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project, `iceberg-kafka-connect` 1.12 from Maven Central) | The runtime zip is not published yet (apache/iceberg#14986). Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
+| Table maintenance | Iceberg Java core API (learners' job) and Spark `rewrite_data_files` | PyIceberg 0.12 has no data compaction yet |
 | Stream processing | Apache Flink 2.3, mostly Flink SQL | Iceberg 1.12 supports Flink 2.2 and 2.3 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL already runs with `wal_level=logical` |
 | Query | DuckDB attached to the Iceberg REST catalog | The extension is experimental; versions pinned |
@@ -255,6 +283,9 @@ Lessons found with Go are checked again in Java. Some disappear (L5's slow trans
 - Schema registries: <https://docs.confluent.io/platform/current/installation/docker/image-reference.html>, <https://github.com/Apicurio/apicurio-registry>, <https://github.com/Aiven-Open/karapace>
 - Strimzi releases: <https://github.com/strimzi/strimzi-kafka-operator/releases>
 - KIP-1150: <https://aiven.io/blog/kip-1150-accepted-and-the-road-ahead>
+- Iceberg 1.12 and the Kafka Connect sink: <https://iceberg.apache.org/blog/apache-iceberg-1.12.0-release/>, <https://github.com/apache/iceberg/issues/14986>
+- MinIO's status and replacements: <https://pinggy.io/blog/minio_archived_self_hosted_s3_alternatives/>, <https://outplane.com/blog/minio-alternatives>
+- iceberg-go: <https://go.iceberg.apache.org/api.html>
 - Kafka to Iceberg: <https://rmoff.net/2025/08/18/kafka-to-iceberg-exploring-the-options/>, <https://amdatalakehouse.substack.com/p/the-state-of-streaming-to-apache>
 - Schemas and the lakehouse: <https://datalakehousehub.com/blog/schema-registries-and-event-schemas/>, <https://iceberg.apache.org/spec/>
 - Flink and Iceberg: <https://iceberg.apache.org/releases/>

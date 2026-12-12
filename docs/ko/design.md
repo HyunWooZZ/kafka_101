@@ -81,11 +81,11 @@
 |---|---|
 | 1 | Kafka (브로커 3대, 전용 KRaft 컨트롤러 1대), PostgreSQL |
 | 2 | Confluent Schema Registry |
-| 3 | MinIO, Lakekeeper (Iceberg REST 카탈로그), Kafka Connect (Iceberg Sink, Debezium) |
+| 3 | RustFS, Lakekeeper (Iceberg REST 카탈로그), Kafka Connect (Iceberg Sink, Debezium), 퀘스트 하나에만 쓰는 Spark |
 | 4 | Flink (Flink Kubernetes Operator) |
 | 5 | Prometheus, Grafana, Strimzi 업그레이드와 보안 |
 
-Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요한 레벨에서만 띄운다. 레벨이 `level.yaml`에 적어 두면(`needs: [schema-registry]`) `quest`가 실행 전에 `scripts/cluster.sh start <구성 요소>`로 띄운다(직접 띄우려면 `make schema-registry`). Act 1은 16 GB Codespace 중 약 7 GiB를 쓴다(추정: Kafka 약 3.8 GiB, Strimzi, PostgreSQL, k3s, VS Code). Schema Registry는 약 0.5 GiB를 더한다. Act 3에서 Connect, MinIO, Lakekeeper가 붙기 전에 실제 Codespace에서 `kubectl top`으로 잰다.
+Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요한 레벨에서만 띄운다. 레벨이 `level.yaml`에 적어 두면(`needs: [schema-registry]`) `quest`가 실행 전에 `scripts/cluster.sh start <구성 요소>`로 띄운다(직접 띄우려면 `make schema-registry`). Act 1은 16 GB Codespace 중 약 7 GiB를 쓴다(추정: Kafka 약 3.8 GiB, Strimzi, PostgreSQL, k3s, VS Code). Schema Registry는 약 0.5 GiB를 더한다. Act 3에서 Connect, RustFS, Lakekeeper가 붙기 전에 실제 Codespace에서 `kubectl top`으로 잰다(10절).
 
 ### 장애를 공정하게 만들기
 
@@ -184,6 +184,7 @@ devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않�
 | 도구 언어 | Go (franz-go) | Python(읽기 쉽지만 생성기가 병목이 될 수 있음) / Java(생태계 표준이지만 단일 바이너리 배포가 번거로움) |
 | 학습자 언어 | Java (2026-12부터, 9절) | Go(Act 1~2를 이것으로 만들었다. 바이너리 하나에 빠르지만, 책의 Java 설정을 옮겨 써야 하고 한 클라이언트의 버릇을 배운다) / 둘 다(레벨마다 시작 코드와 CI 변형이 두 벌) / 필요한 곳만 Java(레벨마다 언어가 바뀐다) |
 | Schema Registry | Confluent Schema Registry | Apicurio Registry 3(Apache 2.0, PostgreSQL 저장 가능. 하지만 호환성 규칙 같은 기본값이 가이드가 가르치는 API와 다름) / Karapace(Apache 2.0, 가장 가볍지만 생태계가 가장 작음). 셋 다 학습자가 쓰는 Confluent REST API와 wire format을 구현하므로, 바꿔도 레벨은 그대로 |
+| 객체 저장소 (Act 3) | RustFS | MinIO(2025-10부터 커뮤니티판 유지 중단) / Garage(더 가볍지만 AGPL이고 S3 API가 작음) / SeaweedFS(랩에 비해 구성 요소가 많음). 10절 참고 |
 | 컨슈머 채점 저장소 | PostgreSQL | 출력 토픽(멱등 싱크라는 교훈이 사라짐) / SQLite(프로세스 간 공유 불가) |
 | 실습 방식 | 스캐폴드 점진 제거, 힌트 사다리, AI 끄기 | 빈 저장소(초반 이탈) / 완성 코드 읽기(이해한 착각) / AI 허용(퀘스트는 통과해도 개념이 남지 않음) |
 
@@ -229,6 +230,32 @@ Act 1과 2는 Go 시작 코드로 만들었다. 누군가 플레이하기 전에
 
 Go로 찾은 교훈은 Java에서 다시 확인한다. 사라지는 것(L5의 느린 트랜잭션 시작), 남는 것(L3의 deadlock 재시도, L6의 스키마 캐시), 새로 생기는 것도 있을 수 있다.
 
+## 10. Act 3: 레이크하우스 (2026-12 결정)
+
+Act 3은 Kafka 데이터를 Apache Iceberg에 적재한다. 레벨 계획은 [레벨 맵](curriculum.md)에 있고, 이 절은 랩 구성과 그 이유를 기록한다.
+
+### 랩 구성
+
+| 구성 요소 | 선택 | 이유 |
+|---|---|---|
+| 객체 저장소 | RustFS (Apache 2.0) | MinIO는 2025-10에 커뮤니티 이미지 배포를 멈추고 2026-04에 저장소를 archive했다. RustFS가 가장 가까운 대체재다. 단일 바이너리, 같은 포트의 S3 API와 콘솔, 2026년부터 1.0. Garage는 더 가볍지만 AGPL이고 Act 5의 tiered storage에 필요할 수 있는 S3 API 일부가 없다. SeaweedFS는 랩에 비해 구성 요소가 많다 |
+| Iceberg 카탈로그 | Lakekeeper (REST 카탈로그, Rust) | 작고 Apache 2.0이며 상태를 랩의 PostgreSQL에 둔다. 대안은 Apache Polaris |
+| Kafka Connect | Strimzi `KafkaConnect` 워커 하나. Iceberg Sink(`org.apache.iceberg:iceberg-kafka-connect` 1.12)와 PostgreSQL용 Debezium | Iceberg는 커넥터 런타임 zip을 아직 배포하지 않지만 커넥터 jar는 Maven Central에 있다. 이미지는 Dockerfile로 빌드해 `k3d image import`로 넣으므로 랩과 CI 모두 레지스트리가 필요 없다 |
+| 학습자 조회 | REST 카탈로그에 붙인 DuckDB CLI(iceberg 확장) | 학습자가 실행할 때만 돈다 |
+| 컴팩션 | 둘 다: Iceberg core API로 학습자가 짜는 Java 잡(`expireSnapshots`, `rewriteManifests`, `newRewrite`로 데이터 컴팩션), 그다음 Spark(`rewrite_data_files`)로 같은 일 | 한 번 직접 짜 보면 매니페스트, 스냅샷, 커밋 충돌을 이해한다. 이어서 Spark를 돌리면 현업에서 쓰는 도구와 그 비용이 보인다 |
+| CDC → Iceberg | 둘 다: append-only 변경 로그 테이블과 "최신 행" 뷰, 그리고 equality delete로 하는 upsert | 변경 로그는 튼튼한 bronze 패턴이고, upsert는 delete 파일을 대가로 테이블을 원천과 같게 유지한다. Apache판 sink의 upsert 지원이 준비되지 않았다면 L11의 upsert 퀘스트는 Act 4(Flink)로 옮긴다 |
+| 채점 | Go referee가 iceberg-go(v0.8: REST 카탈로그, Arrow로 스캔)로 카탈로그를 통해 테이블을 읽어 ledger나 원천 DB와 비교 | Act 1, 2처럼 referee에 JVM이 없다 |
+
+### 메모리
+
+Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1.5 GiB), RustFS(약 0.25 GiB), Lakekeeper(약 0.15 GiB)를 `needs:`로만 띄워 16 GB Codespace 중 약 9.5 GiB가 된다. Spark(약 2 GiB)는 L10의 비교 퀘스트 동안만 돌고 끝나면 내려간다. 첫 Act 3 레벨이 들어갈 때 실제 Codespace에서 `kubectl top`으로 잰다.
+
+### 작업 순서
+
+1. 랩: RustFS, Lakekeeper, Connect 이미지와 `KafkaConnect`, dev container의 DuckDB, `needs:` 항목, `kill_connect` / `pause_connector` 카오스
+2. referee: iceberg-go로 테이블 읽기와 ledger 비교
+3. L9, L10, L11을 PR 하나씩, Act 2 레벨처럼 검증
+
 ## 기술 기준 (2026-12)
 
 | 영역 | 선택 | 메모 |
@@ -238,8 +265,9 @@ Go로 찾은 교훈은 Java에서 다시 확인한다. 사라지는 것(L5의 �
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
 | 스키마 | Confluent Schema Registry(Confluent Community License). 레벨은 Avro, Protobuf와 JSON Schema는 튜토리얼에서 비교 | Avro가 Iceberg 매핑이 가장 깔끔. Go는 franz-go `pkg/sr` + `hamba/avro` |
-| 레이크하우스 | Apache Iceberg(v2 테이블, v3 `variant`는 심화) + Lakekeeper + MinIO | 대안 카탈로그: Apache Polaris |
-| Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트) | Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
+| 레이크하우스 | Apache Iceberg 1.12(v2 테이블, v3 `variant`는 심화) + Lakekeeper 0.15 + RustFS 1.0 | 대안 카탈로그: Apache Polaris. MinIO 커뮤니티판은 archive됨 |
+| Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트, Maven Central의 `iceberg-kafka-connect` 1.12) | 런타임 zip은 아직 배포되지 않음(apache/iceberg#14986). Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
+| 테이블 유지보수 | Iceberg Java core API(학습자 잡)와 Spark `rewrite_data_files` | PyIceberg 0.12에는 데이터 컴팩션이 아직 없음 |
 | 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL은 이미 `wal_level=logical`로 실행 중 |
 | 조회 | Iceberg REST 카탈로그에 붙인 DuckDB | 확장이 experimental이라 버전 고정 |
