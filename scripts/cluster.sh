@@ -95,7 +95,8 @@ start() {
     connect) start_connect ;;
     flink) start_flink ;;
     monitoring) start_monitoring ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring)" >&2; return 2 ;;
+    security) start_security ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security)" >&2; return 2 ;;
   esac
 }
 
@@ -210,6 +211,30 @@ start_monitoring() {
   wait_for_url http://localhost:30990/-/ready
   wait_for_url http://localhost:30300/api/health
   echo "Monitoring is ready: Prometheus http://localhost:30990, Grafana http://localhost:30300"
+}
+
+# start_security turns on SASL/SCRAM and ACLs (Act 5): SCRAM listeners on
+# NodePorts 30096-30099 and inside the cluster on port 9095, the simple
+# authorizer, and Strimzi's User Operator
+# for KafkaUser resources. The plain listeners stay open to ANONYMOUS as a
+# super user, so the rest of the lab keeps working. The brokers restart
+# once, the first time.
+start_security() {
+  if [[ "$(kubectl -n "$NS" get kafka studio -o jsonpath='{.spec.kafka.authorization.type}')" != simple ]]; then
+    kubectl -n "$NS" patch kafka studio --type=json -p "$(cat "$ROOT/k8s/security-patch.json")" >/dev/null
+    echo "Restarting the brokers with SCRAM and ACLs (a few minutes)..."
+  fi
+  local gen
+  gen=$(kubectl -n "$NS" get kafka studio -o jsonpath='{.metadata.generation}')
+  kubectl -n "$NS" wait kafka/studio --for=jsonpath='{.status.observedGeneration}'="$gen" --timeout=900s
+  kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
+  local deadline=$((SECONDS + 300))
+  until kubectl -n "$NS" get deployment studio-entity-operator >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || { echo "Strimzi did not create the User Operator" >&2; return 1; }
+    sleep 2
+  done
+  kubectl -n "$NS" rollout status deployment/studio-entity-operator --timeout=300s
+  echo "Security is ready: SCRAM bootstrap localhost:30096 (KafkaUser resources, label strimzi.io/cluster: studio)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

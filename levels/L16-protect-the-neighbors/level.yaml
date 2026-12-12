@@ -1,0 +1,175 @@
+id: L16
+act: 5
+title: Protect the Neighbors
+book: "Ch. 11 Securing Kafka (authentication, authorization, quotas)"
+guide: docs/levels/L16-protect-the-neighbors.md
+notes: NOTES.md
+needs: [security]
+
+sla: |
+  Our promise to the teams sharing the cluster:
+  - Each team logs in as itself and can do exactly its job: live-ops reads game.events,
+    analytics owns the analytics.* topics. Nobody touches another team's data.
+  - The analytics backfill gets at most 2 MB/s of writes, so live-ops keeps reading live
+    traffic within a second.
+
+quests:
+  - id: L16-1
+    type: tutorial
+    title: Who are you?
+    points: 10
+    goal: |
+      Start the security setup (make security), apply the two KafkaUsers, read a password from
+      its Secret, and connect with SCRAM from the command line. Commands are in the guide.
+    predict: ["L16-1 Prediction"]
+    answer: ["L16-1 Observation"]
+    review: |
+      SASL/SCRAM proves who a client is without sending the password, and the broker maps the
+      login to a principal (User:live-ops). Strimzi's User Operator creates the SCRAM
+      credentials, stores the password in a Secret, and writes the user's ACLs and quotas to the
+      cluster. The plain listener stays for the lab's own tools, as a super user.
+
+  - id: L16-2
+    type: mission
+    title: Least privilege
+    points: 30
+    goal: |
+      Fix TODO(L16-2) in levels/L16-protect-the-neighbors/users/: each team can do its job and
+      nothing more. quest tries seven reads and writes with each team's login.
+    predict: ["L16-2 Prediction"]
+    run:
+      kind: tenants
+      users: &users
+        - levels/L16-protect-the-neighbors/users/live-ops.yaml
+        - levels/L16-protect-the-neighbors/users/analytics.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: analytics.backfill
+        partitions: 3
+        replication_factor: 3
+      events: 1
+      rate: 500
+      seed: 161
+      timeout: 300s
+      access: &access
+        - {user: live-ops, op: read, topic: game.events, group: live-ops, want: allow}
+        - {user: live-ops, op: write, topic: game.events, want: deny}
+        - {user: live-ops, op: read, topic: analytics.backfill, group: live-ops, want: deny}
+        - {user: analytics, op: write, topic: analytics.backfill, want: allow}
+        - {user: analytics, op: read, topic: analytics.backfill, group: analytics-backfill, want: allow}
+        - {user: analytics, op: read, topic: game.events, group: analytics-backfill, want: deny}
+        - {user: analytics, op: write, topic: game.events, want: deny}
+    slos: &access_slos
+      - sli: unauthorized_access
+        op: "<="
+        target: 0
+        unit: checks
+        why: A team that can read or write another team's data will, by accident or not.
+      - sli: blocked_access
+        op: "<="
+        target: 0
+        unit: checks
+        why: A team that cannot do its job finds a workaround, like sharing a super user's password.
+    hints:
+      - "Run the checks and read the errors: GROUP_AUTHORIZATION_FAILED is not TOPIC_AUTHORIZATION_FAILED. Which resource types does a consumer group touch?"
+      - "ACLs name a resource type (topic, group, cluster, transactionalId), a name, and a pattern type: literal matches one name, prefix matches every name that starts with it."
+      - "Pseudocode: live-ops: + group live-ops Read. analytics: topic analytics. (prefix) Read, Write, Describe, Create + group analytics (prefix) Read; no wildcards."
+    review: |
+      Least privilege in Kafka is topics and groups, by literal name or prefix, plus the few
+      cluster-level permissions some clients need (IdempotentWrite for older idempotent
+      producers, Create for auto-created topics). Prefixes that follow a naming convention
+      (team.*) keep the ACL list short while teams add topics.
+
+  - id: L16-3
+    type: exploration
+    title: Beyond SCRAM
+    points: 20
+    goal: |
+      Read the guide's section on mTLS, OAuth/OIDC, and authorizers, and write in NOTES.md which you
+      would choose for a studio with 30 services and a central identity provider, and why.
+    answer: ["L16-3 Comparison"]
+    review: |
+      mTLS identifies services by certificate, which needs a PKI and certificate rotation. OAuth
+      2.0/OIDC (SASL/OAUTHBEARER) reuses the company's identity provider and short-lived tokens,
+      and Strimzi supports it with Keycloak authorization. SCRAM is simple and fine for a few
+      teams. Authorization can stay in Kafka ACLs or move to an external policy engine.
+
+  - id: L16-4
+    type: boss
+    title: The backfill
+    points: 50
+    goal: |
+      The analytics team starts a 100 MB backfill while live traffic runs. Fix TODO(L16-4): their
+      writes stay within 2 MB/s, live-ops stays under a second, and every check from L16-2 holds.
+    predict: ["L16-4 Prediction"]
+    answer: ["L16-4 Retrospective"]
+    run:
+      kind: tenants
+      users: *users
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: analytics.backfill
+        partitions: 3
+        replication_factor: 3
+      events: 1
+      rate: 500
+      seed: 164
+      timeout: 600s
+      access: *access
+      flood:
+        user: analytics
+        topic: analytics.backfill
+        mb: 100
+        live_user: live-ops
+        live_group: live-ops
+    slos:
+      - sli: unauthorized_access
+        op: "<="
+        target: 0
+        unit: checks
+        why: A team that can read or write another team's data will, by accident or not.
+      - sli: blocked_access
+        op: "<="
+        target: 0
+        unit: checks
+        why: A team that cannot do its job finds a workaround.
+      - sli: backfill_produce_mbps
+        op: "<="
+        target: 3
+        unit: MB/s
+        why: The SLA gives analytics 2 MB/s of writes (a burst at the start is allowed).
+      - sli: live_p99_ms
+        op: "<="
+        target: 1000
+        unit: ms
+        why: Live-ops reads live traffic within a second.
+    hints:
+      - "Run the backfill by hand (guide) and watch how fast it writes. What limits one user's share of the brokers?"
+      - "Quotas limit a user's (or client's) bytes per second, per broker. The broker does not reject: it delays the client's responses until its rate fits. Strimzi sets them in the KafkaUser's spec.quotas."
+      - "Pseudocode: analytics: spec.quotas.producerByteRate 2097152 (and consumerByteRate for its reads)."
+    review: |
+      Quotas are how a shared cluster stays fair: per-user (or per client-id) byte rates and
+      request-time percentages, enforced per broker by throttling, not by errors. Clients that
+      honor the throttle slow down smoothly; the Java clients do, and so should every client you
+      allow. Capacity planning then becomes the sum of the quotas you promised.
+
+  - id: L16-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L16-5 Quiz 1", "L16-5 Quiz 2", "L16-5 Quiz 3"]
+    review: |
+      1. Authentication proves who the client is (SCRAM, mTLS, OAuth); authorization decides what
+         that principal may do (ACLs). An authenticated client with no ACLs can do nothing once
+         an authorizer is on.
+      2. A quota throttles: the broker delays its response and asks the client to wait, so the
+         client's rate converges to the quota without errors or lost records.
+      3. Prefix ACLs on a naming convention (team.*), groups by team prefix, users per service,
+         and ACLs managed as code (KafkaUser resources) rather than by hand.

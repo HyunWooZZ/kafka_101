@@ -74,8 +74,8 @@ func TestLevelFiles(t *testing.T) {
 				}
 				// A compatibility gate's chaos is another team's release.
 				gate := q.Inspect != nil && q.Inspect.Kind == "compatibility_gate"
-				// An incident run's incidents are its chaos.
-				incidents := q.Run != nil && len(q.Run.Incidents) > 0
+				// An incident run's incidents, or a tenant run's flood, are its chaos.
+				incidents := q.Run != nil && (len(q.Run.Incidents) > 0 || q.Run.Flood != nil)
 				if q.Type == "boss" && len(q.Chaos) == 0 && !gate && !incidents {
 					t.Errorf("%s: a boss fight needs chaos", q.ID)
 				}
@@ -118,6 +118,21 @@ func TestLevelFiles(t *testing.T) {
 				}
 				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
 					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
+				}
+				if q.Run != nil && q.Run.Kind == "tenants" {
+					if len(q.Run.Users) == 0 || len(q.Run.Access) == 0 || !slices.Contains(l.Needs, "security") {
+						t.Errorf("%s: a tenants run needs users, access checks, and security in needs", q.ID)
+					}
+					for _, u := range q.Run.Users {
+						if _, err := os.Stat(filepath.Join(root, u)); err != nil {
+							t.Errorf("%s: user file: %v", q.ID, err)
+						}
+					}
+					for _, c := range q.Run.Access {
+						if (c.Op != "read" && c.Op != "write") || (c.Want != "allow" && c.Want != "deny") || (c.Op == "read" && c.Group == "") {
+							t.Errorf("%s: access check %v: op read (with a group) or write, want allow or deny", q.ID, c)
+						}
+					}
 				}
 				if q.Run != nil && q.Run.Kind == "incidents" {
 					if _, err := os.Stat(filepath.Join(root, q.Run.Rules)); err != nil {
@@ -216,7 +231,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)
