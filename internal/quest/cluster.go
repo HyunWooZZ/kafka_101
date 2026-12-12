@@ -236,7 +236,13 @@ func (c *Cluster) missingReplicas(ctx context.Context, adm *kadm.Client, topic s
 	if err != nil {
 		return "", err
 	}
-	dirs, err := adm.DescribeAllLogDirs(ctx, kadm.TopicsSet{topic: {}})
+	// Partitions must be listed explicitly: a topic with an empty partition
+	// set is sent as "no partitions of this topic".
+	set := kadm.TopicsSet{}
+	for _, p := range md.Topics[topic].Partitions {
+		set.Add(topic, p.Partition)
+	}
+	dirs, err := adm.DescribeAllLogDirs(ctx, set)
 	if err != nil {
 		return "", err
 	}
