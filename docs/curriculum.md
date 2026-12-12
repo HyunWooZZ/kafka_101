@@ -24,7 +24,7 @@ Two things a developer runs into as soon as one consumer group is not enough:
 - **More partitions, please** 🔵: traffic doubles and six partitions cap the group at six consumers. Adding partitions to `game.events` moves players to new partitions while older events still wait in the old ones, so a player's last-known state (online, offline, current match) is applied out of order. Scale out without breaking per-player order: make the write order-safe (apply an event only if it is newer than the stored one), or drain and cut over to a new topic. Graded on wrong player states and lag.
 - **The new group protocol** 🗺️: replay the L3 crash fight with the classic protocol and with KIP-848 (`group.protocol=consumer`) and compare how long partitions stay unowned. Write down when the difference matters.
 
-## Act 2 · Data contracts: schema evolution (designed)
+## Act 2 · Data contracts: schema evolution ✅ playable
 
 The book covers Avro and Schema Registry briefly; this Act is where production teams most often get hurt.
 
@@ -34,7 +34,7 @@ Story: finance and analytics now depend on `game.events`, and JSON with no contr
 |---|---|---|---|
 | [L6 Signing the Contract](levels/L6-signing-the-contract.md) | Ch. 3 (serializers) | Avro, the Confluent wire format, subjects, reader and writer schemas, caching schemas by ID | The schema changes and Schema Registry goes down, mid-stream |
 | [L7 Contract Breach](levels/L7-contract-breach.md) | Ch. 3 + 2026 practice | Compatibility modes and their deploy order, transitive checks, checks in CI, migrating to an incompatible schema | Another team ships seven schema changes; block exactly the harmful ones |
-| L8 Poison pill | Ch. 4 + KIP-932 | Retry topics and dead-letter topics, transient versus permanent errors, share groups | Poison records and transient failures at peak |
+| [L8 Poison Pill](levels/L8-poison-pill.md) | Ch. 4 + KIP-932 | Retry topics and dead-letter topics, transient versus permanent errors, share groups | Poison records and transient failures at peak |
 
 Levels use **Avro** (it maps to Iceberg most cleanly in Act 3); Protobuf and JSON Schema appear in L6's tutorial for comparison. Act 1 stays on JSON.
 

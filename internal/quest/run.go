@@ -158,9 +158,12 @@ func (r *Runner) prepareTopics(ctx context.Context, run *Run) (ok bool, err erro
 			return false, err
 		}
 	}
-	if run.Output.Name != "" {
-		r.printf("🧹 Resetting topic %s\n", run.Output.Name)
-		if err := r.Cluster.ResetTopic(ctx, run.Output); err != nil {
+	for _, t := range append([]TopicSpec{run.Output, run.DLQ}, run.ExtraTopics...) {
+		if t.Name == "" {
+			continue
+		}
+		r.printf("🧹 Resetting topic %s\n", t.Name)
+		if err := r.Cluster.ResetTopic(ctx, t); err != nil {
 			return false, err
 		}
 	}

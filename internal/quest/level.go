@@ -98,9 +98,24 @@ type Run struct {
 	// event was produced.
 	DrainTimeout Duration `yaml:"drain_timeout"`
 	// GroupProtocols, if set, plays the quest once per protocol ("classic",
-	// "consumer"), passing -group-protocol to every instance, and shows the
-	// results side by side.
+	// "consumer", or "share" for a KIP-932 share group), passing
+	// -group-protocol to every instance, and shows the results side by side.
 	GroupProtocols []string `yaml:"group_protocols"`
+	// DrainBy is how quest decides the group caught up: "lag" (the default:
+	// committed offsets reached the end) or "effects" (player_stats holds
+	// every effect, for pipelines that finish work outside the topic's
+	// offsets, such as retry topics). Share group plays always use effects.
+	DrainBy string `yaml:"drain_by"`
+	// DLQ is a dead-letter topic quest creates for the run and passes as
+	// -dlq. The referee compares it with the ledger's poison records.
+	DLQ TopicSpec `yaml:"dlq"`
+	// ExtraTopics are created fresh for the run, for the learner's own use
+	// (a retry topic, for example).
+	ExtraTopics []TopicSpec `yaml:"extra_topics"`
+	// FraudFailureRatio is the share of events whose studio.CheckFraud fails
+	// with ErrTryAgain for a while; FraudCheckMs is its cost per event.
+	FraudFailureRatio float64 `yaml:"fraud_failure_ratio"`
+	FraudCheckMs      int     `yaml:"fraud_check_ms"`
 
 	// Schema check runs only.
 	Cases []SchemaCase `yaml:"cases"`

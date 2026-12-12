@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -17,6 +18,8 @@ type instances struct {
 	bin  string
 	args func(i int) []string
 	out  io.Writer
+	// env is added to the environment of every instance.
+	env []string
 
 	mu    sync.Mutex
 	procs map[int]*exec.Cmd
@@ -36,6 +39,7 @@ func (s *instances) Start(i int) error {
 		return fmt.Errorf("instance %d is already running", i)
 	}
 	cmd := exec.Command(s.bin, s.args(i)...)
+	cmd.Env = append(os.Environ(), s.env...)
 	w := &prefixWriter{prefix: fmt.Sprintf("   [%d] ", i), out: s.out}
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {

@@ -1,0 +1,216 @@
+id: L8
+act: 2
+title: Poison Pill
+book: "Ch. 4 Kafka Consumers, plus KIP-932 share groups"
+guide: docs/levels/L8-poison-pill.md
+notes: NOTES.md
+needs: [schema-registry]
+
+sla: |
+  Our promise to the live-ops dashboard team:
+  - One bad record never stops the dashboard: no partition waits more than 8 seconds.
+  - Bad records never reach the stats, and every one of them is kept, as it arrived,
+    in game.events.dlq for someone to inspect and replay.
+  - A good event that hits a temporary failure is still counted, exactly once.
+
+quests:
+  - id: L8-1
+    type: tutorial
+    title: One record stops a partition
+    points: 10
+    goal: |
+      Run `quest check L8-2` with the starter code and watch what happens to the instance that
+      meets the first poison record, then to the instances that take over its partitions.
+      Describe it in NOTES.md.
+    predict: ["L8-1 Prediction"]
+    answer: ["L8-1 Observation"]
+    review: |
+      A consumer that cannot get past a record either crashes or retries forever. Its partitions
+      move to another instance, which meets the same record at the same offset and does the same.
+      One poison record can take down every instance, one after another: a crash loop that no
+      restart fixes, because the problem is in the data.
+
+  - id: L8-2
+    type: boss
+    title: Keep the line moving
+    points: 50
+    goal: |
+      Poison arrives at peak: broken bytes, unknown schemas, and purchases with impossible amounts.
+      The fraud service also says "try again later" for some good events, for up to 10 seconds.
+      Fill in TODO(L8-2) in levels/L8-poison-pill/consumer/main.go: poison goes to game.events.dlq
+      as it arrived, transient failures are retried without blocking their partition, and every
+      good event counts exactly once. One instance crashes and comes back.
+    predict: ["L8-2 Prediction"]
+    answer: ["L8-2 Retrospective"]
+    run:
+      kind: consumer
+      program: ./levels/L8-poison-pill/consumer
+      format: avro
+      schema_versions: [2]
+      poison_ratio: 0.005
+      fraud_failure_ratio: 0.01
+      instances: 3
+      group: live-ops
+      drain_by: effects
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      dlq:
+        name: game.events.dlq
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      extra_topics:
+        - name: game.events.retry
+          partitions: 6
+          replication_factor: 3
+          configs:
+            min.insync.replicas: "2"
+      events: 30000
+      rate: 2000
+      seed: 81
+      drain_timeout: 90s
+      timeout: 180s
+    chaos:
+      - at: 8s
+        action: kill_instance
+        target: 2
+      - at: 10s
+        action: start_instance
+        target: 2
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Good events that failed for a while still count.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Retries and replays after the crash must not count an event twice.
+      - sli: dlq_missing
+        op: "<="
+        target: 0
+        unit: records
+        why: Every bad record is kept for inspection and replay.
+      - sli: dlq_extra
+        op: "<="
+        target: 0
+        unit: records
+        why: A good event in the DLQ is a lost event that nobody will count.
+      - sli: max_partition_stall_seconds
+        op: "<="
+        target: 8
+        unit: s
+        why: The SLA's "no partition waits more than 8 seconds".
+      - sli: drain_seconds
+        op: "<="
+        target: 45
+        unit: s
+        why: Retried events must land soon after the outage ends, not at the end of the day.
+    hints:
+      - "Sort what can go wrong with a record into two piles: errors that will be gone if you try again later, and errors that will be there forever. Which pile is each kind of poison in, and ErrTryAgain?"
+      - "Error handling patterns for consumers, retry topics and DLQs: https://www.confluent.io/blog/error-handling-patterns-in-kafka/ and franz-go's ProduceSync: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Client.ProduceSync"
+      - "Pseudocode: permanent -> produce the original bytes to the DLQ (error in a header), then move on -> transient -> produce to game.events.retry with a not-before time, then move on -> a second consumer reads the retry topic, waits until not-before, tries again (again to retry, or DLQ after many attempts) -> commit only after those produces are acknowledged."
+    review: |
+      Permanent errors (unparseable bytes, unknown schema, impossible values) go to a dead-letter
+      topic with the original bytes and the reason, and the partition moves on. Transient errors
+      get retried, but not in place: parking them in a retry topic keeps the partition flowing,
+      at the cost of order for that event. Writes to the DLQ and retry topic must be acknowledged
+      before the offset is committed, or a crash loses them. Classify errors by "will it work
+      later?", not by where they came from: a registry that is down is transient (L6), a schema
+      ID that does not exist is not.
+
+  - id: L8-3
+    type: exploration
+    title: A queue instead of a log
+    points: 30
+    goal: |
+      Fill in TODO(L8-3): with -group-protocol share, the same consumer joins a share group
+      (KIP-932) instead of a consumer group. quest plays the run twice, as a consumer group and as a
+      share group, with 12 instances on 6 partitions and a slower fraud service, and shows the two
+      side by side. Write down when you would choose each.
+    predict: ["L8-3 Prediction"]
+    answer: ["L8-3 Comparison"]
+    run:
+      kind: consumer
+      program: ./levels/L8-poison-pill/consumer
+      format: avro
+      schema_versions: [2]
+      poison_ratio: 0.002
+      fraud_check_ms: 4
+      instances: 12
+      group: live-ops
+      group_protocols: [classic, share]
+      drain_by: effects
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      dlq:
+        name: game.events.dlq
+        partitions: 6
+        replication_factor: 3
+      extra_topics:
+        - name: game.events.retry
+          partitions: 6
+          replication_factor: 3
+      events: 30000
+      rate: 2500
+      seed: 83
+      drain_timeout: 120s
+      timeout: 240s
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Both ways must count every good event.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Share groups deliver at least once too; applying must stay idempotent.
+      - sli: drain_seconds
+        op: "<="
+        target: 90
+        unit: s
+        why: Shown side by side; both must finish eventually.
+      - sli: max_lag_records
+        op: "<="
+        target: 30000
+        unit: records
+        why: Shown side by side (never more than the whole run).
+    hints:
+      - "Twelve instances, six partitions: how many of them does each kind of group keep busy?"
+      - "franz-go: kgo.ShareGroup, Record.Ack with AckAccept / AckRelease / AckReject, Record.DeliveryCount: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ShareGroup and KIP-932: https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka"
+      - "Pseudocode: kgo.ShareGroup(group) instead of ConsumerGroup -> poll -> per record: poison -> AckReject, ErrTryAgain -> AckRelease, else apply -> AckAccept after the database commit."
+    review: |
+      A consumer group gives each partition to one member, so parallelism stops at the partition
+      count and order within a partition holds. A share group hands out records, not partitions:
+      more members than partitions all work, a record is acknowledged one by one, and a record that
+      keeps failing is dropped after the delivery-count limit. The price is order: two events of
+      one player can be processed at once, in either order. Use share groups for independent work
+      items (checks, notifications, enrichment), consumer groups when order or per-key state matters.
+
+  - id: L8-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L8-4 Quiz 1", "L8-4 Quiz 2", "L8-4 Quiz 3"]
+    review: |
+      1. When order or per-key state matters: L3's player status depends on the latest event, and
+         a share group may apply an older event last. Also when you need transactions (not yet
+         supported for share groups) or exactly-once processing between topics.
+      2. Retrying in place blocks every later record of the partition for the whole outage; a
+         retry topic keeps the partition moving but gives up order for the retried record.
+      3. A DLQ nobody reads is a slow data loss: it needs an owner, alerts on its growth, a way to
+         inspect records (original bytes plus error headers), and a replay path once the cause is fixed.
