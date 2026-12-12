@@ -124,6 +124,8 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runGroup(ctx, q, bin, runDir, "")
 	case "traffic":
 		return r.runTraffic(ctx, q, runDir)
+	case "connector":
+		return r.runConnector(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
 }

@@ -48,6 +48,8 @@ nav:
       - L6 Signing the Contract: levels/L6-signing-the-contract.md
       - L7 Contract Breach: levels/L7-contract-breach.md
       - L8 Poison Pill: levels/L8-poison-pill.md
+  - "Act 3: Into the lakehouse":
+      - L9 Topics into Tables: levels/L9-topics-into-tables.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:

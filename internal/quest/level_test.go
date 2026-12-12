@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"kafka101/internal/act3"
 	"kafka101/internal/referee"
 )
 
@@ -25,7 +26,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector"}
@@ -97,6 +98,17 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: SLO %s needs a why", q.ID, s.SLI)
 					}
 				}
+				if q.Run != nil && q.Run.Kind == "connector" {
+					if _, err := os.Stat(filepath.Join(root, q.Run.Connector)); err != nil {
+						t.Errorf("%s: connector file: %v", q.ID, err)
+					}
+					if !strings.Contains(q.Run.Table, ".") {
+						t.Errorf("%s: table %q needs a namespace", q.ID, q.Run.Table)
+					}
+					if !slices.Contains(l.Needs, "lakehouse") || !slices.Contains(l.Needs, "connect") {
+						t.Errorf("%s: a connector run needs `needs: [lakehouse, connect]`", q.ID)
+					}
+				}
 				if q.Run != nil && q.Inspect != nil {
 					t.Errorf("%s: a quest has either run or inspect, not both", q.ID)
 				}
@@ -140,7 +152,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic":
+					case "", "producer", "traffic", "connector":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

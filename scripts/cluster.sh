@@ -126,7 +126,7 @@ start_lakehouse() {
 # neither rebuilt nor loaded again.
 start_connect() {
   local tag image
-  tag=$(cat "$ROOT/k8s/connect/Dockerfile" "$ROOT/k8s/connect/pom.xml" | sha256sum | cut -c1-12)
+  tag=$(cat "$ROOT"/k8s/connect/* | sha256sum | cut -c1-12)
   image="kafka-quest/connect:$tag"
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "Building $image (the first build downloads about 300 MB)..."

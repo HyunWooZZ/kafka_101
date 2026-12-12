@@ -68,7 +68,7 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 - **Referee**: decodes through the registry, compares a DLQ with the ledger's poison records, and grades which schema registrations succeeded.
 - **Chaos**: `kill_registry`.
 
-## Act 3 · Into the lakehouse: Kafka to Iceberg (planned)
+## Act 3 · Into the lakehouse: Kafka to Iceberg (L9 playable)
 
 The book's chapter 9 (data pipelines, Kafka Connect), updated: today streaming data mostly lands in lakehouse tables.
 
