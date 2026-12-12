@@ -1,0 +1,8 @@
+# variant      quest   want
+starter        L10-2   fail
+lossy          L10-2   fail
+nocompact      L10-2   fail
+final          L10-2   pass
+starter        L10-4   fail
+latestonly     L10-4   fail
+final          L10-4   pass
