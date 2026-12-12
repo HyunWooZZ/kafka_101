@@ -25,7 +25,10 @@ const PlayerStatsSchema = `CREATE TABLE player_stats (
 )`
 
 // ConsumerSLINames lists the SLIs consumer quests can use.
-var ConsumerSLINames = []string{"missing_effects", "duplicate_effects", "max_lag_records", "drain_seconds"}
+var ConsumerSLINames = []string{
+	"missing_effects", "duplicate_effects", "max_lag_records", "drain_seconds",
+	"max_partition_stall_seconds", "wrong_player_status",
+}
 
 type stats struct{ purchases, spent, matches, wins int64 }
 

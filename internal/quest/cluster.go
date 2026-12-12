@@ -373,6 +373,22 @@ type TopicState struct {
 }
 
 // DescribeTopic reports a topic's layout and effective configs.
+// AddPartitions grows topic to n partitions. Existing records stay where they
+// are; producers send new records for a moved key to its new partition once
+// they refresh metadata.
+func (c *Cluster) AddPartitions(ctx context.Context, topic string, n int) error {
+	adm, done, err := c.admin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	res, err := adm.UpdatePartitions(ctx, n, topic)
+	if err != nil {
+		return err
+	}
+	return res.Error()
+}
+
 // EndOffsets returns the next offset of every partition of topic.
 func (c *Cluster) EndOffsets(ctx context.Context, topic string) (map[int32]int64, error) {
 	adm, done, err := c.admin()

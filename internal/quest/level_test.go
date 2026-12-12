@@ -26,8 +26,9 @@ func TestLevelFiles(t *testing.T) {
 	}
 
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
-	knownTypes := []string{"tutorial", "mission", "boss", "quiz"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers"}
+	knownProtocols := []string{"classic", "consumer"}
+	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -123,8 +124,17 @@ func TestLevelFiles(t *testing.T) {
 							t.Errorf("%s: consumer run needs instances, group, and drain_timeout", q.ID)
 						}
 						for _, c := range q.Chaos {
-							if strings.HasSuffix(c.Action, "_instance") && (c.Target < 0 || c.Target >= r.Instances+2) {
+							// Chaos may start extra instances, as when a deployment scales out.
+							if strings.HasSuffix(c.Action, "_instance") && (c.Target < 0 || c.Target >= 16) {
 								t.Errorf("%s: chaos target %d out of range", q.ID, c.Target)
+							}
+							if c.Action == "add_partitions" && c.Partitions <= int(r.Topic.Partitions) {
+								t.Errorf("%s: add_partitions must grow %s beyond %d partitions", q.ID, r.Topic.Name, r.Topic.Partitions)
+							}
+						}
+						for _, p := range r.GroupProtocols {
+							if !slices.Contains(knownProtocols, p) {
+								t.Errorf("%s: unknown group protocol %q", q.ID, p)
 							}
 						}
 					default:

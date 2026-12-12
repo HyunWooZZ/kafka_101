@@ -1,5 +1,6 @@
-// consumer keeps the live-ops dashboard up to date: it reads game.events and
-// adds each purchase and finished match to the player_stats table.
+// consumer keeps the live-ops dashboard up to date: it reads game.events,
+// adds each purchase and finished match to the player_stats table, and keeps
+// each player's current status (offline, lobby, in_match) in player_status.
 //
 // Same previous owner as the shipper in L2. The live-ops team says the
 // dashboard is wrong: some players show purchases they made once counted
@@ -12,8 +13,8 @@
 // Deployment), each with a different -instance number, all in the same group.
 // You do not need to run it yourself: `quest check L3-2` does.
 //
-// Rules: keep studio.FraudCheck for every event, keep the player_stats
-// columns as they are, and do not change the flag names. If you need tables
+// Rules: keep studio.FraudCheck for every event, keep the player_stats and
+// player_status columns as they are, and do not change the flag names. If you need tables
 // of your own, create them at startup with studio.EnsureSchema.
 package main
 
@@ -39,6 +40,7 @@ func main() {
 		group    = flag.String("group", "dashboard", "consumer group")
 		dbURL    = flag.String("db", studio.DSN, "PostgreSQL connection string")
 		instance = flag.Int("instance", 0, "which copy of the program this is (0, 1, 2, ...)")
+		protocol = flag.String("group-protocol", "classic", "consumer group protocol: classic or consumer (KIP-848)")
 	)
 	flag.Parse()
 	log.SetPrefix("")
@@ -56,12 +58,20 @@ func main() {
 	defer db.Close()
 
 	// franz-go consumer group options: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupOpt
-	cl, err := kgo.NewClient(
+	opts := []kgo.Opt{
 		kgo.SeedBrokers(strings.Split(*brokers, ",")...),
 		kgo.ConsumerGroup(*group),
 		kgo.ConsumeTopics(*topic),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
-	)
+	}
+	// TODO(L3-4): Operations may add partitions to the topic while this
+	// program runs. Question: how does a client find out that a topic has
+	// new partitions, and how long can that take by default?
+
+	// TODO(L3-5): quest passes -group-protocol consumer to try the new
+	// consumer group protocol (KIP-848). It is parsed but not used yet.
+	_ = *protocol
+	cl, err := kgo.NewClient(opts...)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -99,12 +109,25 @@ func main() {
 	}
 }
 
-// apply adds one event's effect to player_stats.
+// apply adds one event's effect to player_stats and player_status.
 //
 // TODO(L3-2): The game servers deliver at least once: the same event_id can
 // arrive twice. Question: what makes applying an event idempotent, and what
 // must happen atomically with the update?
 func apply(ctx context.Context, db *pgxpool.Pool, ev studio.GameEvent) error {
+	// TODO(L3-4): The last write wins here, whatever order events arrive in.
+	// Question: can an older event of a player be applied after a newer one?
+	// Within one partition no, but what if the player's events are spread
+	// over two partitions?
+	if _, err := db.Exec(ctx, `
+		INSERT INTO player_status (player_id, status, last_event_id, last_event_time)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (player_id) DO UPDATE
+		SET status = EXCLUDED.status, last_event_id = EXCLUDED.last_event_id,
+		    last_event_time = EXCLUDED.last_event_time`,
+		ev.PlayerID, studio.StatusAfter(ev.Type), ev.EventID, ev.EventTime); err != nil {
+		return err
+	}
 	switch ev.Type {
 	case studio.Purchase:
 		_, err := db.Exec(ctx, `

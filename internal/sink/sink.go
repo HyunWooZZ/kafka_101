@@ -36,6 +36,10 @@ func NewKafka(brokers []string, topic string) (*Kafka, error) {
 		kgo.RequiredAcks(kgo.AllISRAcks()),
 		kgo.ProducerLinger(5*time.Millisecond),
 		kgo.ProducerBatchCompression(kgo.Lz4Compression()),
+		// Refresh metadata every 2 s (the default is 5 min), so the game
+		// servers start writing to new partitions soon after they are added.
+		kgo.MetadataMinAge(time.Second),
+		kgo.MetadataMaxAge(2*time.Second),
 	)
 	if err != nil {
 		return nil, err

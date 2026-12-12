@@ -30,7 +30,7 @@ type Level struct {
 
 type Quest struct {
 	ID     string `yaml:"id"`
-	Type   string `yaml:"type"` // tutorial | mission | boss | quiz
+	Type   string `yaml:"type"` // tutorial | mission | boss | quiz | exploration
 	Title  string `yaml:"title"`
 	Goal   string `yaml:"goal"`
 	Points int    `yaml:"points"`
@@ -81,6 +81,10 @@ type Run struct {
 	// DrainTimeout is how long the group may take to catch up after the last
 	// event was produced.
 	DrainTimeout Duration `yaml:"drain_timeout"`
+	// GroupProtocols, if set, plays the quest once per protocol ("classic",
+	// "consumer"), passing -group-protocol to every instance, and shows the
+	// results side by side.
+	GroupProtocols []string `yaml:"group_protocols"`
 
 	// Processor runs only.
 	Output TopicSpec `yaml:"output"`
@@ -138,12 +142,15 @@ func (s SLO) Met(v float64) bool {
 type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
-	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers.
+	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
+	// add_partitions.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
 	// Brokers lists node IDs for *_brokers actions.
 	Brokers []int32 `yaml:"brokers"`
+	// Partitions is the new partition count for add_partitions.
+	Partitions int `yaml:"partitions"`
 }
 
 type Duration struct{ time.Duration }
