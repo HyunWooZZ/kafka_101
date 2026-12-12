@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -38,6 +39,14 @@ const (
 		INSERT INTO player_stats (player_id, matches, wins) SELECT $2, 1, $3 FROM new
 		ON CONFLICT (player_id) DO UPDATE
 		SET matches = player_stats.matches + 1, wins = player_stats.wins + EXCLUDED.wins`
+	// The status follows the player's latest event, whatever order events
+	// arrive in: an update happens only for an event newer than the stored
+	// one. That also makes it idempotent, so it needs no applied_events row.
+	applyStatus = `
+		INSERT INTO player_status (player_id, status, last_event_id, last_event_time) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (player_id) DO UPDATE
+		SET status = EXCLUDED.status, last_event_id = EXCLUDED.last_event_id, last_event_time = EXCLUDED.last_event_time
+		WHERE (player_status.last_event_time, player_status.last_event_id) < (EXCLUDED.last_event_time, EXCLUDED.last_event_id)`
 )
 
 func main() {
@@ -47,6 +56,7 @@ func main() {
 		group    = flag.String("group", "dashboard", "consumer group")
 		dbURL    = flag.String("db", studio.DSN, "PostgreSQL connection string")
 		instance = flag.Int("instance", 0, "which copy of the program this is (0, 1, 2, ...)")
+		protocol = flag.String("group-protocol", "classic", "consumer group protocol: classic or consumer (KIP-848)")
 	)
 	flag.Parse()
 	log.SetFlags(0)
@@ -63,7 +73,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	cl, err := kgo.NewClient(
+	opts := []kgo.Opt{
 		kgo.SeedBrokers(strings.Split(*brokers, ",")...),
 		kgo.ConsumerGroup(*group),
 		kgo.ConsumeTopics(*topic),
@@ -79,7 +89,15 @@ func main() {
 		// ...and a member that never comes back is noticed within 10 s
 		// instead of the default 45 s.
 		kgo.SessionTimeout(10*time.Second),
-	)
+		// Notice new partitions within 5 s (the default is 5 minutes).
+		kgo.MetadataMaxAge(5 * time.Second),
+	}
+	if *protocol == "consumer" {
+		// KIP-848: the broker's group coordinator assigns partitions. It sees
+		// new partitions itself, and the session timeout is set on the broker.
+		opts = append(opts, kgo.ServerSideBalancer())
+	}
+	cl, err := kgo.NewClient(opts...)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -142,6 +160,7 @@ func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Recor
 			continue
 		}
 		studio.FraudCheck(ev)
+		batch.Queue(applyStatus, ev.PlayerID, studio.StatusAfter(ev.Type), ev.EventID, ev.EventTime)
 		switch ev.Type {
 		case studio.Purchase:
 			batch.Queue(applyPurchase, ev.EventID, ev.PlayerID, ev.Amount)
@@ -158,7 +177,17 @@ func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Recor
 	}
 	// A SIGTERM must not abort a batch halfway: finish it, then stop.
 	ctx = context.WithoutCancel(ctx)
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return tx.SendBatch(ctx, batch).Close()
-	})
+	// Once a topic grows, a moved player's events sit in two partitions, and
+	// two partitions' transactions can lock the same rows in opposite orders.
+	// PostgreSQL then aborts one of them as a deadlock; it is safe to retry.
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			return tx.SendBatch(ctx, batch).Close()
+		})
+		var pgErr *pgconn.PgError
+		if err == nil || attempt == 5 || !errors.As(err, &pgErr) || pgErr.Code != "40P01" {
+			return err
+		}
+		time.Sleep(time.Duration(attempt) * 50 * time.Millisecond)
+	}
 }

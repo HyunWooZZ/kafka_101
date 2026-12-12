@@ -1,11 +1,16 @@
 # variant  quest  expected
 # starter: the previous owner's consumer. Counts duplicates and falls behind.
-starter  L3-2  fail
+starter    L3-2  fail
 # partial: idempotent and parallel, but commits before processing.
 # Fine on a quiet night, loses records when an instance crashes.
-partial  L3-2  pass
-partial  L3-3  fail
+partial    L3-2  pass
+partial    L3-3  fail
+# unordered: correct counting, but player_status takes the last write.
+# A topic that grows mid-run applies moved players' events out of order.
+unordered  L3-4  fail
 # final: the reference solution.
-final    L3-2  pass
-final    L3-3  pass
-final    L3-3  pass
+final      L3-2  pass
+final      L3-3  pass
+final      L3-3  pass
+final      L3-4  pass
+final      L3-5  pass
