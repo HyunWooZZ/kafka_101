@@ -3,7 +3,6 @@ package studio
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -76,12 +75,4 @@ func EnsureSchema(ctx context.Context, db *pgxpool.Pool, statements ...string) e
 		}
 		return nil
 	})
-}
-
-// FraudCheck stands in for a call every event must go through before it
-// counts (in a real studio, an anti-cheat or payment-risk service). It takes
-// about a millisecond. Do not remove it: the quests measure whether your
-// consumer keeps up with it in place.
-func FraudCheck(ev GameEvent) {
-	time.Sleep(time.Millisecond)
 }

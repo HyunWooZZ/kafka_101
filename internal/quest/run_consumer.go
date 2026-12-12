@@ -65,6 +65,11 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 	defer done()
 	// A fresh group, so committed offsets from an earlier run do not count.
 	adm.DeleteGroups(ctx, run.Group)
+	if protocol == "share" {
+		if err := r.prepareShareGroup(ctx, run.Group); err != nil {
+			return false, nil, err
+		}
+	}
 
 	insts := newInstances(bin, r.Out, func(i int) []string {
 		args := []string{
@@ -79,11 +84,20 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		if run.avro() {
 			args = append(args, "-registry", RegistryURL)
 		}
+		if run.DLQ.Name != "" {
+			args = append(args, "-dlq", run.DLQ.Name)
+		}
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
 		}
 		return append(args, "-db", studio.DSN)
 	})
+	if run.FraudFailureRatio > 0 {
+		insts.env = append(insts.env, fmt.Sprintf("%s=%g", studio.EnvFraudFailureRatio, run.FraudFailureRatio))
+	}
+	if run.FraudCheckMs > 0 {
+		insts.env = append(insts.env, fmt.Sprintf("%s=%d", studio.EnvFraudCheckMs, run.FraudCheckMs))
+	}
 	board, err := newBoard(run)
 	if err != nil {
 		return false, nil, err
@@ -102,7 +116,7 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 
 	var maxLag atomic.Int64
 	drained := make(chan time.Time, 1)
-	sampler := &lagSampler{adm: adm, topic: run.Topic.Name, group: run.Group}
+	sampler := &lagSampler{adm: adm, topic: run.Topic.Name, group: run.Group, share: protocol == "share"}
 	go sampler.watch(runCtx, &maxLag, drained)
 
 	chaosDone := make(chan struct{})
@@ -130,6 +144,14 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 	select {
 	case <-drained:
 	default:
+	}
+	if protocol == "share" || run.DrainBy == "effects" {
+		want, err := expectedEffects(ledgerPath)
+		if err != nil {
+			return false, nil, err
+		}
+		drained = make(chan time.Time, 1)
+		go watchEffects(runCtx, want, drained)
 	}
 	completed, drainSeconds := 1.0, run.DrainTimeout.Seconds()
 	select {
@@ -195,6 +217,19 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 	}
 	sli["missing_effects"] = float64(rep.MissingEffects)
 	sli["duplicate_effects"] = float64(rep.DuplicateEffects)
+	if slis["dlq_missing"] || slis["dlq_extra"] {
+		dl, err := referee.CheckDLQ(ctx, r.Cluster.Brokers, run.DLQ.Name, ledgerPath)
+		if err != nil {
+			return err
+		}
+		r.printf("   poison sent %d · dead letters in %s %d · poison missing %d · not poison %d\n",
+			dl.Poison, run.DLQ.Name, dl.Records, dl.Missing, dl.Extra)
+		for _, s := range dl.Sample {
+			r.printf("   e.g. %s\n", s)
+		}
+		sli["dlq_missing"] = float64(dl.Missing)
+		sli["dlq_extra"] = float64(dl.Extra)
+	}
 	if slis["wrong_platform"] {
 		pl, err := referee.CheckPlatform(ctx, rep.Platforms, conn)
 		if err != nil {

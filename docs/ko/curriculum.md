@@ -27,7 +27,7 @@
 - **파티션을 늘려 주세요** 🔵: 트래픽이 두 배가 됐는데 파티션이 6개라 컨슈머도 6개가 한계다. `game.events`에 파티션을 추가하면 플레이어가 새 파티션으로 옮겨지는데, 예전 이벤트는 아직 옛 파티션에 남아 있다. 그래서 플레이어의 마지막 상태(온라인, 오프라인, 현재 매치)가 순서가 뒤바뀐 채 반영된다. 플레이어별 순서를 깨지 않고 늘려야 한다. 쓰기를 순서에 안전하게 만들거나(저장된 것보다 새 이벤트만 반영), 다 비운 뒤 새 토픽으로 전환한다. 잘못된 플레이어 상태 수와 랙으로 채점
 - **새 그룹 프로토콜** 🗺️: L3 크래시 보스전을 classic 프로토콜과 KIP-848(`group.protocol=consumer`)로 각각 다시 돌려, 파티션이 주인 없이 비는 시간을 비교한다. 그 차이가 언제 중요한지 정리
 
-## Act 2. 데이터 계약: 스키마 진화 (설계 완료)
+## Act 2. 데이터 계약: 스키마 진화 ✅ 플레이 가능
 
 > 책은 Avro와 Schema Registry를 짧게만 다룬다. 이 Act는 현업에서 가장 자주 사고가 나는 지점을 다룬다.
 
@@ -37,7 +37,7 @@
 |---|---|---|---|
 | [L6 Signing the Contract](../levels/L6-signing-the-contract.md) | 3장 (직렬화) | Avro, Confluent wire format, subject, reader/writer 스키마, 스키마 ID 캐시 | 스트림 도중 스키마가 바뀌고 Schema Registry가 죽는다 |
 | [L7 Contract Breach](../levels/L7-contract-breach.md) | 3장 + 현업 | 호환성 모드와 배포 순서, transitive 검사, CI 검사, 비호환 스키마로 이전 | 다른 팀이 스키마 변경 일곱 건을 배포한다. 해로운 것만 정확히 막는다 |
-| L8 포이즌 필 | 4장 + KIP-932 | 재시도 토픽과 DLQ, 일시 오류와 영구 오류 구분, Share Group | 피크 시간에 포이즌 레코드와 일시 오류 |
+| [L8 Poison Pill](../levels/L8-poison-pill.md) | 4장 + KIP-932 | 재시도 토픽과 DLQ, 일시 오류와 영구 오류 구분, Share Group | 피크 시간에 포이즌 레코드와 일시 오류 |
 
 레벨은 **Avro**로 진행한다(Act 3에서 Iceberg로 가장 깔끔하게 매핑된다). Protobuf와 JSON Schema는 L6 튜토리얼에서 비교만 한다. Act 1은 JSON 그대로 둔다.
 

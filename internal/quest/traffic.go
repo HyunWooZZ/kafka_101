@@ -74,6 +74,9 @@ type lagSampler struct {
 	adm   *kadm.Client
 	topic string
 	group string
+	// share reads a share group's start offsets (KIP-932) instead of
+	// committed offsets: records before it are all done.
+	share bool
 
 	mu      sync.Mutex
 	parts   map[int32]partitionProgress
@@ -97,7 +100,7 @@ func (s *lagSampler) lag(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	committed, err := s.adm.FetchOffsets(ctx, s.group)
+	committed, err := s.offsets(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -109,11 +112,7 @@ func (s *lagSampler) lag(ctx context.Context) (int64, error) {
 	}
 	var total int64
 	ends.Each(func(o kadm.ListedOffset) {
-		c, ok := committed.Lookup(s.topic, o.Partition)
-		start := int64(0)
-		if ok && c.Err == nil && c.At >= 0 {
-			start = c.At
-		}
+		start := committed[o.Partition]
 		lag := max(o.Offset-start, 0)
 		total += lag
 		p, seen := s.parts[o.Partition]
@@ -124,6 +123,33 @@ func (s *lagSampler) lag(ctx context.Context) (int64, error) {
 		s.longest = max(s.longest, now.Sub(p.since))
 	})
 	return total, nil
+}
+
+// offsets returns how far the group got in each partition of the topic.
+func (s *lagSampler) offsets(ctx context.Context) (map[int32]int64, error) {
+	out := map[int32]int64{}
+	if s.share {
+		described, err := s.adm.DescribeShareGroupOffsets(ctx, s.group)
+		if err != nil {
+			return nil, err
+		}
+		described[s.group].Offsets.Each(func(o kadm.ShareOffset) {
+			if o.Topic == s.topic && o.Err == nil && o.StartOffset >= 0 {
+				out[o.Partition] = o.StartOffset
+			}
+		})
+		return out, nil
+	}
+	committed, err := s.adm.FetchOffsets(ctx, s.group)
+	if err != nil {
+		return nil, err
+	}
+	committed.Each(func(o kadm.OffsetResponse) {
+		if o.Topic == s.topic && o.Err == nil && o.At >= 0 {
+			out[o.Partition] = o.At
+		}
+	})
+	return out, nil
 }
 
 // watch samples lag every second until ctx is done, keeping the maximum, and

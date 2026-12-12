@@ -158,9 +158,12 @@ func (r *Runner) prepareTopics(ctx context.Context, run *Run) (ok bool, err erro
 			return false, err
 		}
 	}
-	if run.Output.Name != "" {
-		r.printf("🧹 Resetting topic %s\n", run.Output.Name)
-		if err := r.Cluster.ResetTopic(ctx, run.Output); err != nil {
+	for _, t := range append([]TopicSpec{run.Output, run.DLQ}, run.ExtraTopics...) {
+		if t.Name == "" {
+			continue
+		}
+		r.printf("🧹 Resetting topic %s\n", t.Name)
+		if err := r.Cluster.ResetTopic(ctx, t); err != nil {
 			return false, err
 		}
 	}
@@ -191,7 +194,14 @@ func (r *Runner) runProtocols(ctx context.Context, q *Quest, bin, runDir string)
 		if ok, err := r.prepareTopics(ctx, q.Run); !ok || err != nil {
 			return false, nil, err
 		}
-		ok, sli, err := r.runGroup(ctx, q, bin, runDir, p)
+		// Each play gets its own group. Static members of the previous play
+		// do not leave their group when they stop, so it lives on until
+		// their sessions time out, and a group of another type with the
+		// same ID could not start until then.
+		play, run := *q, *q.Run
+		run.Group = q.Run.Group + "-" + p
+		play.Run = &run
+		ok, sli, err := r.runGroup(ctx, &play, bin, runDir, p)
 		if err != nil {
 			return false, nil, err
 		}
