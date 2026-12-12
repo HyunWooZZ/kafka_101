@@ -151,6 +151,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	case "outbox":
 		return r.runOutbox(ctx, q, bin, runDir)
 	case "flink":
+		if run.Table != "" {
+			return r.runFlinkTable(ctx, q, runDir)
+		}
 		return r.runFlinkWindows(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
@@ -385,6 +388,8 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 		}
 	case "kill_registry":
 		msg, err = "Schema Registry crashed (pod deleted); Kubernetes starts a new one, which takes a while", r.Cluster.KillRegistry(ctx)
+	case "kill_taskmanager":
+		msg, err = "Flink's TaskManager crashed (pod deleted); its tasks restart from the last checkpoint once a new one registers", r.Cluster.KillTaskManager(ctx)
 	case "kill_connect":
 		msg, err = "Kafka Connect crashed (worker pod deleted); Strimzi starts a new one", r.Cluster.KillConnect(ctx)
 	case "pause_connector":

@@ -32,7 +32,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -95,6 +95,9 @@ func TestLevelFiles(t *testing.T) {
 					if strings.HasSuffix(c.Action, "_connector") && c.Connector == "" {
 						t.Errorf("%s: %s needs a connector", q.ID, c.Action)
 					}
+					if c.Action == "kill_taskmanager" && !slices.Contains(l.Needs, "flink") {
+						t.Errorf("%s: %s needs flink in the level's needs", q.ID, c.Action)
+					}
 					if (c.Action == "kill_connect" || strings.HasSuffix(c.Action, "_connector")) && !slices.Contains(l.Needs, "connect") {
 						t.Errorf("%s: %s needs `needs: [connect]`", q.ID, c.Action)
 					}
@@ -117,8 +120,8 @@ func TestLevelFiles(t *testing.T) {
 					if _, err := os.Stat(filepath.Join(root, q.Run.SQL)); err != nil {
 						t.Errorf("%s: sql: %v", q.ID, err)
 					}
-					if q.Run.Output.Name == "" || q.Run.Window.Duration <= 0 || q.Run.Grace.Duration <= 0 {
-						t.Errorf("%s: a flink run needs output, window, and grace", q.ID)
+					if q.Run.Table == "" && (q.Run.Output.Name == "" || q.Run.Window.Duration <= 0 || q.Run.Grace.Duration <= 0) {
+						t.Errorf("%s: a flink run needs a table, or output, window, and grace", q.ID)
 					}
 				}
 				if q.Run != nil && q.Run.Kind == "outbox" && (len(q.Run.Connectors) != 1 || q.Run.Program == "") {

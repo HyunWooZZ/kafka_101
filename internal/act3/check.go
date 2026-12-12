@@ -145,3 +145,12 @@ func countFiles(ctx context.Context, tbl *table.Table, rep *TableReport) error {
 	}
 	return nil
 }
+
+// SnapshotCount is the number of snapshots a table keeps.
+func SnapshotCount(ctx context.Context, cat *rest.Catalog, name string) (int, error) {
+	tbl, err := Load(ctx, cat, name)
+	if err != nil {
+		return 0, err
+	}
+	return len(tbl.Metadata().Snapshots()), nil
+}

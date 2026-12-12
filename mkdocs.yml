@@ -54,6 +54,7 @@ nav:
       - L11 Follow the Database: levels/L11-follow-the-database.md
   - "Act 4: Stream processing":
       - L12 Time Is Not One Thing: levels/L12-time-is-not-one-thing.md
+      - L13 Guard the State: levels/L13-guard-the-state.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:
