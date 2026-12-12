@@ -112,10 +112,10 @@ func (c *Cluster) healthy(ctx context.Context, adm *kadm.Client, topic string) (
 
 const probeTopic = "quest.probe"
 
-// WaitWarm waits until every broker answers acks=all writes quickly. A broker
-// that just restarted (for example after a boss fight) is registered and in
-// the ISR well before it replicates at full speed, and acks=all waits for the
-// slowest in-sync replica, so the next quest would inherit the slowdown.
+// WaitWarm waits until every broker, as a partition leader, answers acks=all
+// writes quickly. A broker that just restarted (for example after a boss
+// fight) is registered and in the ISR seconds before it serves writes at full
+// speed, and the next quest would otherwise inherit that slowdown.
 func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
 	const (
 		perRound = 30
@@ -125,20 +125,17 @@ func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	adm, done, err := c.admin()
+	// Recreate the probe topic every time. A broker that crashed loses its
+	// leaderships and does not get them back for minutes, so a long-lived
+	// probe topic would never test it as a leader. A fresh topic spreads
+	// leaders over all brokers, the same way the quest's own topic will.
+	err := c.ResetTopic(ctx, TopicSpec{
+		Name:              probeTopic,
+		Partitions:        int32(c.Nodes),
+		ReplicationFactor: int16(c.Nodes),
+		Configs:           map[string]string{"min.insync.replicas": "2"},
+	})
 	if err != nil {
-		return err
-	}
-	two := "2"
-	resp, err := adm.CreateTopic(ctx, int32(c.Nodes), int16(c.Nodes), map[string]*string{"min.insync.replicas": &two}, probeTopic)
-	done()
-	if err == nil {
-		err = resp.Err
-	}
-	if err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
-		return fmt.Errorf("create %s: %w", probeTopic, err)
-	}
-	if err := c.WaitHealthy(ctx, probeTopic, timeout); err != nil {
 		return err
 	}
 
@@ -152,6 +149,7 @@ func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
 	}
 	defer cl.Close()
 
+	start := time.Now()
 	good := 0
 	var slowest time.Duration
 	for good < goodRuns {
@@ -176,6 +174,9 @@ func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
 		if ctx.Err() != nil {
 			return fmt.Errorf("cluster still slow after %s (slowest ack %s)", timeout, slowest)
 		}
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		c.logf("⏳ Waited %s for every broker to serve acks=all writes at full speed\n", waited.Round(100*time.Millisecond))
 	}
 	return nil
 }
