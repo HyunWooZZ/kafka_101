@@ -16,9 +16,16 @@
 |---|---|---|---|
 | [L1 First Events](../levels/L1-first-events.md) | 1~2장 | 토픽, 파티션, 오프셋, 키, KRaft | (없음: 명령줄 도구로 플레이어의 이벤트 위치 찾기) |
 | [L2 Event Night](../levels/L2-event-night.md) | 3장 | 프로듀서 버퍼, acks, 멱등성, 전달 타임아웃, 배치 | 트래픽 도중 파티션 리더 크래시 |
-| [L3 The Dashboard Lies](../levels/L3-the-dashboard-lies.md) | 4장 | 컨슈머 그룹, 파티션 단위 병렬 처리, 멱등 쓰기, 커밋 시점, static membership | 피크 시간에 컨슈머 Pod 크래시와 재시작 |
-| [L4 The Payment Topic](../levels/L4-the-payment-topic.md) | 6~7장 | 복제, ISR, high watermark, `min.insync.replicas`, unclean election, 재할당 | 결제가 흐르는 동안 브로커 두 대가 멈추고, 이어서 세 번째가 멈춤 |
+| [L3 The Dashboard Lies](../levels/L3-the-dashboard-lies.md) | 4장 | 컨슈머 그룹, 파티션 단위 병렬 처리, 멱등 쓰기, 커밋 시점, static membership. *추가 예정:* 키가 있는 토픽에 파티션 추가, KIP-848 그룹 프로토콜 | 피크 시간에 컨슈머 Pod 크래시와 재시작 |
+| [L4 The Payment Topic](../levels/L4-the-payment-topic.md) | 6~7장 | 복제, ISR, high watermark, `min.insync.replicas`, unclean election, 재할당 | 결제가 흐르는 동안 브로커 두 대가 멈추고, 이어서 마지막 ISR 브로커가 크래시 |
 | [L5 Exactly Once](../levels/L5-exactly-once.md) | 8장 | 트랜잭션, consume-transform-produce, `read_committed`, 좀비 펜싱 | 프로세서가 멈췄다가 좀비로 깨어남 |
+
+### L3 추가 예정
+
+컨슈머 그룹 하나로 부족해지는 순간 개발자가 바로 마주치는 두 가지:
+
+- **파티션을 늘려 주세요** 🔵: 트래픽이 두 배가 됐는데 파티션이 6개라 컨슈머도 6개가 한계다. `game.events`에 파티션을 추가하면 플레이어가 새 파티션으로 옮겨지는데, 예전 이벤트는 아직 옛 파티션에 남아 있다. 그래서 플레이어의 마지막 상태(온라인, 오프라인, 현재 매치)가 순서가 뒤바뀐 채 반영된다. 플레이어별 순서를 깨지 않고 늘려야 한다. 쓰기를 순서에 안전하게 만들거나(저장된 것보다 새 이벤트만 반영), 다 비운 뒤 새 토픽으로 전환한다. 잘못된 플레이어 상태 수와 랙으로 채점
+- **새 그룹 프로토콜** 🗺️: L3 크래시 보스전을 classic 프로토콜과 KIP-848(`group.protocol=consumer`)로 각각 다시 돌려, 파티션이 주인 없이 비는 시간을 비교한다. 그 차이가 언제 중요한지 정리
 
 ## Act 2. 데이터 계약: 스키마 진화
 
@@ -130,14 +137,22 @@
   - 🔵 팀별 SASL/SCRAM 계정, ACL, 쿼터 구성
   - 💀 한 팀의 대량 백필이 다른 팀 지연을 올린다. 쿼터로 격리
 
-### L17. 디스크가 모자라 · 📖 12장 관리 + 오브젝트 스토리지
+### L17. 브로커를 늘려라 · 📖 12장 관리 + Strimzi Cruise Control
+
+- **🆕 2026**: Strimzi `KafkaRebalance`(Cruise Control), 복제 throttle, 선호 리더 선출, 브로커 동적 설정
+- **퀘스트**
+  - 🔵 트래픽이 세 배가 되어 브로커 4번을 추가한다. 새 브로커는 빈 채로 들어오므로 Cruise Control로 부하를 옮긴다
+  - 💀 재분배는 프로듀서가 p99 SLO를 지키는 동안 끝나야 한다. throttle이 없으면 네트워크가 포화되고, 너무 낮으면 끝나지 않는다. 끝나면 리더 쏠림을 선호 리더 선출로 해소
+  - 🧠 재시작 없이 바꿀 수 있는 브로커 설정과 없는 설정
+
+### L18. 디스크가 모자라 · 📖 12장 관리 + 오브젝트 스토리지
 
 - **🆕 2026**: Tiered Storage(KIP-405)와 4.4의 delayed upload(KIP-1241), Diskless(KIP-1150, 채택됐지만 정식 Kafka에는 아직 없음), WarpStream / AutoMQ / Aiven Inkless
 - **퀘스트**
-  - 💀 브로커 디스크가 차오른다. 보존 정책, 파티션 재할당, Tiered Storage(MinIO)로 해결
+  - 💀 브로커 디스크가 차오른다. 보존 정책과 Tiered Storage(MinIO)로 해결
   - 🗺️ 우리 트래픽 기준으로 "로컬 디스크 + 복제" vs "Tiered" vs "Diskless" 비용과 지연 비교표
 
-### L18. 리전이 사라졌다 · 📖 10장 미러링
+### L19. 리전이 사라졌다 · 📖 10장 미러링
 
 - **퀘스트**
   - 🔵 MirrorMaker 2로 DR 클러스터 구성, 오프셋 동기화
@@ -164,4 +179,4 @@
 | 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | Schema Registry |
 | 3 | v2: PostgreSQL 마스터 데이터 | MinIO, Lakekeeper, Kafka Connect |
 | 4 | v3 트래픽 곡선, v4 이상 행동 | Flink |
-| 5 | v3 | Prometheus, Grafana |
+| 5 | v3 | Prometheus, Grafana, Cruise Control (Strimzi), 브로커 1대 추가 |
