@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+// RecordDir holds the learner's record: progress.json (best result per quest)
+// and history.jsonl (every check, hint, and pledge). It is git-ignored so it
+// never mixes with the course repository; `quest save` commits it on purpose,
+// for the learner to push to their own repository.
+const RecordDir = "record"
+
 type Progress struct {
 	// NoAI is the learner's declaration that they solve quests without AI
 	// assistance. It cannot be enforced; it is shown as a badge.
@@ -16,6 +22,9 @@ type Progress struct {
 	Quests map[string]*QuestRecord `json:"quests"`
 
 	path string
+	// MovedFrom is set when progress was found at its old location
+	// (.quest/progress.json) and moved into RecordDir.
+	MovedFrom string `json:"-"`
 }
 
 type QuestRecord struct {
@@ -30,7 +39,10 @@ type QuestRecord struct {
 const hintPenalty = 5
 
 func LoadProgress(root string) (*Progress, error) {
-	p := &Progress{Quests: map[string]*QuestRecord{}, path: filepath.Join(root, ".quest", "progress.json")}
+	p := &Progress{Quests: map[string]*QuestRecord{}, path: filepath.Join(root, RecordDir, "progress.json")}
+	if err := p.moveOld(filepath.Join(root, ".quest", "progress.json")); err != nil {
+		return nil, err
+	}
 	b, err := os.ReadFile(p.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return p, nil
@@ -45,6 +57,25 @@ func LoadProgress(root string) (*Progress, error) {
 		p.Quests = map[string]*QuestRecord{}
 	}
 	return p, nil
+}
+
+// moveOld moves progress saved by earlier versions, which kept it with the
+// caches in .quest/, unless the record already exists.
+func (p *Progress) moveOld(old string) error {
+	if _, err := os.Stat(p.path); err == nil {
+		return nil
+	}
+	if _, err := os.Stat(old); err != nil {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(p.path), 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(old, p.path); err != nil {
+		return err
+	}
+	p.MovedFrom = old
+	return nil
 }
 
 func (p *Progress) Record(id string) *QuestRecord {
@@ -86,4 +117,40 @@ func (r *QuestRecord) Pass(points int) {
 		r.PassedAt = &now
 	}
 	r.Passed = true
+}
+
+// Event is one line of history.jsonl.
+type Event struct {
+	Time  time.Time `json:"time"`
+	Kind  string    `json:"kind"` // check, hint, or pledge
+	Quest string    `json:"quest,omitempty"`
+	// For checks: pass or fail, the quest's score afterwards, and the SLIs.
+	Result string             `json:"result,omitempty"`
+	Score  int                `json:"score,omitempty"`
+	SLI    map[string]float64 `json:"sli,omitempty"`
+	// For hints: which hint was revealed.
+	Hint int `json:"hint,omitempty"`
+}
+
+// Log appends e to history.jsonl next to progress.json.
+func (p *Progress) Log(e Event) error {
+	if e.Time.IsZero() {
+		e.Time = time.Now().UTC()
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p.path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(filepath.Dir(p.path), "history.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
