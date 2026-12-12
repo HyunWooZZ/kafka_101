@@ -85,7 +85,7 @@
 | 4 | Flink (Flink Kubernetes Operator) |
 | 5 | Prometheus, Grafana, Strimzi 업그레이드와 보안 |
 
-Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요한 레벨에서만 띄운다. 레벨이 `level.yaml`에 적어 두면(`needs: [schema-registry]`) `quest`가 실행 전에 띄운다. Act 1은 16 GB Codespace 중 약 7 GiB를 쓴다(추정: Kafka 약 3.8 GiB, Strimzi, PostgreSQL, k3s, VS Code). Schema Registry는 약 0.5 GiB를 더한다. Act 3에서 Connect, MinIO, Lakekeeper가 붙기 전에 실제 Codespace에서 `kubectl top`으로 잰다.
+Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요한 레벨에서만 띄운다. 레벨이 `level.yaml`에 적어 두면(`needs: [schema-registry]`) `quest`가 실행 전에 `scripts/cluster.sh start <구성 요소>`로 띄운다(직접 띄우려면 `make schema-registry`). Act 1은 16 GB Codespace 중 약 7 GiB를 쓴다(추정: Kafka 약 3.8 GiB, Strimzi, PostgreSQL, k3s, VS Code). Schema Registry는 약 0.5 GiB를 더한다. Act 3에서 Connect, MinIO, Lakekeeper가 붙기 전에 실제 Codespace에서 `kubectl top`으로 잰다.
 
 ### 장애를 공정하게 만들기
 

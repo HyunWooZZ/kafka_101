@@ -24,6 +24,9 @@ type Level struct {
 	// Quest SLOs are the internal targets that keep that promise.
 	SLA    string  `yaml:"sla"`
 	Quests []Quest `yaml:"quests"`
+	// Needs lists optional lab components (see Components) that quest
+	// starts before any quest of this level runs.
+	Needs []string `yaml:"needs"`
 
 	dir string
 }
@@ -143,7 +146,7 @@ type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
-	// add_partitions.
+	// add_partitions, kill_registry.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`

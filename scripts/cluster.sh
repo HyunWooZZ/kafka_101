@@ -4,6 +4,9 @@
 #   scripts/cluster.sh up      create everything and wait until Kafka is ready
 #   scripts/cluster.sh down    delete the cluster
 #   scripts/cluster.sh status  show pods
+#   scripts/cluster.sh start <component>
+#                              start a component that only some levels need
+#                              (they list it under `needs:` in level.yaml)
 set -euo pipefail
 
 CLUSTER=kafka-quest
@@ -61,6 +64,31 @@ wait_for_api() {
   kubectl wait node --all --for=condition=Ready --timeout=120s >/dev/null
 }
 
+# start brings up one optional component and waits until it answers.
+start() {
+  case "${1:-}" in
+    schema-registry)
+      kubectl -n "$NS" apply -f "$ROOT/k8s/schema-registry.yaml" >/dev/null
+      kubectl -n "$NS" rollout status deployment/schema-registry --timeout=300s
+      wait_for_url http://localhost:30081/subjects
+      echo "Schema Registry is ready: http://localhost:30081"
+      ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry)" >&2; return 2 ;;
+  esac
+}
+
+# wait_for_url waits up to a minute for url to answer through its NodePort.
+wait_for_url() {
+  local deadline=$((SECONDS + 60))
+  until curl -sSf -o /dev/null "$1" 2>/dev/null; do
+    if (( SECONDS > deadline )); then
+      echo "$1 does not answer after a minute. Try: make status" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 down() {
   k3d cluster delete "$CLUSTER"
 }
@@ -73,5 +101,6 @@ case "${1:-}" in
   up) up ;;
   down) down ;;
   status) status ;;
-  *) echo "usage: $0 up|down|status" >&2; exit 2 ;;
+  start) start "${2:-}" ;;
+  *) echo "usage: $0 up|down|status|start <component>" >&2; exit 2 ;;
 esac
