@@ -162,8 +162,10 @@ quests:
         - name: game.events.retry
           partitions: 6
           replication_factor: 3
-      events: 30000
-      rate: 2500
+      # Long enough that a share group's start-up does not hide the
+      # difference: 6 consumers manage ~1,500 events/s at 4 ms each, 12 ~3,000.
+      events: 60000
+      rate: 2100
       seed: 83
       drain_timeout: 120s
       timeout: 240s
@@ -185,7 +187,7 @@ quests:
         why: Shown side by side; both must finish eventually.
       - sli: max_lag_records
         op: "<="
-        target: 30000
+        target: 60000
         unit: records
         why: Shown side by side (never more than the whole run).
     hints:
