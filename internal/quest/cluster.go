@@ -21,6 +21,14 @@ type Cluster struct {
 	Name      string
 	Pool      string
 	Nodes     int
+	// Logf, if set, reports waits that a learner might otherwise mistake for a hang.
+	Logf func(format string, a ...any)
+}
+
+func (c *Cluster) logf(format string, a ...any) {
+	if c.Logf != nil {
+		c.Logf(format, a...)
+	}
 }
 
 func (c *Cluster) admin() (*kadm.Client, func(), error) {
@@ -188,8 +196,58 @@ func (c *Cluster) ResetTopic(ctx context.Context, t TopicSpec) error {
 		if err != nil {
 			return fmt.Errorf("create topic %s: %w", t.Name, err)
 		}
-		return c.WaitHealthy(ctx, t.Name, 30*time.Second)
+		if err := c.WaitHealthy(ctx, t.Name, 30*time.Second); err != nil {
+			return err
+		}
+		return c.waitReplicasOnDisk(ctx, adm, t.Name, 90*time.Second)
 	}
+}
+
+// waitReplicasOnDisk waits until every replica of topic exists in its
+// broker's log directory. The controller lists a new partition's replicas in
+// the ISR immediately, but a broker that is still catching up on the KRaft
+// metadata log (for example right after a restart) creates its replica
+// seconds later, and acks=all writes stall until it does.
+func (c *Cluster) waitReplicasOnDisk(ctx context.Context, adm *kadm.Client, topic string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	start := time.Now()
+	for {
+		missing, err := c.missingReplicas(ctx, adm, topic)
+		if err == nil && missing == "" {
+			if waited := time.Since(start); waited > time.Second {
+				c.logf("⏳ Waited %s for every broker to create its replicas (a restarted broker catches up on cluster metadata first)\n", waited.Round(100*time.Millisecond))
+			}
+			return nil
+		}
+		if err != nil {
+			missing = err.Error()
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("replicas of %s not ready after %s: %s", topic, timeout, missing)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func (c *Cluster) missingReplicas(ctx context.Context, adm *kadm.Client, topic string) (string, error) {
+	md, err := adm.Metadata(ctx, topic)
+	if err != nil {
+		return "", err
+	}
+	dirs, err := adm.DescribeAllLogDirs(ctx, kadm.TopicsSet{topic: {}})
+	if err != nil {
+		return "", err
+	}
+	for _, p := range md.Topics[topic].Partitions {
+		for _, b := range p.Replicas {
+			if _, ok := dirs[b].LookupPartition(topic, p.Partition); !ok {
+				return fmt.Sprintf("partition %d has no replica on broker %d yet", p.Partition, b), nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // KillLeader force-deletes the pod of the broker that leads the most

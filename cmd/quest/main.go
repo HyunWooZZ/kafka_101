@@ -160,9 +160,12 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	runner := &quest.Runner{
-		Root:    root,
-		Cluster: &quest.Cluster{Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3},
-		Out:     os.Stdout,
+		Root: root,
+		Cluster: &quest.Cluster{
+			Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3,
+			Logf: func(format string, a ...any) { fmt.Printf(format, a...) },
+		},
+		Out: os.Stdout,
 	}
 	r := prog.Record(q.ID)
 	passed, sli, err := runner.Check(ctx, l, q)
