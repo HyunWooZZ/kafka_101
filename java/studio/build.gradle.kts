@@ -6,6 +6,9 @@ plugins {
 dependencies {
     // DataSource and HikariDataSource are part of studio's API.
     api(libs.hikari)
+    // Schemas.gameEvent returns an Avro Schema; the version comes with
+    // Confluent's serializer, which every Avro level uses.
+    api(libs.kafka.avro.serializer)
     implementation(libs.jackson.databind)
     implementation(libs.jackson.jsr310)
     runtimeOnly(libs.postgresql)
@@ -15,6 +18,14 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.launcher)
+}
+
+// One copy of the game event schemas: internal/schema/avsc, which the Go
+// tools embed too.
+tasks.processResources {
+    from(rootDir.resolve("internal/schema/avsc")) {
+        into("studio/avsc")
+    }
 }
 
 tasks.test {

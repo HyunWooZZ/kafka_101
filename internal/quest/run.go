@@ -220,37 +220,22 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
-	// A Java program reads the game servers' events on stdin; a Go program
-	// runs them itself through pkg/studio.
-	java := isJava(r.Root, run.Program)
+	// The program reads the game servers' events on stdin.
 	args := []string{
 		"-brokers", strings.Join(r.Cluster.Brokers, ","),
 		"-topic", run.Topic.Name,
-	}
-	if !java {
-		args = append(args,
-			"-events", strconv.FormatInt(run.Events, 10),
-			"-rate", strconv.FormatFloat(run.Rate, 'f', -1, 64),
-			"-seed", strconv.FormatInt(run.Seed, 10),
-			"-ledger", ledgerPath,
-		)
 	}
 	if run.avro() {
 		args = append(args, "-registry", RegistryURL)
 	}
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out
-	var stdin io.WriteCloser
-	ready := make(chan struct{})
-	if java {
-		var err error
-		if stdin, err = cmd.StdinPipe(); err != nil {
-			return false, nil, err
-		}
-		cmd.Stdout = &readyWatcher{out: r.Out, ready: ready}
-	} else {
-		close(ready)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return false, nil, err
 	}
+	ready := make(chan struct{})
+	cmd.Stdout = &readyWatcher{out: r.Out, ready: ready}
 	r.printf("🎮 Running: %d events at %.0f/s (time limit %s)\n", run.Events, run.Rate, run.Timeout.Duration)
 	if err := cmd.Start(); err != nil {
 		return false, nil, err
@@ -267,11 +252,7 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 	}
 	start := time.Now()
 	served := make(chan error, 1)
-	if java {
-		go func() { served <- serveGame(runCtx, run, stdin, ledgerPath) }()
-	} else {
-		served <- nil
-	}
+	go func() { served <- serveGame(runCtx, run, stdin, ledgerPath) }()
 
 	chaosDone := make(chan struct{})
 	go func() {

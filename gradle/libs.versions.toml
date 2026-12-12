@@ -1,6 +1,8 @@
 [versions]
 # kafka-clients follows the brokers (Strimzi's Kafka version).
 kafka = "4.3.2"
+# Confluent's serializers follow the Schema Registry image (k8s/schema-registry.yaml).
+confluent = "8.4.1"
 slf4j = "2.0.17"
 jackson = "2.22.4"
 hikari = "7.0.2"
@@ -9,6 +11,7 @@ junit = "5.13.4"
 
 [libraries]
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+kafka-avro-serializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "confluent" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jackson-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }

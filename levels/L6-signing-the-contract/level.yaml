@@ -36,7 +36,7 @@ quests:
     title: Ship Avro
     points: 30
     goal: |
-      Fill in the TODO(L6-2) items in levels/L6-signing-the-contract/shipper/main.go: register
+      Fill in the TODO(L6-2) items in levels/L6-signing-the-contract/shipper/src/main/java/shipper/AvroShipper.java: register
       schema v1 under game.events-value and write every event in the Confluent wire format.
     predict: ["L6-2 Prediction"]
     run:
@@ -76,8 +76,8 @@ quests:
         why: Changing the format must not break what L2 fixed.
     hints:
       - "A record in the Confluent wire format starts with 5 bytes before the Avro body. Which ones, and where does the second part come from?"
-      - "franz-go's registry client: sr.NewClient and Client.CreateSchema (https://pkg.go.dev/github.com/twmb/franz-go/pkg/sr#Client.CreateSchema); the subject name strategies: https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html#subject-name-strategy"
-      - "Pseudocode: at startup, register the v1 schema under <topic>-value once and keep its ID -> per event: decode the JSON, convert, avro.Marshal with the v1 schema -> prepend 0 and the ID (big-endian, 4 bytes) -> produce."
+      - "Confluent's KafkaAvroSerializer and its configs (schema.registry.url, auto.register.schemas, value.subject.name.strategy): https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/serdes-avro.html; the subject name strategies: https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html#subject-name-strategy"
+      - "Pseudocode: value serializer KafkaAvroSerializer with schema.registry.url -> per event: GameEvent.parse the JSON, toAvro(ev, Schemas.gameEvent(1)) -> send the GenericRecord. The serializer registers v1 under the subject its strategy picks, then prepends 0 and the schema ID."
     review: |
       Producers register (or look up) a schema once and then write only its ID. TopicNameStrategy
       ties a topic to one subject, so compatibility rules apply per topic. Confluent's serializers
@@ -91,7 +91,7 @@ quests:
     goal: |
       The game servers switch from schema v1 to v2 (a platform field, default "unknown") in the
       middle of the run, and Schema Registry crashes right before. Fill in the TODO(L6-3) items in
-      levels/L6-signing-the-contract/consumer/main.go: player_stats must stay exact, and
+      levels/L6-signing-the-contract/consumer/src/main/java/consumer/LiveOpsConsumer.java: player_stats must stay exact, and
       player_platform must hold each player's platform as a reader with schema v2 sees it.
     predict: ["L6-3 Prediction"]
     answer: ["L6-3 Retrospective"]
@@ -143,8 +143,8 @@ quests:
         why: The SLA's "catches up within 60 seconds", registry outage included.
     hints:
       - "Records written with v1 and v2 carry different schema IDs. When does your consumer first need the v2 schema, and what is running at that moment?"
-      - "Avro schema resolution, reader versus writer schema: https://avro.apache.org/docs/1.12.0/specification/#schema-resolution and hamba/avro's SchemaCompatibility.Resolve: https://pkg.go.dev/github.com/hamba/avro/v2#SchemaCompatibility.Resolve"
-      - "Pseudocode: cache resolved schemas by ID -> on a miss, fetch by ID and retry with backoff until it works (do not skip, do not exit) -> resolve(reader=v2, writer=fetched) -> unmarshal."
+      - "Avro schema resolution, reader versus writer schema: https://avro.apache.org/docs/1.12.0/specification/#schema-resolution and KafkaAvroDeserializer.deserialize(topic, bytes, readerSchema), which resolves the writer schema it fetched by ID against your reader schema."
+      - "Pseudocode: one KafkaAvroDeserializer configured with schema.registry.url (its client caches schemas by ID) -> deserialize(topic, bytes, Schemas.gameEvent(2)) -> if the registry cannot be reached (an IOException in the cause chain), wait with backoff and try the same record again (do not skip, do not exit)."
     review: |
       A consumer needs the writer's schema to read a record, and wants the result in its own
       reader schema: Avro resolution fills fields the writer did not have from the reader's

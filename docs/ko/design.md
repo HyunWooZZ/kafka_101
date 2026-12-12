@@ -15,7 +15,7 @@
 ## 2. 전체 구조
 
 ```
- ① 원천 (loggen과 pkg/studio가 흉내 내는 것)
+ ① 원천 (loggen과 quest의 게임 서버가 흉내 내는 것)
     게임 서버 ────────────────── 이벤트 produce ──────────────┐
     운영 DB (PostgreSQL) ── CDC (Debezium, Act 3) ─────────────┤
                                                               ▼
@@ -115,7 +115,7 @@ Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요
 
 ## 5. 이벤트 원천
 
-- **`pkg/studio`**: 학습자 프로그램이 import하는 패키지. `NewGameServer`는 프로듀서 퀘스트에 이벤트를 넘기며 ledger를 남긴다. `Decode`, `OpenDB`, `EnsureSchema`, `FraudCheck`(이벤트마다 약 1ms 비용)는 컨슈머 퀘스트용.
+- **`java/studio`**: 학습자 프로그램이 import하는 라이브러리(Java, 9절). `GameServer.events()`는 quest의 게임 서버가 프로듀서의 stdin으로 넘기는 이벤트를 읽는다(ledger는 quest가 남긴다). `GameEvent`, `Database`(`open`, `ensureSchema`), `Schemas`, `Fraud`(이벤트마다 약 1ms 비용인 `fraudCheck`, 일부 이벤트에서 일시적으로 실패하는 `checkFraud`)는 컨슈머 퀘스트용.
 - **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger. `-format avro`는 Confluent wire format으로 쓰고, 스키마 버전마다 처음 쓸 때 `<토픽>-value`에 등록한다(`internal/schema`, 스키마는 `internal/schema/avsc/`).
 
 | 버전 | 추가 | 대상 |
@@ -226,7 +226,7 @@ Act 1과 2는 Go 시작 코드로 만들었다. 누군가 플레이하기 전에
 
 1. 이 설계.
 2. 기반: Gradle 빌드, `java/studio`, dev container, CI, `quest`의 Java 빌드와 실행, stdin 게임 서버. **L2**를 옮겨 프로듀서 경로를 처음부터 끝까지 증명한다.
-3. L3, 이어서 L5, L6, L7, L8: 시작 코드, 정답, 오답 변형, 힌트, 가이드의 코드 조각을 Java로. 레벨을 옮길 때 그 레벨의 Go 시작 코드와 정답은 지우고, `pkg/studio`는 마지막 레벨과 함께 지운다.
+3. L3, 이어서 L5, L6, L7, L8: 시작 코드, 정답, 오답 변형, 힌트, 가이드의 코드 조각을 Java로. 레벨을 옮길 때 그 레벨의 Go 시작 코드와 정답은 지우고, `pkg/studio`는 마지막 레벨과 함께 지운다. (2026-12 완료: 모든 레벨이 Java이고 `pkg/studio`는 삭제했다.)
 
 Go로 찾은 교훈은 Java에서 다시 확인한다. 사라지는 것(L5의 느린 트랜잭션 시작), 남는 것(L3의 deadlock 재시도, L6의 스키마 캐시), 새로 생기는 것도 있을 수 있다.
 
@@ -264,7 +264,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 | 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
-| 스키마 | Confluent Schema Registry(Confluent Community License). 레벨은 Avro, Protobuf와 JSON Schema는 튜토리얼에서 비교 | Avro가 Iceberg 매핑이 가장 깔끔. Go는 franz-go `pkg/sr` + `hamba/avro` |
+| 스키마 | Confluent Schema Registry(Confluent Community License). 레벨은 Avro, Protobuf와 JSON Schema는 튜토리얼에서 비교 | Avro가 Iceberg 매핑이 가장 깔끔. 학습자 코드는 Confluent `kafka-avro-serializer`, 도구는 franz-go `pkg/sr` + `hamba/avro` |
 | 레이크하우스 | Apache Iceberg 1.12(v2 테이블, v3 `variant`는 심화) + Lakekeeper 0.15 + RustFS 1.0 | 대안 카탈로그: Apache Polaris. MinIO 커뮤니티판은 archive됨 |
 | Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트, Maven Central의 `iceberg-kafka-connect` 1.12) | 런타임 zip은 아직 배포되지 않음(apache/iceberg#14986). Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
 | 테이블 유지보수 | Iceberg Java core API(학습자 잡)와 Spark `rewrite_data_files` | PyIceberg 0.12에는 데이터 컴팩션이 아직 없음 |

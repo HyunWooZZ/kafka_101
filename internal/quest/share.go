@@ -12,7 +12,6 @@ import (
 
 	"kafka101/internal/ledger"
 	"kafka101/internal/sim"
-	"kafka101/pkg/studio"
 )
 
 // prepareShareGroup makes a share group start from the beginning of its
@@ -72,7 +71,7 @@ func expectedEffects(ledgerPath string) (int64, error) {
 // pipeline is done when offsets cannot tell: a share group, or work parked
 // in a retry topic.
 func watchEffects(ctx context.Context, want int64, drained chan<- time.Time) {
-	conn, err := pgx.Connect(ctx, studio.DSN)
+	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
 		return
 	}

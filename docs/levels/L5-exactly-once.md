@@ -36,8 +36,8 @@ An instance can stall instead of dying: a long GC pause, a frozen VM. The group 
 
 When an instance crashes mid-transaction, its transaction stays open on the broker. Until it ends, the new owner of those partitions cannot safely read the committed input offsets (with *stable offsets*, it waits), and `read_committed` readers of the output stop at the open transaction. Two things end it:
 
-- **The same transactional ID registers again.** Java's `initTransactions()` does this at startup and aborts the previous incarnation's open transaction at once. Many Go clients, franz-go included, register lazily on the first produce, which never comes if the instance is still waiting for its offsets. Register explicitly at startup.
-- **The transaction times out** (`transaction.timeout.ms`, 40 s by default in franz-go, 60 s in Java), plus up to 10 s until the coordinator's cleanup runs.
+- **The same transactional ID registers again.** `initTransactions()` does this at startup and aborts the previous incarnation's open transaction at once. (Some clients in other languages register lazily on the first produce, which never comes if the instance is still waiting for its offsets.)
+- **The transaction times out** (`transaction.timeout.ms`, 60 s by default), plus up to 10 s until the coordinator's cleanup runs.
 
 ### 5. Where exactly-once stops
 
@@ -52,7 +52,8 @@ Write **L5-1 Prediction**. Then, after you have a transactional processor runnin
 ```bash
 loggen -brokers localhost:30093,localhost:30094,localhost:30095 -topic game.events \
   -dials '{"rate":200,"schema_version":1}'
-go run ./levels/L5-exactly-once/processor -brokers localhost:30093,localhost:30094,localhost:30095 -instance 0
+./gradlew :levels:L5-exactly-once:processor:installDist
+levels/L5-exactly-once/processor/build/install/processor/bin/processor -brokers localhost:30093,localhost:30094,localhost:30095 -instance 0
 ```
 
 Look at the transactions and compare the two isolation levels:
@@ -67,11 +68,11 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstr
   --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level read_committed | wc -l
 ```
 
-Kill the processor with Ctrl-\ (SIGQUIT) in the middle of a batch and compare the counts again.
+Kill the processor in the middle of a batch with `pkill -9 -f processor.PurchaseProcessor` (SIGKILL; Ctrl-\ only makes a JVM print a thread dump) and compare the counts again.
 
 ### 🔵 L5-2 Count every purchase once
 
-Two instances; one is killed and restarted during the run. Fill in `TODO(L5-2)`.
+Two instances; one is killed and restarted during the run. Fill in `TODO(L5-2)` in `levels/L5-exactly-once/processor/src/main/java/processor/PurchaseProcessor.java`.
 
 ### 💀 L5-3 The zombie processor
 
@@ -83,7 +84,7 @@ Three questions in `NOTES.md`.
 
 ## Why this way? / Other options
 
-**What we chose:** a transactional consume-transform-produce loop (`GroupTransactSession` in franz-go), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
+**What we chose:** a transactional consume-transform-produce loop (`beginTransaction`, `send`, `sendOffsetsToTransaction` with the consumer's group metadata, `commitTransaction`), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
 
 | Option | Guarantee | Cost | When it is the right choice |
 |---|---|---|---|
@@ -104,5 +105,5 @@ Three questions in `NOTES.md`.
 
 - [Apache Kafka: message delivery semantics](https://kafka.apache.org/documentation/#semantics)
 - [Transactional producer configs](https://kafka.apache.org/documentation/#producerconfigs_transactional.id)
-- [franz-go GroupTransactSession](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupTransactSession)
+- [`KafkaProducer` Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html): the transactional producer and `sendOffsetsToTransaction`
 - [KIP-98: exactly once delivery and transactional messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging)

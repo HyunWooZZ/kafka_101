@@ -86,11 +86,11 @@ Label the magic byte, the schema ID, and where the body starts. Compare the size
 
 ### 🔵 L6-2 Ship Avro
 
-Your L2 shipper, with L2's fixes in, still ships JSON. Fill in `TODO(L6-2)`: register schema v1 (`studio.GameEventSchema(1)`) under `game.events-value`, then write every event in the wire format. The referee reads the topic back through the registry and checks that every record's schema is a version of `game.events-value`.
+Your L2 shipper, with L2's fixes in, still ships JSON. Fill in `TODO(L6-2)` in `levels/L6-signing-the-contract/shipper/src/main/java/shipper/AvroShipper.java`: ship every event in the wire format with schema v1 (`Schemas.gameEvent(1)`) registered under `game.events-value`. Confluent's `KafkaAvroSerializer` does both; know what it does for you, since L7 turns automatic registration off. The referee reads the topic back through the registry and checks that every record's schema is a version of `game.events-value`.
 
 ### 💀 L6-3 The contract changes mid-match
 
-Three consumer instances keep `player_stats` and `player_platform`. Five seconds in, Schema Registry crashes, and the game servers switch to v2 at the same moment. Your consumers have v1 cached and have never seen v2's ID. Fill in `TODO(L6-3)`. Before you do, decide what your consumer should do with a record it cannot read yet, and write it down in **L6-3 Prediction**.
+Three consumer instances keep `player_stats` and `player_platform`. Five seconds in, Schema Registry crashes, and the game servers switch to v2 at the same moment. Your consumers have v1 cached and have never seen v2's ID. Fill in `TODO(L6-3)` in `levels/L6-signing-the-contract/consumer/src/main/java/consumer/LiveOpsConsumer.java`. Before you do, decide what your consumer should do with a record it cannot read yet, and write it down in **L6-3 Prediction**.
 
 ### 🧠 L6-4 Interview prep
 
@@ -123,4 +123,4 @@ On waiting versus skipping: skipping a record you cannot read keeps the lag low 
 - [Schema Registry overview](https://docs.confluent.io/platform/current/schema-registry/index.html) and [wire format](https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html#wire-format)
 - [Subject name strategies](https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html#subject-name-strategy)
 - [Avro specification: schema resolution](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
-- [franz-go `pkg/sr`](https://pkg.go.dev/github.com/twmb/franz-go/pkg/sr) and [hamba/avro](https://pkg.go.dev/github.com/hamba/avro/v2)
+- [Confluent's Avro serializer and deserializer](https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/serdes-avro.html) and [Apache Avro's Java API](https://avro.apache.org/docs/1.12.0/api/java/)

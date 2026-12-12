@@ -12,20 +12,26 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"kafka101/internal/ledger"
-	"kafka101/internal/sim"
-
 	"kafka101/internal/referee"
-	"kafka101/pkg/studio"
+	"kafka101/internal/sim"
+)
+
+// Environment variables that set up the fraud service of the programs'
+// studio.Fraud (java/studio/src/main/java/studio/Fraud.java).
+const (
+	envFraudFailureRatio = "STUDIO_FRAUD_FAILURE_RATIO"
+	envFraudCheckMs      = "STUDIO_FRAUD_CHECK_MS"
 )
 
 // resetDatabase gives every run an empty public schema with only the tables
 // the quest defines, so state from a previous run (including a learner's own
 // deduplication tables) cannot leak into this one.
 func resetDatabase(ctx context.Context) error {
-	conn, err := pgx.Connect(ctx, studio.DSN)
+	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
 		return fmt.Errorf("connect to PostgreSQL: %w (is it running? `make status`)", err)
 	}
@@ -90,13 +96,13 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
 		}
-		return append(args, "-db", studio.DSN)
+		return append(args, "-db", DSN)
 	})
 	if run.FraudFailureRatio > 0 {
-		insts.env = append(insts.env, fmt.Sprintf("%s=%g", studio.EnvFraudFailureRatio, run.FraudFailureRatio))
+		insts.env = append(insts.env, fmt.Sprintf("%s=%g", envFraudFailureRatio, run.FraudFailureRatio))
 	}
 	if run.FraudCheckMs > 0 {
-		insts.env = append(insts.env, fmt.Sprintf("%s=%d", studio.EnvFraudCheckMs, run.FraudCheckMs))
+		insts.env = append(insts.env, fmt.Sprintf("%s=%d", envFraudCheckMs, run.FraudCheckMs))
 	}
 	board, err := newBoard(run)
 	if err != nil {
@@ -107,12 +113,19 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 
 	r.printf("🎮 Running %d instance(s) in group %q; game servers send %d events at %.0f/s\n",
 		run.Instances, run.Group, run.Events, run.Rate)
-	start := time.Now()
+	// Members of an earlier run linger until their session times out, and
+	// the group cannot be deleted while they do: only new members count.
+	stale := groupMembers(ctx, adm, run.Group, protocol)
 	for i := 0; i < run.Instances; i++ {
 		if err := insts.Start(i); err != nil {
 			return false, nil, err
 		}
 	}
+	// Consumers in production are running before a peak arrives, and a JVM
+	// takes seconds to start: the game servers and the chaos clock wait for
+	// the group.
+	r.waitForGroup(runCtx, adm, run.Group, protocol, stale, insts, run.Instances)
+	start := time.Now()
 
 	var maxLag atomic.Int64
 	drained := make(chan time.Time, 1)
@@ -198,7 +211,7 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 
 func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, slis map[string]bool, sli map[string]float64) error {
 	r.printf("⚖️  Grading: comparing player_stats with the events in the topic\n")
-	conn, err := pgx.Connect(ctx, studio.DSN)
+	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
 		return err
 	}
@@ -424,4 +437,66 @@ func (r *Runner) gradeConversions(ctx context.Context, run *Run, decodeOut refer
 	}
 	sli["wrong_conversions"] = float64(wrong)
 	return nil
+}
+
+// groupJoinTimeout bounds how long the game servers wait for the instances
+// to join their group.
+const groupJoinTimeout = 60 * time.Second
+
+// waitForGroup waits until n members not in stale are in the group, or every
+// instance has exited, or groupJoinTimeout passes; the run goes on either way.
+func (r *Runner) waitForGroup(ctx context.Context, adm *kadm.Client, group, protocol string, stale map[string]bool, insts *instances, n int) {
+	r.printf("⏳ Waiting for %d instance(s) to join group %q\n", n, group)
+	begin := time.Now()
+	for {
+		joined := 0
+		for id := range groupMembers(ctx, adm, group, protocol) {
+			if !stale[id] {
+				joined++
+			}
+		}
+		switch {
+		case joined >= n:
+			r.printf("🚦 %d/%d joined after %s; the game starts\n", joined, n, time.Since(begin).Round(100*time.Millisecond))
+			return
+		case insts.running() == 0, time.Since(begin) > groupJoinTimeout:
+			r.printf("⚠️  Only %d/%d instance(s) joined; the game starts anyway\n", joined, n)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// groupMembers returns the member IDs of a share group, or of a consumer
+// group with either protocol (a classic group only once it is stable).
+func groupMembers(ctx context.Context, adm *kadm.Client, group, protocol string) map[string]bool {
+	ids := map[string]bool{}
+	if protocol == "share" {
+		gs, err := adm.DescribeShareGroups(ctx, group)
+		if g, ok := gs[group]; err == nil && ok && g.Err == nil {
+			for _, m := range g.Members {
+				ids[m.MemberID] = true
+			}
+		}
+		return ids
+	}
+	if gs, err := adm.DescribeGroups(ctx, group); err == nil {
+		if g, ok := gs[group]; ok && g.Err == nil && g.State == "Stable" {
+			for _, m := range g.Members {
+				ids[m.MemberID] = true
+			}
+		}
+	}
+	if gs, err := adm.DescribeConsumerGroups(ctx, group); err == nil {
+		if g, ok := gs[group]; ok && g.Err == nil {
+			for _, m := range g.Members {
+				ids[m.MemberID] = true
+			}
+		}
+	}
+	return ids
 }

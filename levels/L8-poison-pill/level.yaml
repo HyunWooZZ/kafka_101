@@ -37,7 +37,7 @@ quests:
     goal: |
       Poison arrives at peak: broken bytes, unknown schemas, and purchases with impossible amounts.
       The fraud service also says "try again later" for some good events, for up to 10 seconds.
-      Fill in TODO(L8-2) in levels/L8-poison-pill/consumer/main.go: poison goes to game.events.dlq
+      Fill in TODO(L8-2) in levels/L8-poison-pill/consumer/src/main/java/consumer/LiveOpsConsumer.java: poison goes to game.events.dlq
       as it arrived, transient failures are retried without blocking their partition, and every
       good event counts exactly once. One instance crashes and comes back.
     predict: ["L8-2 Prediction"]
@@ -114,8 +114,8 @@ quests:
         unit: s
         why: Retried events must land soon after the outage ends, not at the end of the day.
     hints:
-      - "Sort what can go wrong with a record into two piles: errors that will be gone if you try again later, and errors that will be there forever. Which pile is each kind of poison in, and ErrTryAgain?"
-      - "Error handling patterns for consumers, retry topics and DLQs: https://www.confluent.io/blog/error-handling-patterns-in-kafka/ and franz-go's ProduceSync: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Client.ProduceSync"
+      - "Sort what can go wrong with a record into two piles: errors that will be gone if you try again later, and errors that will be there forever. Which pile is each kind of poison in, and Fraud.TryAgainException?"
+      - "Error handling patterns for consumers, retry topics and DLQs: https://www.confluent.io/blog/error-handling-patterns-in-kafka/; KafkaProducer.send returns a Future: get() it before you commit."
       - "Pseudocode: permanent -> produce the original bytes to the DLQ (error in a header), then move on -> transient -> produce to game.events.retry with a not-before time, then move on -> a second consumer reads the retry topic, waits until not-before, tries again (again to retry, or DLQ after many attempts) -> commit only after those produces are acknowledged."
     review: |
       Permanent errors (unparseable bytes, unknown schema, impossible values) go to a dead-letter
@@ -192,8 +192,8 @@ quests:
         why: Shown side by side (never more than the whole run).
     hints:
       - "Twelve instances, six partitions: how many of them does each kind of group keep busy?"
-      - "franz-go: kgo.ShareGroup, Record.Ack with AckAccept / AckRelease / AckReject, Record.DeliveryCount: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ShareGroup and KIP-932: https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka"
-      - "Pseudocode: kgo.ShareGroup(group) instead of ConsumerGroup -> poll -> per record: poison -> AckReject, ErrTryAgain -> AckRelease, else apply -> AckAccept after the database commit."
+      - "KafkaShareConsumer with share.acknowledgement.mode=explicit, acknowledge(record, AcknowledgeType.ACCEPT / RELEASE / REJECT), commitSync: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaShareConsumer.html and KIP-932: https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka"
+      - "Pseudocode: a KafkaShareConsumer on the same group name instead of a KafkaConsumer -> poll -> per record: poison -> REJECT (after writing the dead letter), TryAgainException -> RELEASE, else apply -> ACCEPT after the database commit -> commitSync."
     review: |
       A consumer group gives each partition to one member, so parallelism stops at the partition
       count and order within a partition holds. A share group hands out records, not partitions:

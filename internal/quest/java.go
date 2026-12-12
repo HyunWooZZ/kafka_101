@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -17,34 +16,22 @@ import (
 )
 
 // Learner programs are Java: Gradle subprojects of the build at the
-// repository root, one per directory with a build.gradle.kts. Levels not
-// converted yet still have Go packages.
+// repository root, one per directory with a build.gradle.kts.
 
 // javaReady is the line studio.GameServer prints when a Java producer starts
 // reading events (java/studio/src/main/java/studio/GameServer.java).
 const javaReady = "kafka-quest: ready for events"
-
-func isJava(root, program string) bool {
-	_, err := os.Stat(filepath.Join(root, program, "build.gradle.kts"))
-	return err == nil
-}
 
 // build compiles a quest's program and returns the path that runs it. ok is
 // false when the learner's code does not compile.
 func (r *Runner) build(ctx context.Context, q *Quest) (bin string, ok bool) {
 	program := q.Run.Program
 	r.printf("🔨 Building %s\n", program)
-	var cmd *exec.Cmd
-	if isJava(r.Root, program) {
-		// ./levels/L2-event-night/shipper -> :levels:L2-event-night:shipper
-		project := ":" + strings.ReplaceAll(filepath.ToSlash(filepath.Clean(program)), "/", ":")
-		name := filepath.Base(program)
-		bin = filepath.Join(r.Root, program, "build", "install", name, "bin", name)
-		cmd = exec.CommandContext(ctx, filepath.Join(r.Root, "gradlew"), "--quiet", "--console=plain", project+":installDist")
-	} else {
-		bin = filepath.Join(r.Root, ".quest", "bin", q.ID)
-		cmd = exec.CommandContext(ctx, "go", "build", "-o", bin, program)
-	}
+	// ./levels/L2-event-night/shipper -> :levels:L2-event-night:shipper
+	project := ":" + strings.ReplaceAll(filepath.ToSlash(filepath.Clean(program)), "/", ":")
+	name := filepath.Base(program)
+	bin = filepath.Join(r.Root, program, "build", "install", name, "bin", name)
+	cmd := exec.CommandContext(ctx, filepath.Join(r.Root, "gradlew"), "--quiet", "--console=plain", project+":installDist")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, r.Out, r.Out
 	if err := cmd.Run(); err != nil {
 		r.printf("❌ Build failed. Fix the compile errors first.\n")

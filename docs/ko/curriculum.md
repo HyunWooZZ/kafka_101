@@ -44,7 +44,7 @@
 ### L6. 계약서를 쓰다 · Schema Registry
 
 - 🟢 **바이트를 읽어라**: `curl`로 스키마를 등록하고 이벤트 하나를 보낸 뒤 바이트를 읽는다. magic byte `0`, 4바이트 schema ID, Avro 본문 순서다. 같은 이벤트를 Protobuf와 JSON Schema로도 인코딩해 크기와 진화 규칙을 비교한다
-- 🔵 **Avro로 보내라**: 게임 서버를 franz-go `pkg/sr` serde로 Avro 전환한다. subject는 TopicNameStrategy(`game.events-value`). L2처럼 채점하고 `undecodable_records = 0`을 더한다
+- 🔵 **Avro로 보내라**: shipper를 Confluent `KafkaAvroSerializer`로 Avro 전환한다. subject는 TopicNameStrategy(`game.events-value`). L2처럼 채점하고 `undecodable_records = 0`을 더한다
 - 💀 **경기 도중 계약이 바뀐다**: 생성기가 스키마 v1에서 v2(default가 있는 `platform` 필드 추가)로 바뀌는 동시에 `quest`가 Schema Registry 파드를 죽인다. 컨슈머는 따라잡아야 하고, `platform`이 있으면 저장해야 한다. 스키마를 ID로 캐시하고, v1 레코드를 v2 reader 스키마로 해석해야만 통과한다
 - 🧠 BACKWARD, FORWARD, FULL에서 각각 컨슈머와 프로듀서 중 누가 먼저 배포하나? TRANSITIVE 모드는 왜 있나?
 
@@ -60,7 +60,7 @@
 
 - 🟢 **레코드 하나가 파티션을 멈춘다**: 시작 코드 컨슈머를 돌리고, 다른 파티션은 멀쩡한데 한 파티션의 랙만 쌓이는 것을 본다(`max_partition_stall_seconds`)
 - 💀 **줄을 멈추지 마라**: 이제 `FraudCheck`가 가끔 일시적으로 실패한다. 일시 오류는 재시도 토픽으로 다시 시도하고, 영구 오류는 에러를 헤더에 담아 DLQ로 보낸다. SLO: 결과에 포이즌 0건, DLQ가 ledger의 포이즌과 정확히 일치(누락 0, 과잉 0), 일시 오류는 결국 모두 반영, 멈춘 파티션 없음
-- 🗺️ **로그 대신 큐**: 같은 일을 Share Group(KIP-932, franz-go의 `kgo.ShareGroup`)으로 돌린다. 파티션 6개에 컨슈머 12개, 레코드 단위 확인(accept, release, reject), 직접 짠 재시도 코드 대신 전달 횟수 제한. L3의 프로토콜 비교처럼 처리량, 순서, 포이즌 처리를 컨슈머 그룹과 나란히 비교한다. *나중에 추가*: Share Group용 DLQ(KIP-1191)는 Kafka 4.4부터 있고, Strimzi 1.4가 필요하다
+- 🗺️ **로그 대신 큐**: 같은 일을 Share Group(KIP-932, `KafkaShareConsumer`)으로 돌린다. 파티션 6개에 컨슈머 12개, 레코드 단위 확인(accept, release, reject), 직접 짠 재시도 코드 대신 전달 횟수 제한. L3의 프로토콜 비교처럼 처리량, 순서, 포이즌 처리를 컨슈머 그룹과 나란히 비교한다. *나중에 추가*: Share Group용 DLQ(KIP-1191)는 Kafka 4.4부터 있고, Strimzi 1.4가 필요하다
 - 🧠 Share Group을 쓰면 안 되는 경우는? (힌트: L3의 플레이어 상태)
 
 ### Act 2가 실습 환경에 더하는 것
