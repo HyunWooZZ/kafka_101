@@ -1,0 +1,105 @@
+# L2 · Event Night
+
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"
+> 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 💀 · L2-4 🧠
+> 📜 SLA and SLOs: see `quest show L2-2` and [how grading works](../slo.md)
+
+## The story
+
+Partition Studio runs a weekend in-game event, "Event Night". Traffic triples, and the next morning the live-ops team reports missing purchase events. Player rewards and payment settlement are wrong. The program that ships game events into Kafka was written by an engineer who has since left. Its only documentation is a comment: *"Had to be fast, so I turned acks and timeouts down and made batches big. Losing a few now and then is unavoidable."*
+
+Your job: prove that losing events is *not* unavoidable.
+
+## Core ideas
+
+### 1. `Produce` means "queued", not "sent"
+
+```
+your code ──Produce()──▶ client buffer ──(batch per partition)──▶ sender ──▶ leader broker
+                │                                                              │
+                └──────────── callback(err) ◀──────── ack ◀─── (followers replicate, depending on acks)
+```
+
+`Produce` puts the record in a buffer and returns at once. The client groups records into **batches per partition**, sends them, and calls your callback when the broker answers. Until the callback fires, nothing is guaranteed. If your program exits first, the records still in the buffer are gone.
+
+### 2. `acks`: when does a write count as successful?
+
+| `acks` | Acknowledged when | If the leader dies right after the ack |
+|---|---|---|
+| `0` | The client sent it | May be lost, and you never know |
+| `1` | The leader wrote it | Lost if followers had not copied it yet |
+| `all` | Every **in-sync replica** has it | Survives, as long as `min.insync.replicas` ≥ 2 |
+
+`acks=all` is only as strong as the topic's `min.insync.replicas`. With RF=3 and `min.insync.replicas=2`, one broker can die and every acknowledged record is still on at least one other broker.
+
+### 3. Retries create duplicates, unless the producer is idempotent
+
+When a request succeeds but the response is lost (the leader dies at the wrong moment), the client retries and the record is written twice. An **idempotent producer** attaches a producer ID and a sequence number to every batch, and the broker drops batches it has already seen.
+
+### 4. Giving up is a setting too
+
+A **delivery timeout** is how long the client keeps retrying a record before failing it. Leader election after a crash takes seconds. A timeout shorter than that turns a short outage into permanent loss.
+
+### 5. Batching trades latency for throughput
+
+`linger.ms` waits a little so batches fill up. Fewer, bigger requests mean higher throughput and better compression, but each record waits a bit longer. Your latency SLO decides how long you can afford to wait.
+
+## Quests
+
+### 🟢 L2-1 Feel batching and compression
+
+Write your prediction in `NOTES.md` under **L2-1 Prediction** first. Then create a test topic and measure. These commands run the tools that ship inside the broker pod:
+
+```bash
+kubectl -n kafka exec -it studio-dual-role-0 -- bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --topic perf --partitions 6 --replication-factor 3
+
+kubectl -n kafka exec -it studio-dual-role-0 -- bin/kafka-producer-perf-test.sh \
+  --topic perf --num-records 200000 --record-size 1024 --throughput -1 \
+  --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=0 compression.type=none
+```
+
+Repeat with `linger.ms` = 0, 5, 50 and `compression.type` = none, lz4, zstd. Put the results table under **L2-1 Observation**, then run `quest check L2-1`.
+
+### 🔵 L2-2 Fix the inherited shipper
+
+Open `levels/L2-event-night/shipper/main.go`. Fill in the `TODO(L2-2)` items. Normal traffic, no failures: if events go missing here, it is not the network's fault.
+
+```bash
+quest show L2-2      # SLA and SLOs
+quest check L2-2     # builds, runs, and grades your shipper
+```
+
+### 💀 L2-3 Blackout on Event Night
+
+Same shipper, harder night: while it runs, the broker leading the most partitions is killed without warning. Kubernetes brings it back, but its partitions need new leaders first. This time the producer settings are what matter. Write **L2-3 Prediction** before you run it, and **L2-3 Retrospective** after you pass.
+
+### 🧠 L2-4 Interview prep
+
+Answer the three quiz questions in `NOTES.md` in your own words, then compare with the section below.
+
+## Why this way? / Other options
+
+**What we chose:** `acks=all` + idempotent producer + `min.insync.replicas=2` on the topic + no short delivery timeout + flush before exit + a non-zero exit code when anything failed.
+
+| Option | What you get | What it costs | When it is the right choice |
+|---|---|---|---|
+| `acks=all` + idempotence (our choice) | No loss of acknowledged records, no duplicates from retries | A few ms more latency per request | Payments, orders, anything you reconcile |
+| `acks=1` | Lower latency | Loses recently acknowledged records when a leader crashes | Metrics or logs where a small gap is acceptable |
+| `acks=0` | Lowest latency, highest throughput | Silent loss | Almost never; high-volume telemetry at most |
+| Store-and-forward (write to local disk first, ship later) | Survives the producer process crashing too | Disk, complexity, more latency | Edge devices, unreliable networks |
+| Transactional producer (L5) | Atomic writes across partitions, exactly-once with Kafka Streams/Flink | More coordination, more latency | Consume-transform-produce pipelines |
+
+**In production today:** most teams keep the client defaults (since Kafka 3.0 they are `acks=all` and idempotence on) and set `min.insync.replicas=2` with replication factor 3.
+
+## What changed since the book
+
+- **Defaults:** since Kafka 3.0 ([KIP-679](https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default)) producers default to `acks=all` and `enable.idempotence=true`. The previous owner had to turn safety *off* on purpose.
+- **Partitioning:** records without a key use the sticky partitioner ([KIP-480](https://cwiki.apache.org/confluence/display/KAFKA/KIP-480%3A+Sticky+Partitioner), improved by [KIP-794](https://cwiki.apache.org/confluence/display/KAFKA/KIP-794%3A+Strictly+Uniform+Sticky+Partitioner)), which fills one batch at a time instead of round-robin per record.
+- **No ZooKeeper:** the cluster runs in KRaft mode. Leader election is handled by the controller quorum.
+
+## Official docs
+
+- [Apache Kafka producer configs](https://kafka.apache.org/documentation/#producerconfigs)
+- [franz-go `kgo` producer options](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ProducerOpt)
+- [Strimzi: configuring Kafka](https://strimzi.io/docs/operators/latest/deploying)

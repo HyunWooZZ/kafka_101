@@ -90,6 +90,76 @@ func (c *Cluster) healthy(ctx context.Context, adm *kadm.Client, topic string) (
 	return true, ""
 }
 
+const probeTopic = "quest.probe"
+
+// WaitWarm waits until every broker answers acks=all writes quickly. A broker
+// that just restarted (for example after a boss fight) is registered and in
+// the ISR well before it replicates at full speed, and acks=all waits for the
+// slowest in-sync replica, so the next quest would inherit the slowdown.
+func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
+	const (
+		perRound = 30
+		maxAck   = 300 * time.Millisecond
+		goodRuns = 3
+	)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	adm, done, err := c.admin()
+	if err != nil {
+		return err
+	}
+	two := "2"
+	resp, err := adm.CreateTopic(ctx, int32(c.Nodes), int16(c.Nodes), map[string]*string{"min.insync.replicas": &two}, probeTopic)
+	done()
+	if err == nil {
+		err = resp.Err
+	}
+	if err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
+		return fmt.Errorf("create %s: %w", probeTopic, err)
+	}
+	if err := c.WaitHealthy(ctx, probeTopic, timeout); err != nil {
+		return err
+	}
+
+	cl, err := kgo.NewClient(
+		kgo.SeedBrokers(c.Brokers...),
+		kgo.DefaultProduceTopic(probeTopic),
+		kgo.RecordPartitioner(kgo.ManualPartitioner()),
+	)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+
+	good := 0
+	var slowest time.Duration
+	for good < goodRuns {
+		slowest = 0
+		for i := 0; i < perRound; i++ {
+			start := time.Now()
+			r := &kgo.Record{Partition: int32(i % c.Nodes), Value: []byte("probe")}
+			if err := cl.ProduceSync(ctx, r).FirstErr(); err != nil {
+				if ctx.Err() != nil {
+					return fmt.Errorf("cluster still slow after %s: %w", timeout, err)
+				}
+				slowest = maxAck + 1
+				continue
+			}
+			slowest = max(slowest, time.Since(start))
+		}
+		if slowest <= maxAck {
+			good++
+		} else {
+			good = 0
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("cluster still slow after %s (slowest ack %s)", timeout, slowest)
+		}
+	}
+	return nil
+}
+
 // ResetTopic deletes the topic if it exists and creates it fresh.
 func (c *Cluster) ResetTopic(ctx context.Context, t TopicSpec) error {
 	adm, done, err := c.admin()

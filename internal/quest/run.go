@@ -79,6 +79,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if err := r.Cluster.WaitHealthy(ctx, "", 3*time.Minute); err != nil {
 		return false, nil, err
 	}
+	if err := r.Cluster.WaitWarm(ctx, 3*time.Minute); err != nil {
+		return false, nil, err
+	}
 	if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
 		return false, nil, err
 	}
