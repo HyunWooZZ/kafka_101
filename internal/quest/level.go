@@ -184,6 +184,12 @@ type Run struct {
 	// cheaters into Output, and a cheater counts once it sent this many
 	// suspicious events (wins for bots, purchases for abusers).
 	DetectAfter int `yaml:"detect_after"`
+
+	// Incident runs only (Act 5): Rules is the learner's Prometheus rule
+	// file; quest causes the Incidents (incidentNames) one after another
+	// while traffic runs, and grades alerts with Grace after each.
+	Rules     string     `yaml:"rules"`
+	Incidents []Incident `yaml:"incidents"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

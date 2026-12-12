@@ -1,0 +1,25 @@
+# Prometheus alert rules for the studio's Kafka. quest loads this file into
+# the lab's Prometheus for L15-2 and L15-4 and causes incidents; each one
+# must make an alert fire that carries its name in the label `incident`:
+#   broker_down, consumer_stalled, consumer_gone, producers_stopped, hot_partition
+# Explore the metrics at http://localhost:30990 (make monitoring). The Kafka
+# Exporter's metrics start with kafka_ (for example kafka_brokers,
+# kafka_topic_partition_current_offset, kafka_consumergroup_lag,
+# kafka_consumergroup_members). Docs:
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+groups:
+  - name: studio-kafka
+    rules:
+      - alert: BrokerDown
+        expr: kafka_brokers < 3
+        for: 5s
+        labels:
+          incident: broker_down
+        annotations:
+          summary: "Only {{ $value }} brokers are up"
+
+      # TODO(L15-2): live-ops (consumer group live-ops) stops keeping up
+      # with game.events, and the game servers stop sending.
+
+      # TODO(L15-4): the group disappears altogether, and the traffic piles
+      # onto a few partitions. Do not page live-ops for the wrong incident.

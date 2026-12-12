@@ -349,7 +349,7 @@ func (c *Cluster) KillBroker(ctx context.Context, node int32) error {
 
 // Components are the optional parts of the lab that `scripts/cluster.sh
 // start` knows. Levels list the ones they use under `needs:`.
-var Components = []string{"schema-registry", "lakehouse", "connect", "flink"}
+var Components = []string{"schema-registry", "lakehouse", "connect", "flink", "monitoring"}
 
 // DSN is the lab's PostgreSQL database (k8s/postgres.yaml), passed to
 // consumer programs as -db.

@@ -94,7 +94,8 @@ start() {
     lakehouse) start_lakehouse ;;
     connect) start_connect ;;
     flink) start_flink ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink)" >&2; return 2 ;;
+    monitoring) start_monitoring ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring)" >&2; return 2 ;;
   esac
 }
 
@@ -190,6 +191,25 @@ start_flink() {
   wait_for_url http://localhost:30881/config
   wait_for_url http://localhost:30883/v3/info
   echo "Flink is ready: http://localhost:30881 (SQL Gateway http://localhost:30883, SQL client: make flink-sql)"
+}
+
+# start_monitoring adds Strimzi's Kafka Exporter to the cluster (its own
+# Deployment; the brokers do not restart) and starts Prometheus and Grafana.
+start_monitoring() {
+  kubectl -n "$NS" patch kafka studio --type=merge \
+    -p '{"spec":{"kafkaExporter":{"topicRegex":".*","groupRegex":".*"}}}' >/dev/null
+  kubectl -n "$NS" apply -f "$ROOT/k8s/monitoring.yaml" >/dev/null
+  local deadline=$((SECONDS + 300))
+  until kubectl -n "$NS" get deployment studio-kafka-exporter >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || { echo "Strimzi did not create the Kafka Exporter" >&2; return 1; }
+    sleep 2
+  done
+  kubectl -n "$NS" rollout status deployment/studio-kafka-exporter --timeout=300s
+  kubectl -n "$NS" rollout status deployment/prometheus --timeout=300s
+  kubectl -n "$NS" rollout status deployment/grafana --timeout=300s
+  wait_for_url http://localhost:30990/-/ready
+  wait_for_url http://localhost:30300/api/health
+  echo "Monitoring is ready: Prometheus http://localhost:30990, Grafana http://localhost:30300"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its
