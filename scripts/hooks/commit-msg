@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Optional: checks the first line of each commit message. Install with
+# `make hooks`. Merge, revert, and fixup commits that git writes are allowed.
+first="$(head -n1 "$1")"
+case "$first" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *|amend!\ *) exit 0 ;;
+esac
+exec "$(git rev-parse --show-toplevel)/scripts/check-title.sh" "$first"

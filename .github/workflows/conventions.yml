@@ -1,0 +1,30 @@
+# Pull requests are squash-merged, so a pull request's title becomes the one
+# commit on main. This checks the title against CONTRIBUTING.md and that the
+# description is filled in.
+name: conventions
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/check-title.sh "$TITLE"
+      - name: Description is filled in
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          summary=$(printf '%s\n' "$BODY" | awk '/^## Summary/{f=1; next} /^## /{f=0} f' | grep -v '^<!--' | grep -v -- '-->$' | tr -d '[:space:]')
+          if [ -z "$summary" ]; then
+            echo "::error::Fill in the ## Summary section of the pull request description (see the template)."
+            exit 1
+          fi

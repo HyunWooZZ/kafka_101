@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Optional: the checks CI runs first, on staged Go files only, so they fail
+# here in seconds instead of in CI minutes later. Install with `make hooks`.
+set -euo pipefail
+files="$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')"
+[[ -z "$files" ]] && exit 0
+# shellcheck disable=SC2086 # file names in this repository have no spaces
+unformatted="$(gofmt -l $files)"
+if [[ -n "$unformatted" ]]; then
+  echo "✗ gofmt needed:" >&2
+  echo "$unformatted" | sed 's/^/  /' >&2
+  echo "  run: gofmt -w" $unformatted >&2
+  exit 1
+fi
+go vet ./...
