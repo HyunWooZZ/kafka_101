@@ -68,7 +68,7 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstr
   --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level read_committed | wc -l
 ```
 
-Kill the processor with Ctrl-\ (SIGQUIT) in the middle of a batch and compare the counts again.
+Kill the processor in the middle of a batch with `pkill -9 -f 'bin/processor'` (SIGKILL; Ctrl-\ only makes a JVM print a thread dump) and compare the counts again.
 
 ### 🔵 L5-2 Count every purchase once
 
