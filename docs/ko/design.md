@@ -240,8 +240,8 @@ Act 3은 Kafka 데이터를 Apache Iceberg에 적재한다. 레벨 계획은 [�
 |---|---|---|
 | 객체 저장소 | RustFS (Apache 2.0) | MinIO는 2025-10에 커뮤니티 이미지 배포를 멈추고 2026-04에 저장소를 archive했다. RustFS가 가장 가까운 대체재다. 단일 바이너리, 같은 포트의 S3 API와 콘솔, 2026년부터 1.0. Garage는 더 가볍지만 AGPL이고 Act 5의 tiered storage에 필요할 수 있는 S3 API 일부가 없다. SeaweedFS는 랩에 비해 구성 요소가 많다 |
 | Iceberg 카탈로그 | Lakekeeper (REST 카탈로그, Rust) | 작고 Apache 2.0이며 상태를 랩의 PostgreSQL에 둔다. 대안은 Apache Polaris |
-| Kafka Connect | Strimzi `KafkaConnect` 워커 하나. Iceberg Sink(`org.apache.iceberg:iceberg-kafka-connect` 1.12)와 PostgreSQL용 Debezium | Iceberg는 커넥터 런타임 zip을 아직 배포하지 않지만 커넥터 jar는 Maven Central에 있다. 이미지는 Dockerfile로 빌드해 `k3d image import`로 넣으므로 랩과 CI 모두 레지스트리가 필요 없다 |
-| 학습자 조회 | REST 카탈로그에 붙인 DuckDB CLI(iceberg 확장) | 학습자가 실행할 때만 돈다 |
+| Kafka Connect | Strimzi `KafkaConnect` 워커 하나. Iceberg Sink(`org.apache.iceberg:iceberg-kafka-connect` 1.12)와 PostgreSQL용 Debezium | Iceberg는 커넥터 런타임 zip을 아직 배포하지 않지만 커넥터 jar는 Maven Central에 있다. 이미지는 Dockerfile로 빌드해 `k3d image import`로 넣으므로 랩과 CI 모두 레지스트리가 필요 없다. 만들면서 알게 된 두 가지: Parquet 테이블이라도 플러그인에 `iceberg-orc`가 있어야 한다(없으면 Iceberg가 generic writer를 하나도 등록하지 못해 모든 커밋이 빈다). 컨트롤 토픽 컨슈머에는 `iceberg.kafka.group.protocol=consumer`가 필요하다(`poll(0)`로 폴링하는 classic 컨슈머는 그룹 합류를 끝내지 못한다) |
+| 학습자 조회 | REST 카탈로그에 붙인 DuckDB CLI(2.0, iceberg 확장). `make duckdb`, `scripts/lake.sql` | 학습자가 실행할 때만 돈다. Lakekeeper는 클라이언트에 클러스터 안 엔드포인트 `http://rustfs:9000`을 주므로, Codespace의 도구는 자기 키로 `localhost:30900`에서 파일을 읽는다(`ACCESS_DELEGATION_MODE 'none'`) |
 | 컴팩션 | 둘 다: Iceberg core API로 학습자가 짜는 Java 잡(`expireSnapshots`, `rewriteManifests`, `newRewrite`로 데이터 컴팩션), 그다음 Spark(`rewrite_data_files`)로 같은 일 | 한 번 직접 짜 보면 매니페스트, 스냅샷, 커밋 충돌을 이해한다. 이어서 Spark를 돌리면 현업에서 쓰는 도구와 그 비용이 보인다 |
 | CDC → Iceberg | 둘 다: append-only 변경 로그 테이블과 "최신 행" 뷰, 그리고 equality delete로 하는 upsert | 변경 로그는 튼튼한 bronze 패턴이고, upsert는 delete 파일을 대가로 테이블을 원천과 같게 유지한다. Apache판 sink의 upsert 지원이 준비되지 않았다면 L11의 upsert 퀘스트는 Act 4(Flink)로 옮긴다 |
 | 채점 | Go referee가 iceberg-go(v0.8: REST 카탈로그, Arrow로 스캔)로 카탈로그를 통해 테이블을 읽어 ledger나 원천 DB와 비교 | Act 1, 2처럼 referee에 JVM이 없다 |
@@ -252,7 +252,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 
 ### 작업 순서
 
-1. 랩: RustFS, Lakekeeper, Connect 이미지와 `KafkaConnect`, dev container의 DuckDB, `needs:` 항목, `kill_connect` / `pause_connector` 카오스
+1. 랩: RustFS, Lakekeeper, Connect 이미지와 `KafkaConnect`, dev container의 DuckDB, `needs:` 항목(`lakehouse`, `connect`), `kill_connect` / `pause_connector` / `resume_connector` 카오스. lab 워크플로가 처음부터 끝까지 스모크 테스트한다(`scripts/lab-smoke.sh`)
 2. referee: iceberg-go로 테이블 읽기와 ledger 비교
 3. L9, L10, L11을 PR 하나씩, Act 2 레벨처럼 검증
 

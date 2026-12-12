@@ -1,10 +1,17 @@
 K3D_VERSION := v5.9.0
+DUCKDB_VERSION := v2.0.1
+DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status schema-registry build hooks
+.PHONY: tools up down status schema-registry lakehouse connect duckdb build hooks
 
-## tools: install k3d if missing (kubectl comes with the dev container)
-tools:
+## tools: install k3d if missing, and the DuckDB CLI into bin/ for Act 3
+## (kubectl comes with the dev container)
+tools: bin/duckdb
 	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+
+bin/duckdb:
+	mkdir -p bin
+	curl -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(DUCKDB_ARCH).tar.gz | tar xz -C bin duckdb
 
 ## up: create the k3s cluster and start Kafka (takes a few minutes the first time)
 up: tools
@@ -21,6 +28,18 @@ status:
 ## schema-registry: start Schema Registry (Act 2 levels start it on their own)
 schema-registry:
 	scripts/cluster.sh start schema-registry
+
+## lakehouse: start RustFS and Lakekeeper (Act 3 levels start them on their own)
+lakehouse:
+	scripts/cluster.sh start lakehouse
+
+## connect: build and start Kafka Connect with the Iceberg sink and Debezium
+connect:
+	scripts/cluster.sh start connect
+
+## duckdb: open DuckDB with the lab's Iceberg catalog attached as "lake"
+duckdb: bin/duckdb
+	bin/duckdb -init scripts/lake.sql
 
 ## build: build the quest and loggen binaries into bin/, and the Java programs
 ## (this also downloads their dependencies, so the first quest starts fast)

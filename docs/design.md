@@ -240,8 +240,8 @@ Act 3 lands Kafka data in Apache Iceberg. The level plan is in the [level map](c
 |---|---|---|
 | Object storage | RustFS (Apache 2.0) | MinIO stopped publishing community images in 2025-10 and archived its repository in 2026-04. RustFS is the closest replacement: one binary, S3 API and console on the same ports, 1.0 since 2026. Garage is lighter but AGPL and lacks parts of the S3 API that Act 5's tiered storage may need; SeaweedFS has too many moving parts for a lab |
 | Iceberg catalog | Lakekeeper (REST catalog, Rust) | Small, Apache 2.0, stores its state in the lab's PostgreSQL. Apache Polaris is the alternative |
-| Kafka Connect | One Strimzi `KafkaConnect` worker with the Iceberg sink (`org.apache.iceberg:iceberg-kafka-connect`, 1.12) and Debezium for PostgreSQL | Iceberg does not publish its connector runtime zip yet, but the connector jar is on Maven Central. The image is built from a Dockerfile and loaded with `k3d image import`, so neither the lab nor CI needs a registry |
-| Learner queries | DuckDB CLI with the iceberg extension, attached to the REST catalog | Runs only when a learner runs it |
+| Kafka Connect | One Strimzi `KafkaConnect` worker with the Iceberg sink (`org.apache.iceberg:iceberg-kafka-connect`, 1.12) and Debezium for PostgreSQL | Iceberg does not publish its connector runtime zip yet, but the connector jar is on Maven Central. The image is built from a Dockerfile and loaded with `k3d image import`, so neither the lab nor CI needs a registry. Two findings from building it: the plugin needs `iceberg-orc` even for Parquet tables (without it Iceberg registers no generic writers, and every commit is empty), and its control-topic consumers need `iceberg.kafka.group.protocol=consumer` (a classic consumer polled with `poll(0)` never finishes joining its group) |
+| Learner queries | DuckDB CLI (2.0) with the iceberg extension, attached to the REST catalog (`make duckdb`, `scripts/lake.sql`) | Runs only when a learner runs it. Lakekeeper gives clients the in-cluster endpoint `http://rustfs:9000`, so tools on the Codespace read the files with their own keys at `localhost:30900` (`ACCESS_DELEGATION_MODE 'none'`) |
 | Compaction | Both: a learner-written Java job on Iceberg's core API (`expireSnapshots`, `rewriteManifests`, and data compaction with `newRewrite`), then the same with Spark (`rewrite_data_files`) | Writing it once teaches manifests, snapshots, and commit conflicts; running Spark afterwards shows what teams use in production and what it costs |
 | CDC into Iceberg | Both: an append-only changelog table with a "latest row" view, and upserts with equality deletes | The changelog is the robust bronze pattern; upserts keep the table equal to the source at the price of delete files. If the Apache sink's upsert support is not ready, L11's upsert quest moves to Act 4 (Flink) |
 | Grading | The Go referee reads tables through the catalog with iceberg-go (v0.8: REST catalog, scans to Arrow) and compares them with the ledger or the source database | No JVM in the referee, same as Acts 1 and 2 |
@@ -252,7 +252,7 @@ Act 1 uses about 7 GiB and Schema Registry 0.5 GiB. Act 3 adds Connect (about 1.
 
 ### Order of work
 
-1. Lab: RustFS, Lakekeeper, the Connect image and `KafkaConnect`, DuckDB in the dev container, `needs:` entries, and `kill_connect` / `pause_connector` chaos.
+1. Lab: RustFS, Lakekeeper, the Connect image and `KafkaConnect`, DuckDB in the dev container, `needs:` entries (`lakehouse`, `connect`), and `kill_connect` / `pause_connector` / `resume_connector` chaos. The lab workflow smoke-tests it end to end (`scripts/lab-smoke.sh`).
 2. Referee: iceberg-go table reads and ledger comparison.
 3. L9, L10, L11, one pull request each, verified like Act 2's levels.
 

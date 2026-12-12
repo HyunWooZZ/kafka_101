@@ -1,0 +1,48 @@
+# The lab's Kafka Connect cluster (Act 3 on): one worker with the Apache
+# Iceberg sink and Debezium's PostgreSQL source (k8s/connect/Dockerfile).
+# `scripts/cluster.sh start connect` builds the image, loads it into k3d,
+# and fills in IMAGE below.
+#
+# Connectors are KafkaConnector resources: `kubectl apply` one, and Strimzi
+# creates, updates, pauses (spec.state), or deletes it through the worker's
+# REST API. Changes made straight through that API are reverted.
+#   REST API (to look, not to change): http://localhost:30083
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnect
+metadata:
+  name: lake
+  annotations:
+    # Without it Strimzi ignores KafkaConnector resources for this cluster.
+    strimzi.io/use-connector-resources: "true"
+spec:
+  image: IMAGE
+  replicas: 1
+  bootstrapServers: studio-kafka-bootstrap:9092
+  groupId: connect-lake
+  configStorageTopic: connect-lake-configs
+  offsetStorageTopic: connect-lake-offsets
+  statusStorageTopic: connect-lake-status
+  config:
+    config.storage.replication.factor: 3
+    offset.storage.replication.factor: 3
+    status.storage.replication.factor: 3
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 768m
+  resources:
+    requests: {memory: 1Gi, cpu: 200m}
+    limits: {memory: 1536Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: connect-rest
+spec:
+  type: NodePort
+  selector:
+    strimzi.io/cluster: lake
+    strimzi.io/kind: KafkaConnect
+  ports:
+    - port: 8083
+      targetPort: 8083
+      nodePort: 30083
