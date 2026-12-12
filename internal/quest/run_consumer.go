@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"kafka101/internal/ledger"
@@ -112,12 +113,16 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 
 	r.printf("🎮 Running %d instance(s) in group %q; game servers send %d events at %.0f/s\n",
 		run.Instances, run.Group, run.Events, run.Rate)
-	start := time.Now()
 	for i := 0; i < run.Instances; i++ {
 		if err := insts.Start(i); err != nil {
 			return false, nil, err
 		}
 	}
+	// Consumers in production are running before a peak arrives, and a JVM
+	// takes seconds to start: the game servers and the chaos clock wait for
+	// the group.
+	r.waitForGroup(runCtx, adm, run.Group, protocol, insts, run.Instances)
+	start := time.Now()
 
 	var maxLag atomic.Int64
 	drained := make(chan time.Time, 1)
@@ -429,4 +434,55 @@ func (r *Runner) gradeConversions(ctx context.Context, run *Run, decodeOut refer
 	}
 	sli["wrong_conversions"] = float64(wrong)
 	return nil
+}
+
+// groupJoinTimeout bounds how long the game servers wait for the instances
+// to join their group.
+const groupJoinTimeout = 60 * time.Second
+
+// waitForGroup waits until n members are in the group, or every instance
+// has exited, or groupJoinTimeout passes; the run goes on either way.
+func (r *Runner) waitForGroup(ctx context.Context, adm *kadm.Client, group, protocol string, insts *instances, n int) {
+	r.printf("⏳ Waiting for %d instance(s) to join group %q\n", n, group)
+	begin := time.Now()
+	for {
+		joined := groupMembers(ctx, adm, group, protocol)
+		switch {
+		case joined >= n:
+			r.printf("🚦 %d/%d joined after %s; the game starts\n", joined, n, time.Since(begin).Round(100*time.Millisecond))
+			return
+		case insts.running() == 0, time.Since(begin) > groupJoinTimeout:
+			r.printf("⚠️  Only %d/%d instance(s) joined; the game starts anyway\n", joined, n)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// groupMembers counts the members of a share group, or of a consumer group
+// with either protocol (a classic group only once it is stable).
+func groupMembers(ctx context.Context, adm *kadm.Client, group, protocol string) int {
+	if protocol == "share" {
+		gs, err := adm.DescribeShareGroups(ctx, group)
+		if g, ok := gs[group]; err == nil && ok && g.Err == nil {
+			return len(g.Members)
+		}
+		return 0
+	}
+	n := 0
+	if gs, err := adm.DescribeGroups(ctx, group); err == nil {
+		if g, ok := gs[group]; ok && g.Err == nil && g.State == "Stable" {
+			n = len(g.Members)
+		}
+	}
+	if gs, err := adm.DescribeConsumerGroups(ctx, group); err == nil {
+		if g, ok := gs[group]; ok && g.Err == nil {
+			n = max(n, len(g.Members))
+		}
+	}
+	return n
 }

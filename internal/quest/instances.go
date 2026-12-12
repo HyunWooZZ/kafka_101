@@ -86,6 +86,19 @@ func (s *instances) signal(i int, sig syscall.Signal) error {
 	return p.Process.Signal(sig)
 }
 
+// running counts the instances that have started and not exited.
+func (s *instances) running() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for i := range s.procs {
+		if _, exited := s.exits[i]; !exited {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *instances) Kill(i int) error   { return s.signal(i, syscall.SIGKILL) }
 func (s *instances) Freeze(i int) error { return s.signal(i, syscall.SIGSTOP) }
 func (s *instances) Thaw(i int) error   { return s.signal(i, syscall.SIGCONT) }
