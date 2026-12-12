@@ -13,11 +13,11 @@ Quest types: 馃煝 tutorial 路 馃數 mission 路 馃拃 boss fight 路 馃 quiz 路 馃
 |---|---|---|---|
 | [L1 First Events](levels/L1-first-events.md) | Ch. 1-2 | Topics, partitions, offsets, keys, KRaft | (none: find a player's events from the command line) |
 | [L2 Event Night](levels/L2-event-night.md) | Ch. 3 | Producer buffering, acks, idempotence, delivery timeouts, batching | The partition leader crashes mid-traffic |
-| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership; *planned:* adding partitions to a keyed topic, the KIP-848 group protocol | Consumer pods crash and restart at peak |
+| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership, adding partitions to a keyed topic, the KIP-848 group protocol | Consumer pods crash and restart at peak |
 | [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment | Two brokers freeze, then the last in-sync one crashes, while payments flow |
 | [L5 Exactly Once](levels/L5-exactly-once.md) | Ch. 8 | Transactions, consume-transform-produce, `read_committed`, zombie fencing | A processor freezes and wakes up as a zombie |
 
-### Planned additions to L3
+### L3-4 and L3-5: past one consumer group
 
 Two things a developer runs into as soon as one consumer group is not enough:
 

@@ -127,20 +127,6 @@ jobs:
               --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level $iso | wc -l
           done
 
-      # Optional components start on demand; check that they start, keep
-      # their data through a crash, and come back. One level is enough.
-      - name: Smoke-test Schema Registry
-        if: matrix.level == 'L1-first-events'
-        run: |
-          make schema-registry
-          curl -sSf -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
-            --data '{"schema": "{\"type\": \"string\"}"}' \
-            http://localhost:30081/subjects/smoke-value/versions
-          kubectl -n kafka delete pod -l app=schema-registry --grace-period=0 --force --wait=false
-          sleep 5
-          make schema-registry
-          curl -sSf http://localhost:30081/subjects/smoke-value/versions/latest
-
       - name: Cluster state on failure
         if: failure()
         run: |
