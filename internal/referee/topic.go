@@ -26,7 +26,18 @@ type Report struct {
 	Unknown     int                `json:"unknown"`
 	Unparseable int                `json:"unparseable"`
 	LostSample  []string           `json:"lost_sample,omitempty"`
+	Partitions  []PartitionStats   `json:"partitions"`
 	SLI         map[string]float64 `json:"sli"`
+}
+
+// PartitionStats shows where latency came from: a slow partition usually
+// points at its leader broker.
+type PartitionStats struct {
+	Partition int32   `json:"partition"`
+	Leader    int32   `json:"leader"`
+	Records   int     `json:"records"`
+	P99Ms     float64 `json:"p99_ms"`
+	MaxMs     float64 `json:"max_ms"`
 }
 
 // CheckTopic reads topic from the beginning up to its current end and
@@ -46,10 +57,20 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string)
 	if err != nil {
 		return Report{}, err
 	}
-	ends, err := kadm.NewClient(adm).ListEndOffsets(ctx, topic)
+	ka := kadm.NewClient(adm)
+	ends, err := ka.ListEndOffsets(ctx, topic)
+	if err != nil {
+		adm.Close()
+		return Report{}, fmt.Errorf("list end offsets: %w", err)
+	}
+	md, err := ka.Metadata(ctx, topic)
 	adm.Close()
 	if err != nil {
-		return Report{}, fmt.Errorf("list end offsets: %w", err)
+		return Report{}, fmt.Errorf("metadata: %w", err)
+	}
+	leaders := map[int32]int32{}
+	for _, p := range md.Topics[topic].Partitions {
+		leaders[p.Partition] = p.Leader
 	}
 	remaining := map[int32]int64{}
 	ends.Each(func(o kadm.ListedOffset) {
@@ -70,6 +91,7 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string)
 
 	seen := make(map[string]int, len(expected))
 	var latencies []float64
+	perPart := map[int32][]float64{}
 	rep := Report{Expected: len(expected)}
 	for len(remaining) > 0 {
 		fs := cl.PollFetches(ctx)
@@ -95,7 +117,9 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string)
 			}
 			seen[v.EventID]++
 			if seen[v.EventID] == 1 {
-				latencies = append(latencies, float64(r.Timestamp.Sub(v.EventTime).Milliseconds()))
+				ms := float64(r.Timestamp.Sub(v.EventTime).Milliseconds())
+				latencies = append(latencies, ms)
+				perPart[r.Partition] = append(perPart[r.Partition], ms)
 			} else {
 				rep.Duplicates++
 			}
@@ -111,6 +135,13 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string)
 		}
 	}
 	slices.Sort(rep.LostSample)
+	for p, ls := range perPart {
+		rep.Partitions = append(rep.Partitions, PartitionStats{
+			Partition: p, Leader: leaders[p], Records: len(ls),
+			P99Ms: percentile(ls, 0.99), MaxMs: percentile(ls, 1),
+		})
+	}
+	slices.SortFunc(rep.Partitions, func(a, b PartitionStats) int { return int(a.Partition - b.Partition) })
 
 	delivered := 1.0
 	if rep.Expected > 0 {

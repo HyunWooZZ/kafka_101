@@ -153,6 +153,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		r.printf("   lost, e.g.: %s\n", strings.Join(rep.LostSample, ", "))
 	}
 	passed := r.printSLOs(q, rep.SLI)
+	if !passed {
+		r.printPartitions(rep, sliOf(q.SLOs))
+	}
 	return passed, rep.SLI, nil
 }
 
@@ -189,6 +192,30 @@ func (r *Runner) printSLOs(q *Quest, sli map[string]float64) bool {
 	}
 	tw.Flush()
 	return passed
+}
+
+// printPartitions breaks latency down by partition and current leader, so a
+// learner can see whether one broker or the whole pipeline was slow.
+func (r *Runner) printPartitions(rep referee.Report, slis map[string]bool) {
+	if !slis["latency_p99_ms"] && !slis["latency_max_ms"] {
+		return
+	}
+	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
+	fmt.Fprintf(tw, "\n   latency p50 %s · p99 %s · max %s\n", fmtNum(rep.SLI["latency_p50_ms"], "ms"),
+		fmtNum(rep.SLI["latency_p99_ms"], "ms"), fmtNum(rep.SLI["latency_max_ms"], "ms"))
+	fmt.Fprintln(tw, "   partition\tleader now\trecords\tp99\tmax")
+	for _, p := range rep.Partitions {
+		fmt.Fprintf(tw, "   %d\tbroker %d\t%d\t%s\t%s\n", p.Partition, p.Leader, p.Records, fmtNum(p.P99Ms, "ms"), fmtNum(p.MaxMs, "ms"))
+	}
+	tw.Flush()
+}
+
+func sliOf(slos []SLO) map[string]bool {
+	m := map[string]bool{}
+	for _, s := range slos {
+		m[s.SLI] = true
+	}
+	return m
 }
 
 func fmtNum(v float64, unit string) string {

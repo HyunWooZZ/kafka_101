@@ -11,7 +11,7 @@
 2. **채점은 장부로.** 생성기가 브로커에 확인받은 모든 레코드를 ledger에 남기고, 채점기(referee)는 학습자의 결과(토픽, DB, Iceberg 테이블)를 ledger와 대조해 유실·중복·오염을 정확히 센다. 감으로 채점하지 않는다.
 3. **장애는 다이얼로.** 데이터 장애(중복, 지연 도착, 핫 키, 포이즌 필, 스키마 변경)는 생성기 다이얼이, 인프라 장애(브로커 kill, 네트워크 지연·단절)는 퀘스트 러너가 일으킨다.
 4. **언어는 학습자 자유.** 생성기·채점기·퀘스트 러너는 Go로 만든 블랙박스다. 학습자 코드는 Go / Python / Java 스타터 중 골라 쓴다. Share Group처럼 Java 클라이언트만 완전한 기능은 해당 레벨에 명시한다.
-5. **필요한 것만 띄운다.** Codespaces 한 대에서 모든 구성 요소를 동시에 띄우지 않는다. Act별 Compose profile로 나눈다.
+5. **필요한 것만 띄운다.** Codespaces 한 대에서 모든 구성 요소를 동시에 띄우지 않는다. Act별 매니페스트 묶음으로 나눈다.
 
 ---
 
@@ -84,20 +84,23 @@ v1은 로컬 파일(`results/*.json`)과 CLI(`quest status`)로 관리한다. �
 
 ### 단계 1: GitHub Codespaces (지금)
 
-- 저장소의 `.devcontainer/`로 환경을 정의한다. Docker-in-Docker, Go, Java, Python, `kcat`, DuckDB CLI 포함
+- 저장소의 `.devcontainer/`로 환경을 정의한다. Go, kubectl, docker-in-docker, k3d. AI 기능은 기본으로 끈다
 - 권장 머신: **4코어 / 16GB** (`hostRequirements`). Act 3 이후 구성 요소가 많아지기 때문
-- Compose profile로 Act별로 필요한 것만 띄운다
+- **실행 환경은 k3s 하나뿐이다.** k3d로 k3s를 띄우고 Strimzi Operator가 Kafka를 운영한다. Codespaces, GitHub Actions, Linux 로컬 모두 같은 `make up`
+  - k3d는 `--network host`로 띄운다. Docker 포트 프록시는 브로커가 부팅 중일 때도 연결을 받았다가 끊는데, Kafka 클라이언트는 이를 TLS/SASL 설정 오류로 보고 재시도하지 않는다. 그래서 정답 코드도 보스전에서 유실이 났다(실측). host network에서는 쿠버네티스처럼 "연결 거부"가 되어 정상적으로 재시도된다
+  - 장애 주입은 브로커 Pod 강제 삭제. Strimzi가 다시 띄운다
+  - 퀘스트 실행 전 probe 토픽으로 `acks=all` 응답 속도를 확인한다. 직전 보스전에서 재시작된 브로커가 느린 팔로워로 남아 다음 퀘스트의 p99를 10초까지 올린 일이 있었다(실측)
+- **Mac 로컬은 개발 전용이다.** RAM 8GB Mac의 Docker VM(2GB)으로는 Strimzi 클러스터를 못 띄운다. 로컬에서는 Go 코드와 `loggen -sink stdout`만 돌린다
+- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다. 기대 결과는 `solutions/<level>/expect.txt`
+- Act별로 추가할 구성 요소
 
-| profile | 구성 요소 | 사용 Act |
-|---|---|---|
-| `core` | Kafka 3 brokers, Kafka UI, Toxiproxy | 1 ~ |
-| `contract` | + Schema Registry | 2 ~ |
-| `lake` | + MinIO, Lakekeeper(Iceberg REST 카탈로그), Kafka Connect(Iceberg Sink, Debezium) | 3 |
-| `cdc` | + PostgreSQL (논리 복제) | 3 |
-| `stream` | + Flink JobManager / TaskManager | 4 |
-| `ops` | + Prometheus, Grafana | 5 |
-
-- 로컬 Docker Desktop에서도 같은 설정으로 돌아가야 한다 (Codespaces 전용 기능 금지)
+| Act | 추가 구성 요소 |
+|---|---|
+| 1 | Kafka 3 nodes (Strimzi, KRaft, dual-role) |
+| 2 | + Schema Registry |
+| 3 | + MinIO, Lakekeeper(Iceberg REST 카탈로그), Kafka Connect(Iceberg Sink, Debezium, Strimzi `KafkaConnect`), PostgreSQL |
+| 4 | + Flink (Flink Kubernetes Operator) |
+| 5 | + Prometheus, Grafana, Strimzi 업그레이드·보안 실습 |
 
 #### Codespaces 사양 검토 (2026-12 확인)
 
@@ -107,7 +110,7 @@ v1은 로컬 파일(`results/*.json`)과 CLI(`quest status`)로 관리한다. �
 | 디스크 | 4코어 기준 32GB 또는 64GB (문서와 사용자 보고가 다름) | 첫 Codespace에서 `df -h`로 확인. 이미지 합계를 15GB 이하로 관리 |
 | 무료 사용량 (개인) | Free: 월 120 코어시간 + 15GB-월 스토리지 / Pro: 180 + 20GB-월 | 4코어면 월 30시간. **읽기는 Codespace 밖에서** 하도록 가이드를 GitHub Pages로 분리 |
 | 수명 | 유휴 30분(5분~4시간 조정) 후 정지, 최대 12시간, 정지 후 기본 30일 보존 | 장시간 실험은 시간 압축(짧은 `retention.ms`, `segment.ms`). 데이터는 볼륨에 두어 재시작 후에도 유지 |
-| Docker | docker-in-docker devcontainer feature로 Compose 사용 가능 | 브로커 kill, Toxiproxy 모두 가능 |
+| Docker | docker-in-docker devcontainer feature 사용 가능 | k3d로 k3s 실행 (GitHub Actions에서 검증 완료) |
 | Kubernetes | k3d / kind를 docker-in-docker 위에서 띄운 사례 다수 (kind는 IPv6 네트워크 이슈 보고) | Strimzi 퀘스트는 선택, 8코어 + k3d |
 | 외부 서비스 | Tableflow, MSK 등은 별도 계정 필요 | 🗺️ 탐험 퀘스트로만 |
 
@@ -120,7 +123,7 @@ JVM 힙을 제한한 값 기준. VS Code 서버와 학습자 코드 약 1~2GB �
 | `core` (브로커 3대 각 약 1GB, Kafka UI, Toxiproxy) | 약 4GB | 여유 |
 | + `contract` (Schema Registry) | 약 4.5GB | 여유 |
 | + `lake`, `cdc` (Connect 약 1.5GB, MinIO, Lakekeeper, PostgreSQL) | 약 7GB | 가능 |
-| + `stream` (Flink JM 1GB + TM 2GB) | 약 10GB | 빠듯함, 안 쓰는 profile은 내린다 |
+| + `stream` (Flink JM 1GB + TM 2GB) | 약 10GB | 빠듯함, 안 쓰는 구성 요소는 내린다 |
 | 전부 + `ops` | 약 11~12GB | 최종 레이드는 8코어/32GB 권장 |
 
 **주의**: L17 "디스크가 모자라" 보스전은 Codespace 디스크 자체를 채우면 환경이 망가진다. 브로커 데이터 디렉터리에 크기가 제한된 볼륨(tmpfs 등)을 따로 붙여서 진행한다.
@@ -266,7 +269,7 @@ func (c *Consumer) apply(ctx context.Context, ev Event) error {
 
 | 영역 | 선택 | 근거 / 메모 |
 |---|---|---|
-| Kafka | Apache Kafka 4.4 (KRaft 전용) | 2026-10-22 릴리스. ZooKeeper는 4.0에서 제거 |
+| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1 (KRaft 전용) | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 정식 출시 후 올리고, 그 업그레이드를 Act 5 퀘스트로 쓴다 |
 | 컨슈머 그룹 | 새 프로토콜(KIP-848, `group.protocol=consumer`)이 기본 학습 대상, 책의 classic 프로토콜은 비교용 | 4.0 GA |
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). 완전한 지원은 Java 클라이언트, Python은 preview, 트랜잭션 연동은 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 퀘스트 | KIP-1150은 2026-03 채택, 구현 KIP(1163/1164)는 논의 중이라 정식 Kafka에는 없음 |
