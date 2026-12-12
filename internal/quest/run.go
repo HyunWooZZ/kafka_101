@@ -80,6 +80,19 @@ func (r *Runner) start(ctx context.Context, component string) error {
 	return nil
 }
 
+// recover waits until the cluster, and for avro runs Schema Registry, are
+// back from the run's chaos: the referee needs both to grade.
+func (r *Runner) recover(ctx context.Context, run *Run) error {
+	r.printf("🩺 Waiting for the cluster to recover\n")
+	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+		return err
+	}
+	if run.avro() {
+		return r.start(ctx, "schema-registry")
+	}
+	return nil
+}
+
 func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, error) {
 	run := q.Run
 	runDir := filepath.Join(r.Root, ".quest", "runs", q.ID)
@@ -247,8 +260,7 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 		r.printf("🏁 Your program finished (%s)\n", elapsed.Round(100*time.Millisecond))
 	}
 
-	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
 	}
 

@@ -151,10 +151,14 @@ func decode(ctx context.Context, value []byte) (gameEvent, error) {
 // apply applies one partition's batch in one transaction.
 func apply(ctx context.Context, db *pgxpool.Pool, records []*kgo.Record) error {
 	batch := &pgx.Batch{}
+	skipped := 0
 	for _, r := range records {
 		ev, err := decode(ctx, r.Value)
 		if err != nil {
-			log.Printf("skipping undecodable record at %d/%d: %v", r.Partition, r.Offset, err)
+			if skipped == 0 {
+				log.Printf("skipping undecodable record at %d/%d: %v", r.Partition, r.Offset, err)
+			}
+			skipped++
 			continue
 		}
 		studio.FraudCheck(studio.GameEvent{EventID: ev.EventID})
@@ -170,6 +174,9 @@ func apply(ctx context.Context, db *pgxpool.Pool, records []*kgo.Record) error {
 		}
 		// TODO(L6-3): Keep player_platform up to date. Question: what should
 		// a v1 event (written before platform existed) store?
+	}
+	if skipped > 1 {
+		log.Printf("skipped %d undecodable records in partition %d", skipped, records[0].Partition)
 	}
 	if batch.Len() == 0 {
 		return nil

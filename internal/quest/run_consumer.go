@@ -149,8 +149,7 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		r.printf("⚠️  %d instance(s) ignored SIGTERM for 10s and were killed. Handle shutdown so in-flight work is committed.\n", killed)
 	}
 
-	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
 	}
 
@@ -320,8 +319,7 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 		return false, nil, err
 	}
 
-	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
 	}
 	r.printf("⚖️  Grading: every acknowledged event must still be in %s\n", run.Topic.Name)
