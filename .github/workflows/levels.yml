@@ -107,8 +107,15 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v5
 
+      # Every level job downloads Java dependencies at once, and Maven
+      # Central answers bursts with HTTP 429; wait and try again.
       - name: Build
-        run: make build
+        run: |
+          for wait in 20 60 0; do
+            make build && exit 0
+            sleep "$wait"
+          done
+          exit 1
 
       - name: Start cluster
         run: make up
