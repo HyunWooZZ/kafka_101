@@ -81,9 +81,9 @@ quests:
         op: "<="
         target: 30
         unit: s
-        why: The SLA allows game.purchases to be 30 s behind.
+        why: The SLA allows game.purchases to be 30 s behind, so a crashed instance's partitions cannot sit idle for long (remember L3).
     hints:
-      - "The output records and the input offsets must be committed together, or not at all. Which Kafka feature makes several writes, including an offset commit, atomic?"
+      - "Two things. The output records and the input offsets must be committed together, or not at all: which Kafka feature makes several writes, including an offset commit, atomic? And how long does the group wait before giving a dead member's partitions to someone else?"
       - "Book chapter 8, 'How Transactions Work' and 'How to Use Transactions'. In franz-go, GroupTransactSession wraps a consumer group and a transactional producer: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupTransactSession"
       - "Pseudocode: create a GroupTransactSession with a TransactionalID unique to this instance; loop: PollFetches, Begin, produce the purchases, End(ctx, TryCommit). End commits the outputs and the input offsets in one transaction, or aborts both."
     review: |

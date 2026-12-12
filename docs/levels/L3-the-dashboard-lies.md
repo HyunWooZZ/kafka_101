@@ -97,7 +97,7 @@ Two instances, Event Night traffic, about 2% of events delivered twice by the ga
 
 ### 💀 L3-3 Rolling restart at peak
 
-Three instances. Two of them are killed and restarted while traffic is at its peak. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
+Three instances. One is killed, comes back with a backlog, and is killed again while it is still catching up, like a pod in a crash loop; then another one is killed. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
 
 ### 🧠 L3-4 Interview prep
 

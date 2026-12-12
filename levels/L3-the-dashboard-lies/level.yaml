@@ -84,8 +84,9 @@ quests:
     title: "Rolling restart at peak"
     points: 50
     goal: |
-      Three instances run during peak traffic. Two of them crash (SIGKILL), one after the other,
-      and come back a few seconds later, like pods being restarted. Keep the SLA.
+      Three instances run during peak traffic. One of them crashes (SIGKILL), comes back, and crashes
+      again while it is still catching up, like a pod in a crash loop; then another one crashes.
+      Keep the SLA.
     predict: ["L3-3 Prediction"]
     answer: ["L3-3 Retrospective"]
     run:
@@ -106,10 +107,14 @@ quests:
       drain_timeout: 90s
       timeout: 200s
     chaos:
+      # Instance 0 crashes, comes back with a backlog, and crashes again while
+      # it is catching up (a crash loop). Then instance 1 crashes once.
       - {at: 6s, action: kill_instance, target: 0}
-      - {at: 10s, action: start_instance, target: 0}
-      - {at: 15s, action: kill_instance, target: 1}
-      - {at: 19s, action: start_instance, target: 1}
+      - {at: 9s, action: start_instance, target: 0}
+      - {at: 11s, action: kill_instance, target: 0}
+      - {at: 14s, action: start_instance, target: 0}
+      - {at: 18s, action: kill_instance, target: 1}
+      - {at: 21s, action: start_instance, target: 1}
     slos:
       - sli: missing_effects
         op: "<="

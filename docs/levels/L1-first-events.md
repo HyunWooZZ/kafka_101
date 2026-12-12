@@ -79,6 +79,8 @@ kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-console-consumer.sh --boot
   --property print.partition=true --property print.key=true
 ```
 
+When no new message arrives for 5 seconds (`--timeout-ms 5000`), the consumer stops and prints a `TimeoutException`. That is expected: it is how the console consumer ends a bounded read.
+
 Write at least 10 messages, all with keys, then fill in **L1-1 Observation** and run `quest check L1-1`.
 
 ### 🔵 L1-2 Find the player

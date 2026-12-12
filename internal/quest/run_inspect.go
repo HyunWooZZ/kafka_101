@@ -50,6 +50,7 @@ func (r *Runner) inspect(ctx context.Context, l *Level, q *Quest) (passed, prepa
 	if err != nil || prepared {
 		return false, prepared, nil, err
 	}
+	sli["completed"] = 1 // the inspection itself ran to the end
 	return r.printSLOs(q, sli), false, sli, nil
 }
 
