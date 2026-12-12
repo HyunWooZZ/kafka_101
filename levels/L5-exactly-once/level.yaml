@@ -32,7 +32,7 @@ quests:
     title: Count every purchase once
     points: 30
     goal: |
-      Fill in the TODO(L5-2) in levels/L5-exactly-once/processor/main.go. One instance crashes
+      Fill in the TODO(L5-2) in levels/L5-exactly-once/processor/src/main/java/processor/PurchaseProcessor.java. One instance crashes
       (SIGKILL) during the run and comes back. game.purchases must still hold each purchase
       exactly once for read_committed readers.
     predict: ["L5-2 Prediction"]
@@ -84,8 +84,8 @@ quests:
         why: The SLA allows game.purchases to be 30 s behind, so a crashed instance's partitions cannot sit idle for long (remember L3).
     hints:
       - "Two things. The output records and the input offsets must be committed together, or not at all: which Kafka feature makes several writes, including an offset commit, atomic? And how long does the group wait before giving a dead member's partitions to someone else?"
-      - "Book chapter 8, 'How Transactions Work' and 'How to Use Transactions'. In franz-go, GroupTransactSession wraps a consumer group and a transactional producer: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupTransactSession"
-      - "Pseudocode: create a GroupTransactSession with a TransactionalID unique to this instance; loop: PollFetches, Begin, produce the purchases, End(ctx, TryCommit). End commits the outputs and the input offsets in one transaction, or aborts both."
+      - "Book chapter 8, 'How Transactions Work' and 'How to Use Transactions'. The KafkaProducer Javadoc shows the transactional loop: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
+      - "Pseudocode: a producer with a transactional.id unique to this instance, initTransactions() once; consumer with autocommit off and isolation.level=read_committed; loop: poll, beginTransaction, send the purchases, sendOffsetsToTransaction(next offsets, consumer.groupMetadata()), commitTransaction. On an error, abortTransaction and seek back to the committed offsets."
     review: |
       A transaction makes the output records and the consumer's offset commit one atomic unit: after a crash,
       either both are committed (the input is not read again) or both are aborted (the input is read again,
@@ -151,9 +151,9 @@ quests:
         why: The SLA allows game.purchases to be 30 s behind.
     hints:
       - "When the frozen instance wakes up, it still has an open transaction with outputs for partitions it no longer owns. What must happen to that transaction, and how does the broker know the instance is out of date?"
-      - "Book chapter 8, 'Zombie fencing' and KIP-447. franz-go's GroupTransactSession uses the consumer group generation for fencing; check how session timeouts bound how long a frozen member keeps its partitions."
-      - "Pseudocode: same as L5-2. If End reports the transaction was not committed, do nothing: the outputs were aborted and the input will be read again by whoever owns it now. Keep the session timeout short so the group reacts within the SLA."
-      - "Still too slow after the crash? The crashed instance left its transaction open, and nobody can read those partitions' offsets until it ends. Register the transactional ID at startup, like Java's initTransactions(), so the restarted instance ends it at once: in franz-go, call ProducerID on the session's Client before the loop. Guide, core idea 4."
+      - "Book chapter 8, 'Zombie fencing' and KIP-447. sendOffsetsToTransaction sends consumer.groupMetadata(), whose generation is what fences a zombie; check how session.timeout.ms bounds how long a frozen member keeps its partitions."
+      - "Pseudocode: same as L5-2. If commitTransaction fails because the group moved on, abortTransaction and seek back to the committed offsets: the outputs were aborted and the input will be read again by whoever owns it now. Keep the session timeout short so the group reacts within the SLA."
+      - "Still too slow after the crash? The crashed instance left its transaction open, and nobody can read those partitions' offsets until it ends. Call initTransactions() at startup, before the first poll, so the restarted instance ends it at once. Guide, core idea 4."
     review: |
       Since KIP-447, the broker fences a zombie through the consumer group: the transactional offset commit carries
       the member's group generation, and a stale generation fails, aborting the zombie's transaction. Its outputs
