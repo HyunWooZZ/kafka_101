@@ -32,7 +32,14 @@ Records of a transaction are written to the log right away, followed later by a 
 
 An instance can stall instead of dying: a long GC pause, a frozen VM. The group gives its partitions to someone else, and then the stalled instance wakes up mid-transaction, believing it still owns them. The broker must reject it. Since [KIP-447](https://cwiki.apache.org/confluence/display/KAFKA/KIP-447%3A+Producer+scalability+for+exactly+once+semantics), the transactional offset commit carries the consumer group's **generation**; a zombie's generation is stale, its commit fails, and its transaction is aborted.
 
-### 4. Where exactly-once stops
+### 4. A crashed transaction blocks until someone ends it
+
+When an instance crashes mid-transaction, its transaction stays open on the broker. Until it ends, the new owner of those partitions cannot safely read the committed input offsets (with *stable offsets*, it waits), and `read_committed` readers of the output stop at the open transaction. Two things end it:
+
+- **The same transactional ID registers again.** Java's `initTransactions()` does this at startup and aborts the previous incarnation's open transaction at once. Many Go clients, franz-go included, register lazily on the first produce, which never comes if the instance is still waiting for its offsets. Register explicitly at startup.
+- **The transaction times out** (`transaction.timeout.ms`, 40 s by default in franz-go, 60 s in Java), plus up to 10 s until the coordinator's cleanup runs.
+
+### 5. Where exactly-once stops
 
 Transactions cover Kafka to Kafka. A side effect outside Kafka, such as a database row, an HTTP call, or an email, is not part of the transaction. For those you are back to L3: idempotent writes or storing offsets with the results.
 
@@ -76,7 +83,7 @@ Three questions in `NOTES.md`.
 
 ## Why this way? / Other options
 
-**What we chose:** a transactional consume-transform-produce loop (`GroupTransactSession` in franz-go), with a transactional ID per instance and group-generation fencing (KIP-447).
+**What we chose:** a transactional consume-transform-produce loop (`GroupTransactSession` in franz-go), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
 
 | Option | Guarantee | Cost | When it is the right choice |
 |---|---|---|---|
