@@ -32,7 +32,7 @@ func Doctor(ctx context.Context, c *Cluster) []Check {
 	}
 
 	tools := true
-	for _, t := range []string{"go", "docker", "k3d", "kubectl"} {
+	for _, t := range []string{"go", "java", "docker", "k3d", "kubectl"} {
 		_, err := exec.LookPath(t)
 		tools = add(Check{
 			Name:   "tool: " + t,

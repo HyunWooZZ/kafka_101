@@ -22,10 +22,12 @@ status:
 schema-registry:
 	scripts/cluster.sh start schema-registry
 
-## build: build the quest and loggen binaries into bin/
+## build: build the quest and loggen binaries into bin/, and the Java programs
+## (this also downloads their dependencies, so the first quest starts fast)
 build:
 	go build -o bin/quest ./cmd/quest
 	go build -o bin/loggen ./cmd/loggen
+	./gradlew --quiet installDist
 
 ## hooks: check commit messages and gofmt/vet before each commit (for maintainers; optional)
 hooks:
