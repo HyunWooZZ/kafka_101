@@ -1,0 +1,10 @@
+# variant  quest  expected
+# starter: the code learners receive. It must fail, or the mission teaches nothing.
+starter  L2-2  fail
+# partial: Flush and error handling fixed, producer settings unchanged.
+# Passes the normal-day mission but must lose events in the boss fight.
+partial  L2-2  pass
+partial  L2-3  fail
+# final: the reference solution.
+final    L2-2  pass
+final    L2-3  pass
