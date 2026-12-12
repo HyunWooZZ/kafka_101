@@ -28,7 +28,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
 	knownProtocols := []string{"classic", "consumer"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -38,6 +38,11 @@ func TestLevelFiles(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(root, l.Guide)); err != nil {
 				t.Errorf("guide %s: %v", l.Guide, err)
+			}
+			for _, c := range l.Needs {
+				if !slices.Contains(Components, c) {
+					t.Errorf("needs unknown component %q (known: %v)", c, Components)
+				}
 			}
 			sections, err := readNotes(l.NotesPath())
 			if err != nil {

@@ -347,6 +347,20 @@ func (c *Cluster) KillBroker(ctx context.Context, node int32) error {
 	return c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false")
 }
 
+// Components are the optional parts of the lab that `scripts/cluster.sh
+// start` knows. Levels list the ones they use under `needs:`.
+var Components = []string{"schema-registry"}
+
+// RegistryURL is Schema Registry's NodePort (k8s/schema-registry.yaml).
+const RegistryURL = "http://localhost:30081"
+
+// KillRegistry crashes Schema Registry: its pod is deleted without a grace
+// period, and the Deployment starts a new one. Until that one has read the
+// _schemas topic back, every registry call fails.
+func (c *Cluster) KillRegistry(ctx context.Context) error {
+	return c.kubectl(ctx, "delete", "pod", "-l", "app=schema-registry", "--grace-period=0", "--force", "--wait=false")
+}
+
 // SignalBrokers sends sig (STOP or CONT) to the JVM of each broker. A
 // stopped broker is alive to Kubernetes but answers nobody, like a broker in
 // a very long GC pause or behind a network partition: the controller fences

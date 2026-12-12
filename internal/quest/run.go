@@ -38,6 +38,12 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 		return false, true, nil, nil
 	}
 
+	for _, c := range l.Needs {
+		if err := r.start(ctx, c); err != nil {
+			return false, false, nil, err
+		}
+	}
+
 	passed = true
 	switch {
 	case q.Run != nil:
@@ -58,6 +64,18 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 		passed = false
 	}
 	return passed, false, sli, nil
+}
+
+// start brings up an optional component with scripts/cluster.sh, which
+// returns at once when it is already running.
+func (r *Runner) start(ctx context.Context, component string) error {
+	r.printf("🧩 Starting %s\n", component)
+	cmd := exec.CommandContext(ctx, filepath.Join(r.Root, "scripts", "cluster.sh"), "start", component)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, r.Out, r.Out
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("start %s: %w", component, err)
+	}
+	return nil
 }
 
 func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, error) {
@@ -255,6 +273,8 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 			}
 		}
 		msg = fmt.Sprintf("brokers %v crashed (JVM SIGKILLed, pod replaced)", step.Brokers)
+	case "kill_registry":
+		msg, err = "Schema Registry crashed (pod deleted); Kubernetes starts a new one, which takes a while", r.Cluster.KillRegistry(ctx)
 	case "thaw_brokers":
 		msg, err = fmt.Sprintf("brokers %v resumed (SIGCONT)", step.Brokers), r.Cluster.SignalBrokers(ctx, "CONT", step.Brokers)
 	default:

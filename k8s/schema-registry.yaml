@@ -1,0 +1,52 @@
+# Confluent Schema Registry, for the levels that list it under `needs:` in
+# level.yaml (Act 2 on). quest starts it on demand: `scripts/cluster.sh start
+# schema-registry`, or `make schema-registry` by hand.
+#
+# It keeps every schema in the compacted Kafka topic _schemas (replication
+# factor 3), so it holds no state of its own: a restarted pod reads the topic
+# back. That also means a Kafka outage can become a registry outage.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: schema-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: schema-registry}
+  template:
+    metadata:
+      labels: {app: schema-registry}
+    spec:
+      # Kubernetes would otherwise inject SCHEMA_REGISTRY_PORT=tcp://... for
+      # the Service below, and the image refuses to start with that variable.
+      enableServiceLinks: false
+      containers:
+        - name: schema-registry
+          image: confluentinc/cp-schema-registry:8.4.1
+          env:
+            - {name: SCHEMA_REGISTRY_HOST_NAME, value: schema-registry}
+            - {name: SCHEMA_REGISTRY_LISTENERS, value: "http://0.0.0.0:8081"}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS, value: "PLAINTEXT://studio-kafka-bootstrap:9092"}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_TOPIC, value: _schemas}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR, value: "3"}
+            - {name: SCHEMA_REGISTRY_HEAP_OPTS, value: "-Xms256m -Xmx256m"}
+          ports:
+            - containerPort: 8081
+          readinessProbe:
+            httpGet: {path: /subjects, port: 8081}
+            periodSeconds: 2
+          resources:
+            requests: {memory: 384Mi, cpu: 100m}
+            limits: {memory: 640Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: schema-registry
+spec:
+  type: NodePort
+  selector: {app: schema-registry}
+  ports:
+    - port: 8081
+      targetPort: 8081
+      nodePort: 30081

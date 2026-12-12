@@ -1,6 +1,6 @@
 K3D_VERSION := v5.9.0
 
-.PHONY: tools up down status build hooks
+.PHONY: tools up down status schema-registry build hooks
 
 ## tools: install k3d if missing (kubectl comes with the dev container)
 tools:
@@ -17,6 +17,10 @@ down:
 ## status: show the Kafka pods
 status:
 	scripts/cluster.sh status
+
+## schema-registry: start Schema Registry (Act 2 levels start it on their own)
+schema-registry:
+	scripts/cluster.sh start schema-registry
 
 ## build: build the quest and loggen binaries into bin/
 build:
