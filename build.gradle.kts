@@ -1,6 +1,9 @@
 // Settings shared by the studio library and every level program.
 subprojects {
     repositories {
+        // Google's mirror of Maven Central first: Maven Central answers HTTP
+        // 429 when every CI level job downloads dependencies at once.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // Confluent's serializers are not on Maven Central.
         maven("https://packages.confluent.io/maven/") {
