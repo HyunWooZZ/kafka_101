@@ -150,6 +150,21 @@ type Run struct {
 	// drained, each run limited to JobTimeout (default 2 minutes).
 	JobEvery   Duration `yaml:"job_every"`
 	JobTimeout Duration `yaml:"job_timeout"`
+
+	// CDC runs only (Act 3): Connectors are the learner's files, applied in
+	// order (source first). quest seeds Players rows into the players table,
+	// makes Changes changes at Rate, optionally writes NoiseMB to an
+	// uncaptured table, and measures the slots' WAL SlotSettle after Table
+	// matched the source.
+	Connectors []string `yaml:"connectors"`
+	Players    int      `yaml:"players"`
+	Changes    int      `yaml:"changes"`
+	NoiseMB    int      `yaml:"noise_mb"`
+	SlotSettle Duration `yaml:"slot_settle"`
+
+	// Outbox runs only (Act 3): the payment provider declines this share of
+	// purchases (act3.Declined); Connectors[0] is the outbox connector.
+	DeclineRatio float64 `yaml:"decline_ratio"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

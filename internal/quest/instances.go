@@ -27,11 +27,15 @@ type instances struct {
 	exits map[int]error
 	// stopping is set once StopAll has asked every instance to shut down.
 	stopping bool
-	wg       sync.WaitGroup
+	// killed marks the instances quest's chaos killed; crashed counts the
+	// others that exited with an error before StopAll.
+	killed  map[int]bool
+	crashed int
+	wg      sync.WaitGroup
 }
 
 func newInstances(bin string, out io.Writer, args func(int) []string) *instances {
-	return &instances{bin: bin, args: args, out: out, procs: map[int]*exec.Cmd{}, exits: map[int]error{}}
+	return &instances{bin: bin, args: args, out: out, procs: map[int]*exec.Cmd{}, exits: map[int]error{}, killed: map[int]bool{}}
 }
 
 // Start launches instance i. Its output is prefixed with [i].
@@ -50,6 +54,7 @@ func (s *instances) Start(i int) error {
 	}
 	s.procs[i] = cmd
 	delete(s.exits, i)
+	delete(s.killed, i)
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -60,6 +65,9 @@ func (s *instances) Start(i int) error {
 		// A JVM ends with status 143 (128 + SIGTERM) when it shuts down on
 		// SIGTERM, even after a clean shutdown.
 		clean := err == nil || s.stopping && exitCode(err) == 128+int(syscall.SIGTERM)
+		if !clean && !s.stopping && !s.killed[i] {
+			s.crashed++
+		}
 		s.mu.Unlock()
 		if !clean {
 			fmt.Fprintf(w.out, "%sexited: %v\n", w.prefix, err)
@@ -99,7 +107,20 @@ func (s *instances) running() int {
 	return n
 }
 
-func (s *instances) Kill(i int) error   { return s.signal(i, syscall.SIGKILL) }
+func (s *instances) Kill(i int) error {
+	s.mu.Lock()
+	s.killed[i] = true
+	s.mu.Unlock()
+	return s.signal(i, syscall.SIGKILL)
+}
+
+// Crashed counts the instances that exited with an error on their own:
+// not killed by quest's chaos, and before StopAll.
+func (s *instances) Crashed() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.crashed
+}
 func (s *instances) Freeze(i int) error { return s.signal(i, syscall.SIGSTOP) }
 func (s *instances) Thaw(i int) error   { return s.signal(i, syscall.SIGCONT) }
 

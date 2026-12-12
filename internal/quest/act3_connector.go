@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -32,6 +33,17 @@ type connectorFile struct {
 		Name   string            `yaml:"name"`
 		Labels map[string]string `yaml:"labels"`
 	} `yaml:"metadata"`
+	Spec struct {
+		Config map[string]any `yaml:"config"`
+	} `yaml:"spec"`
+}
+
+// config returns one connector setting as a string ("" if unset).
+func (f connectorFile) config(key string) string {
+	if v, ok := f.Spec.Config[key]; ok && v != nil {
+		return fmt.Sprint(v)
+	}
+	return ""
 }
 
 type connectorStatus struct {
@@ -97,23 +109,88 @@ func firstLine(s string) string {
 
 // readConnector checks the learner's file before anything is changed.
 func (r *Runner) readConnector(path string) (string, error) {
+	f, err := r.parseConnector(path)
+	return f.Metadata.Name, err
+}
+
+func (r *Runner) parseConnector(path string) (connectorFile, error) {
+	var f connectorFile
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return f, err
 	}
-	var f connectorFile
 	if err := yaml.Unmarshal(b, &f); err != nil {
-		return "", fmt.Errorf("%s is not valid YAML: %w", rel(r.Root, path), err)
+		return f, fmt.Errorf("%s is not valid YAML: %w", rel(r.Root, path), err)
 	}
 	switch {
 	case f.Kind != "KafkaConnector":
-		return "", fmt.Errorf("%s must hold one KafkaConnector, not %q", rel(r.Root, path), f.Kind)
+		return f, fmt.Errorf("%s must hold one KafkaConnector, not %q", rel(r.Root, path), f.Kind)
 	case f.Metadata.Name == "":
-		return "", fmt.Errorf("%s: the KafkaConnector needs metadata.name", rel(r.Root, path))
+		return f, fmt.Errorf("%s: the KafkaConnector needs metadata.name", rel(r.Root, path))
 	case f.Metadata.Labels["strimzi.io/cluster"] != "lake":
-		return "", fmt.Errorf("%s: label the KafkaConnector strimzi.io/cluster: lake, or Strimzi will not run it", rel(r.Root, path))
+		return f, fmt.Errorf("%s: label the KafkaConnector strimzi.io/cluster: lake, or Strimzi will not run it", rel(r.Root, path))
 	}
-	return f.Metadata.Name, nil
+	return f, nil
+}
+
+// removeConnector deletes a KafkaConnector and waits until the worker has
+// let go of it.
+func (r *Runner) removeConnector(ctx context.Context, name string) error {
+	if err := r.Cluster.kubectl(ctx, "delete", "kafkaconnector", name, "--ignore-not-found", "--wait"); err != nil {
+		return err
+	}
+	if err := waitFor(ctx, 2*time.Minute, func() (bool, error) {
+		_, ok, err := connectorState(ctx, name)
+		return !ok, err
+	}); err != nil {
+		return fmt.Errorf("connector %s is still on the worker: %w", name, err)
+	}
+	// A source connector's offsets outlive it in the worker's offsets
+	// topic: a new connector of the same name would resume from them, for
+	// Debezium at an LSN whose replication slot quest has just dropped.
+	return r.Cluster.ClearSourceOffsets(ctx, name)
+}
+
+// removeAllConnectors removes every KafkaConnector of the lab's Connect
+// cluster. CDC quests own the database's replication slots, and a source
+// left running by an earlier quest keeps its slot in use.
+func (r *Runner) removeAllConnectors(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "get", "kafkaconnector",
+		"-l", "strimzi.io/cluster=lake", "-o", "jsonpath={.items[*].metadata.name}").Output()
+	if err != nil {
+		return fmt.Errorf("list KafkaConnectors: %w", err)
+	}
+	for _, name := range strings.Fields(string(out)) {
+		if err := r.removeConnector(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyConnector applies a connector file and waits until it runs; ok is
+// false (and reported) when it fails or does not start.
+func (r *Runner) applyConnector(ctx context.Context, path, name string) (bool, error) {
+	r.printf("🔌 Applying %s\n", rel(r.Root, path))
+	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
+		return false, err
+	}
+	var st connectorStatus
+	err := waitFor(ctx, 3*time.Minute, func() (bool, error) {
+		var err error
+		st, _, err = connectorState(ctx, name)
+		return st.running() || st.failure() != "", err
+	})
+	if f := st.failure(); f != "" {
+		r.printf("❌ Connector %s failed: %s\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", name, f, name)
+		return false, nil
+	}
+	if err != nil {
+		r.printf("❌ Connector %s is not running after 3 minutes (state %q).\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", name, st.Connector.State, name)
+		return false, nil
+	}
+	r.printf("✅ Connector %s is running\n", name)
+	return true, nil
 }
 
 // sinkRun is one attempt of a connector quest.
@@ -132,14 +209,8 @@ func (r *Runner) prepareSink(ctx context.Context, file, tableName string) (s sin
 		return s, false, nil
 	}
 	r.printf("🧹 Removing connector %s and table %s from earlier attempts\n", s.name, tableName)
-	if err := r.Cluster.kubectl(ctx, "delete", "kafkaconnector", s.name, "--ignore-not-found", "--wait"); err != nil {
+	if err := r.removeConnector(ctx, s.name); err != nil {
 		return s, false, err
-	}
-	if err := waitFor(ctx, 2*time.Minute, func() (bool, error) {
-		_, ok, err := connectorState(ctx, s.name)
-		return !ok, err
-	}); err != nil {
-		return s, false, fmt.Errorf("connector %s is still on the worker: %w", s.name, err)
 	}
 	if s.cat, err = act3.Open(ctx); err != nil {
 		return s, false, err
@@ -155,26 +226,9 @@ func (r *Runner) prepareSink(ctx context.Context, file, tableName string) (s sin
 	}
 	adm.DeleteGroups(ctx, "connect-"+s.name)
 	done()
-
-	r.printf("🔌 Applying %s\n", rel(r.Root, path))
-	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
+	if ok, err := r.applyConnector(ctx, path, s.name); !ok || err != nil {
 		return s, false, err
 	}
-	var st connectorStatus
-	err = waitFor(ctx, 3*time.Minute, func() (bool, error) {
-		var err error
-		st, _, err = connectorState(ctx, s.name)
-		return st.running() || st.failure() != "", err
-	})
-	if f := st.failure(); f != "" {
-		r.printf("❌ Connector %s failed: %s\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", s.name, f, s.name)
-		return s, false, nil
-	}
-	if err != nil {
-		r.printf("❌ Connector %s is not running after 3 minutes (state %q).\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", s.name, st.Connector.State, s.name)
-		return s, false, nil
-	}
-	r.printf("✅ Connector %s is running\n", s.name)
 	return s, true, nil
 }
 

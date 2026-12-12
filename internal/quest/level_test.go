@@ -112,6 +112,19 @@ func TestLevelFiles(t *testing.T) {
 				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
 					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
 				}
+				if q.Run != nil && q.Run.Kind == "outbox" && (len(q.Run.Connectors) != 1 || q.Run.Program == "") {
+					t.Errorf("%s: an outbox run needs one connector and the learner's service as program", q.ID)
+				}
+				if q.Run != nil && q.Run.Kind == "cdc" {
+					if len(q.Run.Connectors) == 0 || q.Run.Players == 0 || q.Run.Changes == 0 || q.Run.Rate == 0 {
+						t.Errorf("%s: a cdc run needs connectors, players, changes, and rate", q.ID)
+					}
+					for _, c := range q.Run.Connectors {
+						if _, err := os.Stat(filepath.Join(root, c)); err != nil {
+							t.Errorf("%s: connector file: %v", q.ID, err)
+						}
+					}
+				}
 				if q.Run != nil && (q.Run.Kind == "connector" || q.Run.Kind == "maintenance") {
 					if _, err := os.Stat(filepath.Join(root, q.Run.Connector)); err != nil {
 						t.Errorf("%s: connector file: %v", q.ID, err)
@@ -159,14 +172,17 @@ func TestLevelFiles(t *testing.T) {
 							t.Errorf("%s: program %s: %v", q.ID, r.Program, err)
 						}
 					}
-					if r.Kind != "schema_check" && (r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
+					// schema_check runs and cdc runs (whose topics the learner's
+					// connector names) have no topic or traffic of quest's.
+					noTraffic := r.Kind == "schema_check" || r.Kind == "cdc"
+					if !noTraffic && (r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
 						t.Errorf("%s: topic needs name, partitions, and replication_factor (unless keep_topic)", q.ID)
 					}
-					if r.Kind != "schema_check" && (r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0) {
+					if !noTraffic && (r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

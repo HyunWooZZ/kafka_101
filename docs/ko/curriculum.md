@@ -73,7 +73,7 @@
 
 ---
 
-## Act 3. 레이크하우스로: Kafka → Iceberg (L9-L10 플레이 가능)
+## Act 3. 레이크하우스로: Kafka → Iceberg ✅ 플레이 가능
 
 > 책 9장(데이터 파이프라인, Kafka Connect)을 현재 방식으로 확장한다. 2026년 현업에서 스트리밍 데이터가 도착하는 곳은 대부분 레이크하우스 테이블이다.
 
@@ -106,7 +106,7 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 
 - 🟢 **스냅샷, 그다음 스트림**: 랩의 `studio` DB에 Debezium을 띄우고 초기 스냅샷과 이후의 실시간 변경(삭제와 tombstone 포함)을 지켜본다
 - 🔵 **변경 로그 테이블**: 모든 변경을 append-only Iceberg 테이블에 쌓고, DuckDB 뷰로 "키별 최신 행"을 조회한다. 뷰가 원천 테이블과 일치하는지로 채점한다
-- 🔵 **Upsert**: 같은 변경을 upsert(equality delete)로 적재해 테이블 자체가 원천과 같게 한다. 두 테이블의 파일과 조회 비용을 비교하고 L10의 컴팩션과 연결한다
+- ➡️ **Upsert**는 Act 4(L13)로 옮겼다. Apache Iceberg Sink에는 아직 upsert 모드가 없고(1.12 확인), Flink는 Iceberg upsert를 직접 쓴다
 - 🔵 **Outbox (Java)**: 주문과 그 이벤트를 한 DB 트랜잭션에 저장하는 구매 서비스를 쓰고, Debezium의 outbox event router로 이벤트를 내보낸다. L5처럼 채점한다. 모든 구매가 `game.purchases`에 정확히 한 번, 롤백된 주문은 하나도 없어야 한다
 - 💀 **디스크를 먹은 slot**: 쓰기가 몰리는 동안 커넥터가 멈추고, replication slot이 WAL을 붙잡아 DB의 작은 볼륨이 찬다. slot lag로 감지하고, 변경을 잃지 않고 복구하고, `max_slot_wal_keep_size`와 heartbeat 중 무엇을 쓸지 결정한다
 - 🧠 `updated_at`으로 테이블을 폴링하면 안 되는 이유는? 무엇을 잃나?

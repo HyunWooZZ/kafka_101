@@ -183,6 +183,12 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 	if killed := insts.StopAll(10 * time.Second); killed > 0 {
 		r.printf("⚠️  %d instance(s) ignored SIGTERM for 10s and were killed. Handle shutdown so in-flight work is committed.\n", killed)
 	}
+	// The others may have caught up, but a crashed instance stays down
+	// until someone restarts it: in production that is an outage.
+	if n := insts.Crashed(); n > 0 {
+		r.printf("💥 %d instance(s) crashed on their own during the run. A consumer must survive what the game throws at it.\n", n)
+		completed = 0
+	}
 
 	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
