@@ -1,0 +1,14 @@
+# Reference solution for L17-2. Learners see this only after passing, to
+# compare approaches; there is more than one correct answer.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: add-broker
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  # Move replicas onto the new broker only: the least data to copy.
+  mode: add-brokers
+  brokers: [4]
+  # Leave the brokers room for the game's traffic while logs are copied.
+  replicationThrottle: 20971520

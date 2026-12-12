@@ -1,0 +1,14 @@
+# Reference solution for L17-4. Learners see this only after passing, to
+# compare approaches; there is more than one correct answer.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: remove-broker
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  # Move every replica (and leadership) off broker 4, so that Strimzi can
+  # remove it.
+  mode: remove-brokers
+  brokers: [4]
+  replicationThrottle: 20971520

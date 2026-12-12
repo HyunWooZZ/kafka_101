@@ -1,0 +1,5 @@
+# variant      quest   want
+starter        L17-2   fail
+final          L17-2   pass
+starter        L17-4   fail
+final          L17-4   pass
