@@ -30,7 +30,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
@@ -75,7 +75,7 @@ func TestLevelFiles(t *testing.T) {
 				// A compatibility gate's chaos is another team's release.
 				gate := q.Inspect != nil && q.Inspect.Kind == "compatibility_gate"
 				// An incident run's incidents, or a tenant run's flood, are its chaos.
-				incidents := q.Run != nil && (len(q.Run.Incidents) > 0 || q.Run.Flood != nil)
+				incidents := q.Run != nil && (len(q.Run.Incidents) > 0 || q.Run.Flood != nil || q.Run.Kind == "rebalance")
 				if q.Type == "boss" && len(q.Chaos) == 0 && !gate && !incidents {
 					t.Errorf("%s: a boss fight needs chaos", q.ID)
 				}
@@ -118,6 +118,14 @@ func TestLevelFiles(t *testing.T) {
 				}
 				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
 					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
+				}
+				if q.Run != nil && q.Run.Kind == "rebalance" {
+					if _, err := os.Stat(filepath.Join(root, q.Run.Rebalance)); err != nil {
+						t.Errorf("%s: rebalance: %v", q.ID, err)
+					}
+					if (q.Run.Brokers != 3 && q.Run.Brokers != 4) || q.Run.RebalanceTimeout.Duration <= 0 || !slices.Contains(l.Needs, "cruise-control") {
+						t.Errorf("%s: a rebalance run needs brokers 3 or 4, rebalance_timeout, and cruise-control in needs", q.ID)
+					}
 				}
 				if q.Run != nil && q.Run.Kind == "tenants" {
 					if len(q.Run.Users) == 0 || len(q.Run.Access) == 0 || !slices.Contains(l.Needs, "security") {
@@ -231,7 +239,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

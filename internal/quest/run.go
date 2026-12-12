@@ -118,6 +118,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "cdc" {
 		return r.runCDC(ctx, q, runDir)
 	}
+	if run.Kind == "rebalance" {
+		// It resets the topic itself, after setting the broker count.
+		return r.runRebalance(ctx, q, runDir)
+	}
 	if run.Kind == "connector" || run.Kind == "maintenance" {
 		// An earlier attempt's sink would recreate the topic quest is
 		// about to reset (brokers create topics a consumer asks for).

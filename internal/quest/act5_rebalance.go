@@ -1,0 +1,334 @@
+package quest
+
+// Act 5's scaling quests (run kind "rebalance", L17): the studio adds a
+// fourth broker or takes it away again, and the learner's KafkaRebalance
+// (Cruise Control through Strimzi) moves the replicas while the game runs.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"gopkg.in/yaml.v3"
+
+	"kafka101/internal/referee"
+)
+
+// newBroker is the node ID broker 4 gets (k8s/cruise-control-patch.json and
+// the broker pool's next-node-ids).
+const newBroker int32 = 4
+
+// RebalanceSLINames are the SLIs of scaling quests.
+var RebalanceSLINames = []string{"new_broker_share", "broker_removed", "rebalance_seconds"}
+
+func (r *Runner) runRebalance(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	path := filepath.Join(r.Root, run.Rebalance)
+	name, ok, err := r.readRebalance(path)
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	adding := run.Brokers == 4
+	if adding {
+		// Start from three brokers, as the studio did.
+		if err := r.resetToThreeBrokers(ctx); err != nil {
+			return false, nil, err
+		}
+	} else if err := r.scaleBrokers(ctx, 4); err != nil {
+		return false, nil, err
+	}
+	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
+		return false, nil, err
+	}
+	if !adding {
+		// Broker 4 carries a share of the topic, as after L17-2.
+		if err := r.spreadOntoNewBroker(ctx, run.Topic); err != nil {
+			return false, nil, err
+		}
+	}
+
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	board, err := newBoard(run)
+	if err != nil {
+		return false, nil, err
+	}
+	trafficCtx, stopTraffic := context.WithCancel(ctx)
+	defer stopTraffic()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		run := *run
+		run.Events = 1 << 40
+		produceTraffic(trafficCtx, r.Cluster.Brokers, run.Topic.Name, &run, board, ledgerPath)
+	}()
+	r.printf("🎮 Game servers send %.0f events/s into %s while the cluster changes\n", run.Rate, run.Topic.Name)
+
+	if adding {
+		r.printf("➕ Traffic tripled: adding broker %d\n", newBroker)
+		if err := r.scaleBrokers(ctx, 4); err != nil {
+			return false, nil, err
+		}
+	} else {
+		r.printf("➖ The event is over: broker %d is to go\n", newBroker)
+	}
+	start := time.Now()
+	rebalanced, why := r.rebalance(ctx, path, name, run.RebalanceTimeout.Duration)
+	took := time.Since(start)
+	if rebalanced {
+		r.printf("✅ KafkaRebalance %s finished in %s\n", name, took.Round(time.Second))
+	} else {
+		r.printf("❌ KafkaRebalance %s: %s\n", name, why)
+		took = run.RebalanceTimeout.Duration
+	}
+
+	sli := map[string]float64{"completed": 1, "rebalance_seconds": took.Seconds()}
+	if !rebalanced {
+		sli["completed"] = 0
+	}
+	if adding {
+		share, err := r.replicaShare(ctx, newBroker)
+		if err != nil {
+			return false, nil, err
+		}
+		sli["new_broker_share"] = share
+		r.printf("   broker %d holds %.0f%% of all replicas (an even share of four brokers is 25%%)\n", newBroker, share*100)
+	} else {
+		removed := r.scaleDownFourth(ctx)
+		sli["broker_removed"] = 0
+		if removed {
+			sli["broker_removed"] = 1
+		}
+	}
+	time.Sleep(3 * time.Second)
+	stopTraffic()
+	wg.Wait()
+	if err := r.recover(ctx, run); err != nil {
+		return false, nil, err
+	}
+
+	r.printf("⚖️  Grading: %s against the game servers' events\n", run.Topic.Name)
+	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, referee.JSON)
+	if err != nil {
+		return false, nil, err
+	}
+	for k, v := range rep.SLI {
+		sli[k] = v
+	}
+	r.printf("\n   events %d · lost %d · duplicates %d · produce p99 %.0f ms\n\n",
+		rep.Expected, rep.Lost, rep.Duplicates, rep.SLI["latency_p99_ms"])
+	return r.printSLOs(q, sli), sli, nil
+}
+
+// readRebalance checks the learner's file before anything changes.
+func (r *Runner) readRebalance(path string) (string, bool, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false, err
+	}
+	var f struct {
+		Kind     string `yaml:"kind"`
+		Metadata struct {
+			Name   string            `yaml:"name"`
+			Labels map[string]string `yaml:"labels"`
+		} `yaml:"metadata"`
+	}
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		r.printf("❌ %s is not valid YAML: %v\n", rel(r.Root, path), err)
+		return "", false, nil
+	}
+	if f.Kind != "KafkaRebalance" || f.Metadata.Name == "" || f.Metadata.Labels["strimzi.io/cluster"] != "studio" {
+		r.printf("❌ %s must hold one KafkaRebalance with a name and the label strimzi.io/cluster: studio\n", rel(r.Root, path))
+		return "", false, nil
+	}
+	return f.Metadata.Name, true, nil
+}
+
+func (r *Runner) kubectlOut(ctx context.Context, args ...string) string {
+	out, _ := exec.CommandContext(ctx, "kubectl", append([]string{"-n", r.Cluster.Namespace}, args...)...).Output()
+	return strings.TrimSpace(string(out))
+}
+
+// rebalance applies a KafkaRebalance and walks it through Strimzi's states:
+// it approves the proposal (unless the file auto-approves) and waits until
+// the replicas have moved.
+func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.Duration) (bool, string) {
+	r.Cluster.kubectl(ctx, "delete", "kafkarebalance", "--all", "--wait")
+	r.printf("⚖️  Applying %s (Cruise Control builds a proposal, then moves replicas)\n", rel(r.Root, path))
+	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
+		return false, err.Error()
+	}
+	deadline := time.Now().Add(timeout)
+	last := ""
+	for time.Now().Before(deadline) {
+		state := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o",
+			`jsonpath={.status.conditions[?(@.status=="True")].type}`)
+		if state != last && state != "" {
+			r.printf("   %s: %s\n", name, state)
+			last = state
+		}
+		switch state {
+		case "ProposalReady":
+			summary := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o", "jsonpath={.status.optimizationResult.numReplicaMovements}")
+			r.printf("   proposal: %s replica movements; approving\n", orNone(summary))
+			r.Cluster.kubectl(ctx, "annotate", "kafkarebalance", name, "strimzi.io/rebalance=approve", "--overwrite")
+		case "Ready":
+			return true, ""
+		case "NotReady", "Stopped":
+			msg := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o", "jsonpath={.status.conditions[*].message}")
+			return false, fmt.Sprintf("%s: %s", state, orNone(msg))
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err().Error()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	return false, fmt.Sprintf("not done after %s (state %s)", timeout, orNone(last))
+}
+
+// scaleBrokers sets the broker pool's size and waits until the cluster
+// metadata lists that many brokers.
+func (r *Runner) scaleBrokers(ctx context.Context, n int) error {
+	if err := r.Cluster.kubectl(ctx, "patch", "kafkanodepool", "broker", "--type=merge",
+		"-p", fmt.Sprintf(`{"spec":{"replicas":%d}}`, n)); err != nil {
+		return err
+	}
+	return waitFor(ctx, 10*time.Minute, func() (bool, error) {
+		ids, err := r.brokerIDs(ctx)
+		return err == nil && len(ids) == n, nil
+	})
+}
+
+func (r *Runner) brokerIDs(ctx context.Context) ([]int32, error) {
+	adm, done, err := r.Cluster.admin()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	m, err := adm.BrokerMetadata(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return m.Brokers.NodeIDs(), nil
+}
+
+// scaleDownFourth asks Strimzi to remove broker 4. Strimzi refuses while
+// the broker still holds replicas: then the pool goes back to four.
+func (r *Runner) scaleDownFourth(ctx context.Context) bool {
+	r.printf("➖ Scaling the broker pool down to 3\n")
+	r.Cluster.kubectl(ctx, "patch", "kafkanodepool", "broker", "--type=merge", "-p", `{"spec":{"replicas":3}}`)
+	err := waitFor(ctx, 4*time.Minute, func() (bool, error) {
+		ids, err := r.brokerIDs(ctx)
+		return err == nil && len(ids) == 3, nil
+	})
+	if err == nil {
+		r.printf("✅ Broker %d is gone\n", newBroker)
+		return true
+	}
+	msg := r.kubectlOut(ctx, "get", "kafka", "studio", "-o", `jsonpath={.status.conditions[?(@.type=="Warning")].message}`)
+	r.printf("❌ Broker %d is still there: %s\n", newBroker, orNone(msg))
+	r.Cluster.kubectl(ctx, "patch", "kafkanodepool", "broker", "--type=merge", "-p", `{"spec":{"replicas":4}}`)
+	return false
+}
+
+// resetToThreeBrokers empties and removes broker 4 if an earlier attempt
+// left it, with quest's own KafkaRebalance.
+func (r *Runner) resetToThreeBrokers(ctx context.Context) error {
+	ids, err := r.brokerIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) <= 3 {
+		return nil
+	}
+	r.printf("🧹 Removing broker %d from an earlier attempt (quest's own rebalance)\n", newBroker)
+	f, err := os.CreateTemp("", "quest-rebalance-*.yaml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	fmt.Fprintf(f, `apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: quest-reset
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  mode: remove-brokers
+  brokers: [%d]
+`, newBroker)
+	f.Close()
+	if ok, why := r.rebalance(ctx, f.Name(), "quest-reset", 15*time.Minute); !ok {
+		return fmt.Errorf("empty broker %d: %s", newBroker, why)
+	}
+	if !r.scaleDownFourth(ctx) {
+		return fmt.Errorf("broker %d did not go", newBroker)
+	}
+	return nil
+}
+
+// spreadOntoNewBroker moves one replica of every other partition onto
+// broker 4, so that it carries data before quest asks to remove it.
+func (r *Runner) spreadOntoNewBroker(ctx context.Context, t TopicSpec) error {
+	adm, done, err := r.Cluster.admin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	topics, err := adm.ListTopics(ctx, t.Name)
+	if err != nil {
+		return err
+	}
+	var req kadm.AlterPartitionAssignmentsReq
+	for _, p := range topics[t.Name].Partitions {
+		if p.Partition%2 == 1 || len(p.Replicas) == 0 {
+			continue
+		}
+		replicas := append([]int32{}, p.Replicas...)
+		replicas[len(replicas)-1] = newBroker
+		req.Assign(t.Name, p.Partition, replicas)
+	}
+	if _, err := adm.AlterPartitionAssignments(ctx, req); err != nil {
+		return fmt.Errorf("move replicas onto broker %d: %w", newBroker, err)
+	}
+	return waitFor(ctx, 3*time.Minute, func() (bool, error) {
+		share, err := r.replicaShare(ctx, newBroker)
+		return err == nil && share > 0, nil
+	})
+}
+
+// replicaShare is broker's share of all partition replicas in the cluster.
+func (r *Runner) replicaShare(ctx context.Context, broker int32) (float64, error) {
+	cl, err := kgo.NewClient(kgo.SeedBrokers(r.Cluster.Brokers...))
+	if err != nil {
+		return 0, err
+	}
+	defer cl.Close()
+	m, err := kadm.NewClient(cl).Metadata(ctx)
+	if err != nil {
+		return 0, err
+	}
+	total, on := 0, 0
+	for _, t := range m.Topics {
+		for _, p := range t.Partitions {
+			for _, rep := range p.Replicas {
+				total++
+				if rep == broker {
+					on++
+				}
+			}
+		}
+	}
+	if total == 0 {
+		return 0, nil
+	}
+	return float64(on) / float64(total), nil
+}

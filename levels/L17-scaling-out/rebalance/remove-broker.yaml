@@ -1,0 +1,13 @@
+# Gets the cluster ready to lose broker 4 again. quest applies this file for
+# L17-4, approves the proposal, waits, and then scales the broker pool from
+# four to three.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: remove-broker
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  # TODO(L17-4): Strimzi will not remove a broker that still holds
+  # replicas. A full rebalance spreads them over all four brokers.
+  mode: full

@@ -64,7 +64,7 @@ expect "Act 2 and a level"    '["L3-the-dashboard-lies","L6-signing-the-contract
 expect "Act 3 lab pieces"     "$act3" k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go \
   internal/quest/act3_cluster.go
 expect "Act 4 lab pieces"     "$act4" k8s/flink.yaml k8s/flink/Dockerfile internal/act4/flink.go internal/quest/act4_flink.go
-expect "Act 5 lab pieces"     "$act5" k8s/monitoring.yaml internal/act5/prom.go internal/quest/act5_incidents.go
+expect "Act 5 lab pieces"     "$act5" k8s/monitoring.yaml k8s/cruise-control-patch.json internal/act5/prom.go internal/quest/act5_rebalance.go
 expect "act file beside shared" all internal/quest/act2_share.go internal/quest/run.go
 expect "no changes"           '[]'
 

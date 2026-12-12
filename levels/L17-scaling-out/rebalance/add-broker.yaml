@@ -1,0 +1,17 @@
+# Moves load onto the new broker with Cruise Control. quest adds broker 4
+# to the cluster and then applies this file for L17-2, approves the
+# proposal, and waits until the replicas have moved.
+# Docs: https://strimzi.io/docs/operators/latest/deploying#cruise-control-concepts-str
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: add-broker
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  # TODO(L17-2): broker 4 joins empty. This spreads leadership more evenly,
+  # but does it put a single replica on the new broker?
+  mode: full
+  goals:
+    - LeaderReplicaDistributionGoal
+  skipHardGoalCheck: true
