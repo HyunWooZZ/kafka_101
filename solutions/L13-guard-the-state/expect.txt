@@ -1,0 +1,9 @@
+# variant      quest   want
+starter        L13-2   fail
+nopk           L13-2   fail
+nocheckpoint   L13-2   fail
+final          L13-2   pass
+starter        L13-4   fail
+fast           L13-4   fail
+slow           L13-4   fail
+final          L13-4   pass
