@@ -2,6 +2,7 @@ package quest
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,7 +25,9 @@ type instances struct {
 	mu    sync.Mutex
 	procs map[int]*exec.Cmd
 	exits map[int]error
-	wg    sync.WaitGroup
+	// stopping is set once StopAll has asked every instance to shut down.
+	stopping bool
+	wg       sync.WaitGroup
 }
 
 func newInstances(bin string, out io.Writer, args func(int) []string) *instances {
@@ -52,14 +55,25 @@ func (s *instances) Start(i int) error {
 		defer s.wg.Done()
 		err := cmd.Wait()
 		w.flush()
-		if err != nil {
-			fmt.Fprintf(w.out, "%sexited: %v\n", w.prefix, err)
-		}
 		s.mu.Lock()
 		s.exits[i] = err
+		// A JVM ends with status 143 (128 + SIGTERM) when it shuts down on
+		// SIGTERM, even after a clean shutdown.
+		clean := err == nil || s.stopping && exitCode(err) == 128+int(syscall.SIGTERM)
 		s.mu.Unlock()
+		if !clean {
+			fmt.Fprintf(w.out, "%sexited: %v\n", w.prefix, err)
+		}
 	}()
 	return nil
+}
+
+func exitCode(err error) int {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	return -1
 }
 
 func (s *instances) signal(i int, sig syscall.Signal) error {
@@ -81,6 +95,7 @@ func (s *instances) Thaw(i int) error   { return s.signal(i, syscall.SIGCONT) }
 // to be killed.
 func (s *instances) StopAll(grace time.Duration) int {
 	s.mu.Lock()
+	s.stopping = true
 	running := map[int]*exec.Cmd{}
 	for i, p := range s.procs {
 		if _, exited := s.exits[i]; !exited {

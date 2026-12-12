@@ -33,7 +33,7 @@ quests:
     title: Make the dashboard honest
     points: 30
     goal: |
-      Fill in the TODO(L3-2) items in levels/L3-the-dashboard-lies/consumer/main.go.
+      Fill in the TODO(L3-2) items in levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java.
       Two instances must keep up with Event Night traffic, and duplicates sent by the
       game servers must count once.
     predict: ["L3-2 Prediction"]
@@ -72,8 +72,9 @@ quests:
         why: On a normal night we must use at most half of the 30 s SLA, leaving the rest for restarts.
     hints:
       - "Two problems, two fixes. For speed: one instance owns several partitions, and records in different partitions have no order between them. For duplicates: how can the database tell that it has already applied an event_id?"
-      - "Docs: FetchPartition and EachPartition in franz-go (https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Fetches.EachPartition), PostgreSQL INSERT ... ON CONFLICT DO NOTHING with the command tag's RowsAffected, and studio.EnsureSchema for creating your own table when several instances start at once."
-      - "Pseudocode: after each poll, process every partition's records in its own goroutine (in order within the partition) and wait for all of them; for each event, in one transaction insert its event_id into a table of applied events and update player_stats only if that insert added a row."
+      - "Docs: ConsumerRecords.partitions() and records(TopicPartition) (https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/ConsumerRecords.html), an ExecutorService (Executors.newVirtualThreadPerTaskExecutor works well here), PostgreSQL INSERT ... ON CONFLICT DO NOTHING with the update count executeUpdate returns, and Database.ensureSchema for creating your own table when several instances start at once."
+      - "Pseudocode: after each poll, process every partition's records in its own task (in order within the partition) and wait for all of them; for each event, in one transaction insert its event_id into a table of applied events and update player_stats only if that insert added a row."
+      - "Parallel per partition and still slow? Count the partitions in each poll. One poll returns at most max.poll.records records (500 by default), and they often all come from one partition."
     review: |
       Parallelism in Kafka is per partition: order is guaranteed only within a partition, so process
       partitions concurrently and records within a partition sequentially. Upstream at-least-once
@@ -134,8 +135,8 @@ quests:
         why: The SLA allows 30 s behind the game, restarts included.
     hints:
       - "Two things go wrong after a crash. Some offsets may be committed for records nobody finished. And the group may not notice the dead member for a long time: how long is the default session timeout, and what happens to that member's partitions meanwhile?"
-      - "Docs: DisableAutoCommit, CommitUncommittedOffsets, BlockRebalanceOnPoll, SessionTimeout, and InstanceID (static membership, KIP-345) in https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupOpt. Book chapter 4: 'Commits and Offsets' and 'Static Group Membership'."
-      - "Pseudocode: turn off autocommit; commit only after every record of a poll is applied; block rebalances while a poll is being processed; give each instance a stable group.instance.id so a restarted pod gets its partitions back at once."
+      - "Docs: enable.auto.commit, commitSync, session.timeout.ms, and group.instance.id (static membership, KIP-345) in https://kafka.apache.org/documentation/#consumerconfigs. Book chapter 4: 'Commits and Offsets' and 'Static Group Membership'."
+      - "Pseudocode: turn off autocommit; commit only after every record of a poll is applied, before the next poll (rebalances happen only inside poll); give each instance a stable group.instance.id so a restarted pod gets its partitions back at once."
     review: |
       A committed offset is a promise: everything before it is done. Commit after processing, never before,
       and accept that a crash replays the uncommitted tail (your idempotent apply makes that harmless).
@@ -153,7 +154,7 @@ quests:
     goal: |
       Traffic doubled and six partitions cap the group at six consumers, so operations grows game.events
       to 12 partitions in the middle of the run and the deployment scales from 3 to 6 instances.
-      Fill in TODO(L3-4) in levels/L3-the-dashboard-lies/consumer/main.go: every player's status must
+      Fill in TODO(L3-4) in levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java: every player's status must
       match their latest event, and the group must keep up.
     predict: ["L3-4 Prediction"]
     answer: ["L3-4 Retrospective"]
@@ -210,9 +211,9 @@ quests:
         why: The SLA allows 30 s behind the game, scaling included.
     hints:
       - "Two problems. A key's partition is hash(key) mod the partition count, so growing the topic moves half the players, and their older events still wait in the old partition while newer ones arrive in the new one. And how soon does a consumer learn that new partitions exist at all?"
-      - "Docs: PostgreSQL INSERT ... ON CONFLICT DO UPDATE ... WHERE (the update happens only if the condition holds), and MetadataMaxAge in https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#MetadataMaxAge (Kafka's metadata.max.age.ms, 5 minutes by default). Book chapter 2: 'How to Choose the Number of Partitions'."
+      - "Docs: PostgreSQL INSERT ... ON CONFLICT DO UPDATE ... WHERE (the update happens only if the condition holds), and metadata.max.age.ms (5 minutes by default) in https://kafka.apache.org/documentation/#consumerconfigs. Book chapter 2: 'How to Choose the Number of Partitions'."
       - "Pseudocode: write the status only if the incoming event is newer than the one stored for that player, comparing (event_time, event_id); and refresh metadata every few seconds so the group notices new partitions."
-      - "An instance died with a deadlock (SQLSTATE 40P01)? Now that a moved player's events sit in two partitions, two partitions' transactions can lock the same rows in opposite orders. Retry the transaction (with pgx, build a new Batch for each attempt; a sent batch cannot be sent again), or lock rows in a fixed order."
+      - "An instance died with a deadlock (SQLSTATE 40P01)? Now that a moved player's events sit in two partitions, two partitions' transactions can lock the same rows in opposite orders. Retry the transaction (with a JDBC batch, the deadlock's SQLState is on getNextException()), or lock rows in a fixed order."
     review: |
       Kafka orders records per partition, not per key across a partition change: after growing a topic, a
       key's old records and new records live in different partitions and are consumed independently. Writes
@@ -289,8 +290,8 @@ quests:
         why: The SLA allows 30 s behind the game.
     hints:
       - "In the classic protocol the members assign partitions among themselves, so every member must rejoin and one of them must already know the new partitions. In the new protocol the group coordinator on the broker assigns them. Which one learns about new partitions first, and who waits for whom?"
-      - "Docs: ServerSideBalancer in https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ServerSideBalancer and KIP-848 (https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)."
-      - "If an instance dies during the consumer play, its partitions wait much longer than in the classic play. With KIP-848 the session timeout is a broker setting (group.consumer.session.timeout.ms, 45 s by default); the client's SessionTimeout no longer applies. Keep your instances alive, or think about what that default means for your SLA."
+      - "Docs: group.protocol in https://kafka.apache.org/documentation/#consumerconfigs and KIP-848 (https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)."
+      - "If an instance dies during the consumer play, its partitions wait much longer than in the classic play. With KIP-848 the session timeout is a broker setting (group.consumer.session.timeout.ms, 45 s by default); the client's session.timeout.ms is not even allowed. Keep your instances alive, or think about what that default means for your SLA."
     review: |
       With KIP-848 the broker's group coordinator owns assignment: it sees new partitions and members as soon
       as they appear and moves partitions one member at a time through heartbeats, without a group-wide
