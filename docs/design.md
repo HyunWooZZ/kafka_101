@@ -80,10 +80,12 @@ Scores: quest points minus 5 per hint (with a floor), best score kept.
 | Act | Adds |
 |---|---|
 | 1 | Kafka (3 brokers, 1 dedicated KRaft controller), PostgreSQL |
-| 2 | Schema Registry |
+| 2 | Confluent Schema Registry |
 | 3 | MinIO, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium) |
 | 4 | Flink (Flink Kubernetes Operator) |
 | 5 | Prometheus, Grafana; Strimzi upgrades and security |
+
+Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run. Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, MinIO, and Lakekeeper.
 
 ### Making failures fair
 
@@ -118,7 +120,7 @@ Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard,
 
 | Version | Adds | For |
 |---|---|---|
-| v1 | Avro and Protobuf with Schema Registry; schema v1 → v2 (compatible) → v3 (incompatible) | Act 2 |
+| v1 | Avro with Schema Registry; schema v1 → v2 (compatible) → v3 (incompatible); poison records (broken magic byte, unknown schema ID, impossible value) | Act 2 |
 | v2 | Player and item master data in PostgreSQL with updates and deletes, as a CDC source | Act 3 |
 | v3 | Daily traffic curves, bursts, multiple generator instances | Acts 4-5 |
 | v4 | Bots and payment abuse to detect | Act 4 |
@@ -180,7 +182,8 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 | Cluster | k3s (k3d) + Strimzi | Docker Compose (port-proxy behavior made failures unfair; not how Kafka runs in production) / kind (similar; k3d is lighter) |
 | Guide | Markdown in `docs/` published with MkDocs Material, plus the `quest` CLI | Markdown in the repo only (no progress, no checks) / a VS Code extension or CodeTour (costly to build, not readable on the web) / notebooks (poor fit for long-running Kafka processes) |
 | Tool language | Go (franz-go) | Python (easier to read, but the generator could become the bottleneck) / Java (the ecosystem's standard, but harder to ship as one binary) |
-| Learner language | Go first | Python and Java starters later; share groups need the Java client |
+| Learner language | Go first | Python and Java starters later. Share groups no longer need Java: franz-go supports them (`kgo.ShareGroup`) |
+| Schema Registry | Confluent Schema Registry | Apicurio Registry 3 (Apache 2.0, can store in PostgreSQL, but defaults such as compatibility rules differ from the API the guides teach) / Karapace (Apache 2.0 and lightest, smallest ecosystem). All three implement the Confluent REST API and wire format, which is all learners touch, so levels would not change if we switched |
 | Consumer grading store | PostgreSQL | An output topic (would hide the idempotent-sink lesson) / SQLite (not shared across processes) |
 | Practice style | Fading scaffolding, hint ladder, AI off | An empty repository (early drop-off) / reading finished code (illusion of understanding) / AI allowed (quests pass, concepts do not stick) |
 
@@ -190,9 +193,9 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 |---|---|---|
 | Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft only | 4.4.0 (2026-10-22) is the latest, but Strimzi's stable release supports up to 4.3.2; 4.4.0 arrives with Strimzi 1.4.0 (RC now). That upgrade becomes an Act 5 quest |
 | Consumer groups | New protocol (KIP-848) taught alongside the classic one | GA in 4.0; franz-go: `kgo.ServerSideBalancer()` |
-| Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. Full support in the Java client; no transactions yet |
+| Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. franz-go consumes share groups since v1.21; no transactions yet |
 | Object storage | Tiered storage (KIP-405) hands-on; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
-| Schemas | Confluent Schema Registry; Avro first, then Protobuf | Avro maps to Iceberg most cleanly |
+| Schemas | Confluent Schema Registry (Confluent Community License); Avro in levels, Protobuf and JSON Schema compared in a tutorial | Avro maps to Iceberg most cleanly. Go: franz-go `pkg/sr` with `hamba/avro` |
 | Lakehouse | Apache Iceberg (v2 tables; v3 `variant` as an extra) + Lakekeeper + MinIO | Alternative catalog: Apache Polaris |
 | Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project) | Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
 | Stream processing | Apache Flink 2.3, mostly Flink SQL | Iceberg 1.12 supports Flink 2.2 and 2.3 |
@@ -204,6 +207,8 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 
 - Kafka 4.4.0: <https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/>
 - Kafka 4.2 and share groups: <https://kafka.apache.org/42/getting-started/upgrade/>, <https://www.confluent.io/blog/apache-kafka-4-2-release/>
+- Share groups in franz-go: <https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo>, <https://github.com/twmb/franz-go/blob/master/README.md>
+- Schema registries: <https://docs.confluent.io/platform/current/installation/docker/image-reference.html>, <https://github.com/Apicurio/apicurio-registry>, <https://github.com/Aiven-Open/karapace>
 - Strimzi releases: <https://github.com/strimzi/strimzi-kafka-operator/releases>
 - KIP-1150: <https://aiven.io/blog/kip-1150-accepted-and-the-road-ahead>
 - Kafka to Iceberg: <https://rmoff.net/2025/08/18/kafka-to-iceberg-exploring-the-options/>, <https://amdatalakehouse.substack.com/p/the-state-of-streaming-to-apache>

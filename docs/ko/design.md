@@ -80,10 +80,12 @@
 | Act | 추가 구성 요소 |
 |---|---|
 | 1 | Kafka (브로커 3대, 전용 KRaft 컨트롤러 1대), PostgreSQL |
-| 2 | Schema Registry |
+| 2 | Confluent Schema Registry |
 | 3 | MinIO, Lakekeeper (Iceberg REST 카탈로그), Kafka Connect (Iceberg Sink, Debezium) |
 | 4 | Flink (Flink Kubernetes Operator) |
 | 5 | Prometheus, Grafana, Strimzi 업그레이드와 보안 |
+
+Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요한 레벨에서만 띄운다. 레벨이 `level.yaml`에 적어 두면(`needs: [schema-registry]`) `quest`가 실행 전에 띄운다. Act 1은 16 GB Codespace 중 약 7 GiB를 쓴다(추정: Kafka 약 3.8 GiB, Strimzi, PostgreSQL, k3s, VS Code). Schema Registry는 약 0.5 GiB를 더한다. Act 3에서 Connect, MinIO, Lakekeeper가 붙기 전에 실제 Codespace에서 `kubectl top`으로 잰다.
 
 ### 장애를 공정하게 만들기
 
@@ -118,7 +120,7 @@
 
 | 버전 | 추가 | 대상 |
 |---|---|---|
-| v1 | Avro, Protobuf + Schema Registry. 스키마 v1 → v2(호환) → v3(비호환) | Act 2 |
+| v1 | Avro + Schema Registry. 스키마 v1 → v2(호환) → v3(비호환). 포이즌 레코드(깨진 magic byte, 없는 schema ID, 불가능한 값) | Act 2 |
 | v2 | 플레이어·아이템 마스터 데이터를 PostgreSQL에 쓰고 갱신·삭제 (CDC 원천) | Act 3 |
 | v3 | 시간대 트래픽 곡선, 버스트, 생성기 다중 실행 | Act 4~5 |
 | v4 | 탐지할 봇과 결제 어뷰징 | Act 4 |
@@ -180,7 +182,8 @@ devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않�
 | 클러스터 | k3s (k3d) + Strimzi | Docker Compose(포트 프록시 때문에 장애가 불공정, 운영 방식과도 다름) / kind(비슷하지만 k3d가 더 가벼움) |
 | 가이드 | `docs/` Markdown을 MkDocs Material로 공개 + `quest` CLI | 저장소 Markdown만(진행도·검사 없음) / VS Code 확장·CodeTour(만드는 비용 큼, 웹에서 못 읽음) / 노트북(장시간 실행되는 Kafka 프로세스와 안 맞음) |
 | 도구 언어 | Go (franz-go) | Python(읽기 쉽지만 생성기가 병목이 될 수 있음) / Java(생태계 표준이지만 단일 바이너리 배포가 번거로움) |
-| 학습자 언어 | Go 먼저 | Python, Java 시작 코드는 나중에. Share Group은 Java 클라이언트 필요 |
+| 학습자 언어 | Go 먼저 | Python, Java 시작 코드는 나중에. Share Group도 이제 Java가 필요 없다: franz-go가 지원(`kgo.ShareGroup`) |
+| Schema Registry | Confluent Schema Registry | Apicurio Registry 3(Apache 2.0, PostgreSQL 저장 가능. 하지만 호환성 규칙 같은 기본값이 가이드가 가르치는 API와 다름) / Karapace(Apache 2.0, 가장 가볍지만 생태계가 가장 작음). 셋 다 학습자가 쓰는 Confluent REST API와 wire format을 구현하므로, 바꿔도 레벨은 그대로 |
 | 컨슈머 채점 저장소 | PostgreSQL | 출력 토픽(멱등 싱크라는 교훈이 사라짐) / SQLite(프로세스 간 공유 불가) |
 | 실습 방식 | 스캐폴드 점진 제거, 힌트 사다리, AI 끄기 | 빈 저장소(초반 이탈) / 완성 코드 읽기(이해한 착각) / AI 허용(퀘스트는 통과해도 개념이 남지 않음) |
 
@@ -190,9 +193,9 @@ devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않�
 |---|---|---|
 | Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft 전용 | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 이 업그레이드를 Act 5 퀘스트로 쓴다 |
 | 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
-| 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). 완전한 지원은 Java 클라이언트, 트랜잭션은 아직 미지원 |
+| 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
-| 스키마 | Confluent Schema Registry. Avro 먼저, 다음 Protobuf | Avro가 Iceberg 매핑이 가장 깔끔 |
+| 스키마 | Confluent Schema Registry(Confluent Community License). 레벨은 Avro, Protobuf와 JSON Schema는 튜토리얼에서 비교 | Avro가 Iceberg 매핑이 가장 깔끔. Go는 franz-go `pkg/sr` + `hamba/avro` |
 | 레이크하우스 | Apache Iceberg(v2 테이블, v3 `variant`는 심화) + Lakekeeper + MinIO | 대안 카탈로그: Apache Polaris |
 | Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트) | Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
 | 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |

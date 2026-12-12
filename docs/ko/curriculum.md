@@ -27,35 +27,49 @@
 - **파티션을 늘려 주세요** 🔵: 트래픽이 두 배가 됐는데 파티션이 6개라 컨슈머도 6개가 한계다. `game.events`에 파티션을 추가하면 플레이어가 새 파티션으로 옮겨지는데, 예전 이벤트는 아직 옛 파티션에 남아 있다. 그래서 플레이어의 마지막 상태(온라인, 오프라인, 현재 매치)가 순서가 뒤바뀐 채 반영된다. 플레이어별 순서를 깨지 않고 늘려야 한다. 쓰기를 순서에 안전하게 만들거나(저장된 것보다 새 이벤트만 반영), 다 비운 뒤 새 토픽으로 전환한다. 잘못된 플레이어 상태 수와 랙으로 채점
 - **새 그룹 프로토콜** 🗺️: L3 크래시 보스전을 classic 프로토콜과 KIP-848(`group.protocol=consumer`)로 각각 다시 돌려, 파티션이 주인 없이 비는 시간을 비교한다. 그 차이가 언제 중요한지 정리
 
-## Act 2. 데이터 계약: 스키마 진화
+## Act 2. 데이터 계약: 스키마 진화 (설계 완료)
 
 > 책은 Avro와 Schema Registry를 짧게만 다룬다. 이 Act는 현업에서 가장 자주 사고가 나는 지점을 다룬다.
 
+이야기: 재무팀과 분석팀이 `game.events`에 의존하게 됐는데, 계약 없는 JSON이 계속 그들을 깨뜨린다. 학습자는 스튜디오의 데이터 계약 담당자가 된다. 이 Act의 SLA는 *스키마가 바뀌어도 다운스트림 팀은 멈추지 않고, 깨진 레코드는 결과에 섞이지 않는다*이다.
+
+| 레벨 | 📖 책 | 배우는 것 | 보스전 |
+|---|---|---|---|
+| L6 계약서를 쓰다 | 3장 (직렬화) | Avro, Confluent wire format, subject, reader/writer 스키마, 스키마 ID 캐시 | 스트림 도중 스키마가 바뀌고 Schema Registry가 죽는다 |
+| L7 계약 위반 | 3장 + 현업 | 호환성 모드와 배포 순서, transitive 검사, CI 검사, 비호환 스키마로 이전 | 다른 팀이 스키마 변경 여섯 건을 배포한다. 해로운 것만 정확히 막는다 |
+| L8 포이즌 필 | 4장 + KIP-932 | 재시도 토픽과 DLQ, 일시 오류와 영구 오류 구분, Share Group | 피크 시간에 포이즌 레코드와 일시 오류 |
+
+레벨은 **Avro**로 진행한다(Act 3에서 Iceberg로 가장 깔끔하게 매핑된다). Protobuf와 JSON Schema는 L6 튜토리얼에서 비교만 한다. Act 1은 JSON 그대로 둔다.
+
 ### L6. 계약서를 쓰다 · Schema Registry
 
-- **🆕 2026**: Avro / Protobuf / JSON Schema 비교, Confluent wire format(magic byte + schema ID), subject 이름 전략, 호환성 모드(BACKWARD / FORWARD / FULL, TRANSITIVE)
-- **다이얼**: `schema_version` 1 → 2
-- **퀘스트**
-  - 🟢 JSON 컨슈머를 Avro 컨슈머로 바꾼다
-  - 🔵 생성기가 v2(필드 추가)로 바뀌어도 컨슈머가 멈추지 않는다
-  - 🧠 컨슈머를 먼저 배포해야 하는 모드와 프로듀서를 먼저 배포해야 하는 모드
+- 🟢 **바이트를 읽어라**: `curl`로 스키마를 등록하고 이벤트 하나를 보낸 뒤 바이트를 읽는다. magic byte `0`, 4바이트 schema ID, Avro 본문 순서다. 같은 이벤트를 Protobuf와 JSON Schema로도 인코딩해 크기와 진화 규칙을 비교한다
+- 🔵 **Avro로 보내라**: 게임 서버를 franz-go `pkg/sr` serde로 Avro 전환한다. subject는 TopicNameStrategy(`game.events-value`). L2처럼 채점하고 `undecodable_records = 0`을 더한다
+- 💀 **경기 도중 계약이 바뀐다**: 생성기가 스키마 v1에서 v2(default가 있는 `platform` 필드 추가)로 바뀌는 동시에 `quest`가 Schema Registry 파드를 죽인다. 컨슈머는 따라잡아야 하고, `platform`이 있으면 저장해야 한다. 스키마를 ID로 캐시하고, v1 레코드를 v2 reader 스키마로 해석해야만 통과한다
+- 🧠 BACKWARD, FORWARD, FULL에서 각각 컨슈머와 프로듀서 중 누가 먼저 배포하나? TRANSITIVE 모드는 왜 있나?
 
 ### L7. 계약 위반 · 비호환 변경과 CI
 
-- **다이얼**: `schema_version` → 3 (`amount` → `price { amount_micros, currency }`)
-- **퀘스트**
-  - 💀 다른 팀이 비호환 스키마를 배포하려 한다. Registry의 호환성 모드로 막는다
-  - 🔵 스키마 호환성 검사를 CI(GitHub Actions)에 넣어 머지 전에 막는다
-  - 🔵 v3로 꼭 가야 한다. 새 토픽 + 이중 쓰기, 또는 변환 계층(upcaster) 중 하나로 무중단 이전하고 결정 이유를 ADR로 쓴다
+- 💀 **다른 팀의 릴리스**: `quest`가 다른 팀을 연기하며 스키마 변경 여섯 건을 차례로 등록하려 한다. 함정이 두 개 있다. 기본값 BACKWARD는 `amount` 삭제를 받아 주는데, 그러면 아직 재배포하지 않은 재무팀 컨슈머가 깨진다. 또 단계별로는 호환되지만 v1과는 호환되지 않는 체인이 있고, 토픽에는 v1 레코드가 아직 남아 있다. 안전한 변경만 정확히 받아 주는 호환성 모드를 골라야 하며, 어떤 등록이 성공했는지로 채점한다
+- 🔵 **머지 전에 잡아라**: `schemas/*.avsc`를 Registry(`/compatibility`)로 검사해 깨지는 변경이면 0이 아닌 코드로 끝나는 검사를 만든다. `quest`가 제안 스키마들을 넣고 종료 코드를 채점한다. 포크에서 돌리는 GitHub Actions 예시를 함께 준다
+- 🔵 **그래도 v3로 가야 한다**: `amount`가 `price { amount_micros, currency }`로 바뀐다. `game.events`(v2)를 `game.events.v3`로 정확히 한 번 옮기는 업캐스터를 L5의 트랜잭션을 재사용해 만들고, 결정(새 토픽인지 제자리 변경인지, 전환 계획)을 NOTES에 ADR로 쓴다. 유실, 중복, 잘못 변환된 레코드 수로 채점
 
 ### L8. 포이즌 필 · 에러 처리와 DLQ
 
-- **🆕 2026**: 재시도 토픽 + DLQ 패턴, Share Group(KIP-932, 4.2 GA)과 Share Group DLQ(KIP-1191, 4.4). 순서가 필요 없는 작업형 처리는 Share Group으로
-- **다이얼**: `poison_ratio`
-- **퀘스트**
-  - 💀 포이즌 필 한 건이 파티션 전체를 멈춘다. 재현한 뒤 재시도 토픽 + DLQ로 고친다. 결과에 오염 0건, DLQ에 포이즌 전부
-  - 🔵 (Java) 같은 문제를 Share Group으로 풀고, 컨슈머 그룹 방식과 순서·처리량·재처리를 비교한다
-  - 🧠 Share Group을 쓰면 안 되는 경우는?
+생성기의 `poison_ratio` 다이얼이 세 종류의 포이즌을 내고, 모두 ledger에 기록된다. magic byte가 깨진 것, 존재하지 않는 schema ID, 스키마는 맞지만 값이 불가능한 것(음수 금액)이다.
+
+- 🟢 **레코드 하나가 파티션을 멈춘다**: 시작 코드 컨슈머를 돌리고, 다른 파티션은 멀쩡한데 한 파티션의 랙만 쌓이는 것을 본다(`max_partition_stall_seconds`)
+- 💀 **줄을 멈추지 마라**: 이제 `FraudCheck`가 가끔 일시적으로 실패한다. 일시 오류는 재시도 토픽으로 다시 시도하고, 영구 오류는 에러를 헤더에 담아 DLQ로 보낸다. SLO: 결과에 포이즌 0건, DLQ가 ledger의 포이즌과 정확히 일치(누락 0, 과잉 0), 일시 오류는 결국 모두 반영, 멈춘 파티션 없음
+- 🗺️ **로그 대신 큐**: 같은 일을 Share Group(KIP-932, franz-go의 `kgo.ShareGroup`)으로 돌린다. 파티션 6개에 컨슈머 12개, 레코드 단위 확인(accept, release, reject), 직접 짠 재시도 코드 대신 전달 횟수 제한. L3의 프로토콜 비교처럼 처리량, 순서, 포이즌 처리를 컨슈머 그룹과 나란히 비교한다. *나중에 추가*: Share Group용 DLQ(KIP-1191)는 Kafka 4.4부터 있고, Strimzi 1.4가 필요하다
+- 🧠 Share Group을 쓰면 안 되는 경우는? (힌트: L3의 플레이어 상태)
+
+### Act 2가 실습 환경에 더하는 것
+
+- **Confluent Schema Registry**: 스키마를 `_schemas` 토픽에 저장한다. 그래서 브로커 장애가 Registry 장애로도 이어질 수 있다. 학습자는 Confluent REST API와 wire format만 쓰며, Apicurio와 Karapace도 같은 것을 구현한다
+- **레벨별 구성 요소**: `level.yaml`에 `needs: [schema-registry]`를 두고, `quest`는 레벨에 필요한 것만 띄운다. Act 3, 4에서 Connect, MinIO, Flink가 붙어도 16 GB Codespace 예산 안에 머물게 하는 장치다
+- **생성기 v1**: Avro 인코딩, 스키마 버전 1~3, 세 종류의 포이즌
+- **referee**: Registry로 디코딩하고, DLQ를 ledger의 포이즌과 비교하고, 어떤 스키마 등록이 성공했는지 채점한다
+- **카오스**: `kill_registry`
 
 ---
 
