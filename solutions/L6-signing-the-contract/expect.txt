@@ -1,0 +1,8 @@
+# variant      quest  want
+starter        L6-2   fail
+recordname     L6-2   fail
+final          L6-2   pass
+starter        L6-3   fail
+fragile        L6-3   fail
+writeronly     L6-3   fail
+final          L6-3   pass
