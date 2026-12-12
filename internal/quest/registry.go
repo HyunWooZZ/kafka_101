@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/sr"
 
@@ -24,7 +25,10 @@ func resetSubject(ctx context.Context, subject string) error {
 	}
 	// A permanent delete needs a soft delete first.
 	for _, how := range []sr.DeleteHow{sr.SoftDelete, sr.HardDelete} {
-		_, err := reg.DeleteSubject(ctx, subject, how)
+		err := retryRegistry(ctx, func() error {
+			_, err := reg.DeleteSubject(ctx, subject, how)
+			return err
+		})
 		var re *sr.ResponseError
 		if errors.As(err, &re) && re.StatusCode == http.StatusNotFound {
 			continue // nothing (left) to delete
@@ -34,6 +38,23 @@ func resetSubject(ctx context.Context, subject string) error {
 		}
 	}
 	return nil
+}
+
+// retryRegistry runs fn until it succeeds, the registry answers with an
+// error of its own, or about ten seconds pass. Only connection problems are
+// retried: a registry pod that just restarted can refuse connections for a
+// moment after it first answered.
+func retryRegistry(ctx context.Context, fn func() error) error {
+	var err error
+	for range 10 {
+		err = fn()
+		var re *sr.ResponseError
+		if err == nil || errors.As(err, &re) || ctx.Err() != nil {
+			return err
+		}
+		time.Sleep(time.Second)
+	}
+	return err
 }
 
 // decoder returns how the referee reads topic in run: nil (JSON), or
@@ -55,7 +76,11 @@ func avroDecode(ctx context.Context, subject string) (referee.Decode, *atomic.In
 		return nil, nil, err
 	}
 	ids := map[int]bool{}
-	versions, err := reg.Schemas(ctx, subject)
+	var versions []sr.SubjectSchema
+	err = retryRegistry(ctx, func() error {
+		versions, err = reg.Schemas(ctx, subject)
+		return err
+	})
 	var re *sr.ResponseError
 	if err != nil && !(errors.As(err, &re) && re.StatusCode == http.StatusNotFound) {
 		return nil, nil, fmt.Errorf("versions of %s: %w", subject, err)
