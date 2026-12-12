@@ -27,6 +27,7 @@ const PlayerStatsSchema = `CREATE TABLE player_stats (
 var ConsumerSLINames = []string{
 	"missing_effects", "duplicate_effects", "max_lag_records", "drain_seconds",
 	"max_partition_stall_seconds", "wrong_player_status", "wrong_platform",
+	"wrong_conversions",
 }
 
 type stats struct{ purchases, spent, matches, wins int64 }

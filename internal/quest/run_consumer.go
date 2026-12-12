@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/twmb/franz-go/pkg/kgo"
 
 	"kafka101/internal/ledger"
 	"kafka101/internal/sim"
@@ -221,15 +222,24 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 }
 
 // gradeOutput compares the processor's output topic, read with
-// read_committed, with the purchases in the ledger.
+// read_committed, with the events in the ledger it should hold.
 func (r *Runner) gradeOutput(ctx context.Context, run *Run, ledgerPath string, sli map[string]float64) error {
-	r.printf("⚖️  Grading: comparing %s (read_committed) with the purchases sent\n", run.Output.Name)
-	purchases := func(row ledger.Row) bool { return row.EventType == string(sim.Purchase) }
+	what := "purchases"
+	keep := func(row ledger.Row) bool { return row.EventType == string(sim.Purchase) }
+	if run.OutputEvents == "all" {
+		what, keep = "events", nil
+	}
+	r.printf("⚖️  Grading: comparing %s (read_committed) with the %s sent\n", run.Output.Name, what)
 	decode, _, err := decoder(ctx, run, run.Output.Name)
 	if err != nil {
 		return err
 	}
-	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Output.Name, ledgerPath, purchases, decode)
+	if run.OutputSchemaVersion > 0 {
+		if err := r.gradeConversions(ctx, run, decode, sli); err != nil {
+			return err
+		}
+	}
+	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Output.Name, ledgerPath, keep, decode)
 	if err != nil {
 		return err
 	}
@@ -335,4 +345,48 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 	}
 	rep.SLI["completed"] = completed
 	return r.printSLOs(q, rep.SLI), rep.SLI, nil
+}
+
+// gradeConversions checks that every output record was written with the
+// run's output schema version and carries the same amount as its input
+// event. SLI: wrong_conversions.
+func (r *Runner) gradeConversions(ctx context.Context, run *Run, decodeOut referee.Decode, sli map[string]float64) error {
+	decodeIn, _, err := decoder(ctx, run, run.Topic.Name)
+	if err != nil {
+		return err
+	}
+	amounts := map[string]int64{}
+	err = referee.ReadTopic(ctx, r.Cluster.Brokers, run.Topic.Name, func(rec *kgo.Record) {
+		if ev, err := decodeIn(ctx, rec.Value); err == nil {
+			amounts[ev.EventID] = ev.Amount
+		}
+	})
+	if err != nil {
+		return err
+	}
+	wrong := 0
+	var sample []string
+	err = referee.ReadTopic(ctx, r.Cluster.Brokers, run.Output.Name, func(rec *kgo.Record) {
+		ev, err := decodeOut(ctx, rec.Value)
+		if err != nil {
+			return // counted as unexpected records
+		}
+		in, ok := amounts[ev.EventID]
+		if ok && ev.SchemaVersion == run.OutputSchemaVersion && ev.Amount == in {
+			return
+		}
+		wrong++
+		if len(sample) < 3 {
+			sample = append(sample, fmt.Sprintf("%s: schema v%d, amount %d (input: %d)", ev.EventID, ev.SchemaVersion, ev.Amount, in))
+		}
+	})
+	if err != nil {
+		return err
+	}
+	r.printf("   records not converted to v%d correctly: %d\n", run.OutputSchemaVersion, wrong)
+	for _, s := range sample {
+		r.printf("   e.g. %s\n", s)
+	}
+	sli["wrong_conversions"] = float64(wrong)
+	return nil
 }

@@ -33,7 +33,7 @@ Story: finance and analytics now depend on `game.events`, and JSON with no contr
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
 | [L6 Signing the Contract](levels/L6-signing-the-contract.md) | Ch. 3 (serializers) | Avro, the Confluent wire format, subjects, reader and writer schemas, caching schemas by ID | The schema changes and Schema Registry goes down, mid-stream |
-| L7 Contract breach | Ch. 3 + 2026 practice | Compatibility modes and their deploy order, transitive checks, checks in CI, migrating to an incompatible schema | Another team ships six schema changes; block exactly the harmful ones |
+| [L7 Contract Breach](levels/L7-contract-breach.md) | Ch. 3 + 2026 practice | Compatibility modes and their deploy order, transitive checks, checks in CI, migrating to an incompatible schema | Another team ships seven schema changes; block exactly the harmful ones |
 | L8 Poison pill | Ch. 4 + KIP-932 | Retry topics and dead-letter topics, transient versus permanent errors, share groups | Poison records and transient failures at peak |
 
 Levels use **Avro** (it maps to Iceberg most cleanly in Act 3); Protobuf and JSON Schema appear in L6's tutorial for comparison. Act 1 stays on JSON.
@@ -47,7 +47,7 @@ Levels use **Avro** (it maps to Iceberg most cleanly in Act 3); Protobuf and JSO
 
 ### L7 Contract breach
 
-- 💀 **The other team's release**: `quest` plays another team trying to register six schema changes in order. The trap: the default, BACKWARD, accepts deleting `amount`, which breaks finance's consumers that have not been redeployed yet. And one chain is compatible step by step but not with v1, whose records the topic still retains. Choose the compatibility mode that accepts exactly the safe changes; graded on which registrations succeeded.
+- 💀 **The other team's release**: `quest` plays another team trying to register seven schema changes in order. The trap: the default, BACKWARD, accepts deleting `amount`, which breaks finance's consumers that have not been redeployed yet. And one chain is compatible step by step but not with v1, whose records the topic still retains. Choose the compatibility mode that accepts exactly the safe changes; graded on which registrations succeeded.
 - 🔵 **Catch it before merge**: write a check that tests `schemas/*.avsc` against the registry (`/compatibility`) and exits non-zero on a breaking change. `quest` feeds it proposed schemas and grades the exit codes; a GitHub Actions example runs it in your fork.
 - 🔵 **We need v3 anyway**: `amount` becomes `price { amount_micros, currency }`. Build an upcaster that moves `game.events` (v2) into `game.events.v3` exactly once, reusing L5's transactions, and write the decision (new topic or in-place, cut-over plan) as an ADR in NOTES. Graded on lost, duplicated, and wrongly converted records.
 

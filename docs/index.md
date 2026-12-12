@@ -64,7 +64,8 @@ Commit your code and `NOTES.md` the usual way if you want to keep them too.
 | [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | ✅ |
 | [L5 Exactly Once](levels/L5-exactly-once.md) | Ch. 8 | ✅ |
 | [L6 Signing the Contract](levels/L6-signing-the-contract.md) | Ch. 3 (serializers) | ✅ |
-| L7-L8: compatibility, poison pills | Ch. 3-4 | [planned](curriculum.md) |
+| [L7 Contract Breach](levels/L7-contract-breach.md) | Ch. 3 + compatibility in CI | ✅ |
+| L8: poison pills and share groups | Ch. 4 | [planned](curriculum.md) |
 | Acts 3-5: lakehouse, stream processing, operations | Ch. 9-14 | [planned](curriculum.md) |
 
 How it is built: [Design](design.md). 한국어: [레벨 맵](ko/curriculum.md) · [설계](ko/design.md)

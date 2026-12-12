@@ -63,6 +63,10 @@ type Quest struct {
 // writes results to the Output topic, which the referee reads with
 // read_committed isolation.
 //
+// Kind "schema_check": no Kafka traffic. The learner's program is a
+// compatibility check, run once per case with -registry -subject -schema;
+// exit code 0 means compatible. SLI: wrong_verdicts.
+//
 // Kind "traffic": no learner program. quest produces traffic into a topic
 // the learner configured (KeepTopic) while chaos runs, then checks that every
 // acknowledged event survived.
@@ -98,8 +102,17 @@ type Run struct {
 	// results side by side.
 	GroupProtocols []string `yaml:"group_protocols"`
 
+	// Schema check runs only.
+	Cases []SchemaCase `yaml:"cases"`
+
 	// Processor runs only.
 	Output TopicSpec `yaml:"output"`
+	// OutputEvents is which events the output must hold: "purchases" (the
+	// default) or "all".
+	OutputEvents string `yaml:"output_events"`
+	// OutputSchemaVersion, if set, is the schema version every output record
+	// must be written with, its amounts converted from the input's (avro).
+	OutputSchemaVersion int `yaml:"output_schema_version"`
 	// KeepTopic uses the topic as the learner left it instead of recreating it.
 	KeepTopic bool `yaml:"keep_topic"`
 }
@@ -118,6 +131,10 @@ type Run struct {
 // Kind "fix_topic": quest creates Topic from Legacy with data in it; the
 // learner fixes it in place. SLIs: replication_factor, min_insync_replicas,
 // unclean_leader_election, lost_events.
+//
+// Kind "compatibility_gate": the learner sets Subject's compatibility in
+// Schema Registry; quest starts the subject over with Base and registers
+// Proposals in order. SLIs: wrong_decisions, unsafe_accepted, safe_rejected.
 type Inspect struct {
 	Kind       string     `yaml:"kind"`
 	Topic      TopicSpec  `yaml:"topic"`
@@ -126,6 +143,11 @@ type Inspect struct {
 	Rate       float64    `yaml:"rate"`
 	Seed       int64      `yaml:"seed"`
 	AnswerNote string     `yaml:"answer_note"`
+
+	// Compatibility gate only. Files are relative to the repository root.
+	Subject   string     `yaml:"subject"`
+	Base      string     `yaml:"base"`
+	Proposals []Proposal `yaml:"proposals"`
 }
 
 type TopicSpec struct {
