@@ -1,0 +1,84 @@
+// Package chaos holds the runtime-adjustable knobs that quests turn to create
+// trouble in the event stream.
+package chaos
+
+import (
+	"encoding/json"
+	"fmt"
+	"sync"
+)
+
+type Dials struct {
+	// Rate is the target number of events per second.
+	Rate float64 `json:"rate"`
+	// DuplicateRatio is the share of events sent twice with the same event_id.
+	DuplicateRatio float64 `json:"duplicate_ratio"`
+	// LateRatio is the share of events held back and sent up to LateMaxDelayMs later.
+	LateRatio      float64 `json:"late_ratio"`
+	LateMaxDelayMs int     `json:"late_max_delay_ms"`
+	// HotKeyRatio is the share of events produced by a handful of hot players,
+	// which piles traffic onto a few partitions.
+	HotKeyRatio float64 `json:"hot_key_ratio"`
+	// PoisonRatio is the share of records whose value is not valid JSON.
+	PoisonRatio   float64 `json:"poison_ratio"`
+	SchemaVersion int     `json:"schema_version"`
+	Paused        bool    `json:"paused"`
+}
+
+func (d Dials) Validate() error {
+	if d.Rate < 0 {
+		return fmt.Errorf("rate must be >= 0")
+	}
+	for name, v := range map[string]float64{
+		"duplicate_ratio": d.DuplicateRatio,
+		"late_ratio":      d.LateRatio,
+		"hot_key_ratio":   d.HotKeyRatio,
+		"poison_ratio":    d.PoisonRatio,
+	} {
+		if v < 0 || v > 1 {
+			return fmt.Errorf("%s must be within [0, 1]", name)
+		}
+	}
+	if d.LateMaxDelayMs < 0 {
+		return fmt.Errorf("late_max_delay_ms must be >= 0")
+	}
+	if d.SchemaVersion != 1 && d.SchemaVersion != 2 {
+		return fmt.Errorf("schema_version must be 1 or 2")
+	}
+	return nil
+}
+
+// Board is a concurrency-safe holder for the current dials.
+type Board struct {
+	mu sync.RWMutex
+	d  Dials
+}
+
+func NewBoard(d Dials) (*Board, error) {
+	if err := d.Validate(); err != nil {
+		return nil, err
+	}
+	return &Board{d: d}, nil
+}
+
+func (b *Board) Get() Dials {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.d
+}
+
+// Patch merges a partial JSON object into the current dials. Fields absent
+// from the patch keep their values; an invalid result is rejected as a whole.
+func (b *Board) Patch(patch []byte) (Dials, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	next := b.d
+	if err := json.Unmarshal(patch, &next); err != nil {
+		return b.d, err
+	}
+	if err := next.Validate(); err != nil {
+		return b.d, err
+	}
+	b.d = next
+	return next, nil
+}

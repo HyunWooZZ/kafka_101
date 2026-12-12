@@ -1,0 +1,168 @@
+// Package gen paces the simulated world to the target rate, applies the
+// chaos dials, and hands records to the sink.
+package gen
+
+import (
+	"container/heap"
+	"context"
+	"encoding/json"
+	"sync/atomic"
+	"time"
+
+	"kafka101/internal/chaos"
+	"kafka101/internal/ledger"
+	"kafka101/internal/sim"
+	"kafka101/internal/sink"
+)
+
+const (
+	tick = 10 * time.Millisecond
+	// hotPlayers is how many players receive the hot-key traffic.
+	hotPlayers = 3
+)
+
+type Stats struct {
+	Generated atomic.Int64
+	Acked     atomic.Int64
+	Failed    atomic.Int64
+	LateHeld  atomic.Int64
+}
+
+type StatsView struct {
+	Generated int64 `json:"generated"`
+	Acked     int64 `json:"acked"`
+	Failed    int64 `json:"failed"`
+	LateHeld  int64 `json:"late_held"`
+}
+
+func (s *Stats) View() StatsView {
+	return StatsView{s.Generated.Load(), s.Acked.Load(), s.Failed.Load(), s.LateHeld.Load()}
+}
+
+type Generator struct {
+	world  *sim.World
+	board  *chaos.Board
+	sink   sink.Sink
+	ledger *ledger.Writer
+	Stats  Stats
+	late   lateQueue
+}
+
+func New(w *sim.World, b *chaos.Board, s sink.Sink, l *ledger.Writer) *Generator {
+	return &Generator{world: w, board: b, sink: s, ledger: l}
+}
+
+// Run generates until ctx is done or limit events were generated (0 = no
+// limit). Events still held back as late are dropped on exit; they were
+// never acked, so they are not in the ledger either.
+func (g *Generator) Run(ctx context.Context, limit int64) {
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	last := time.Now()
+	budget := 0.0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			d := g.board.Get()
+			g.releaseLate(ctx, now)
+			if d.Paused {
+				last = now
+				continue
+			}
+			budget += d.Rate * now.Sub(last).Seconds()
+			last = now
+			// Do not burst to catch up after a stall longer than a second.
+			if budget > d.Rate {
+				budget = d.Rate
+			}
+			for ; budget >= 1; budget-- {
+				if limit > 0 && g.Stats.Generated.Load() >= limit {
+					return
+				}
+				g.emit(ctx, d, now)
+			}
+		}
+	}
+}
+
+func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
+	rng := g.world.Rand()
+	var i int
+	if rng.Float64() < d.HotKeyRatio {
+		i = rng.Intn(min(hotPlayers, g.world.NumPlayers()))
+	} else {
+		i = rng.Intn(g.world.NumPlayers())
+	}
+	ev := g.world.Step(i, now, d.SchemaVersion)
+	g.Stats.Generated.Add(1)
+
+	value, _ := json.Marshal(ev)
+	kind := ledger.Normal
+	switch {
+	case rng.Float64() < d.PoisonRatio:
+		// Cut the JSON in half: still looks like an event, fails to parse.
+		value = value[:len(value)/2]
+		kind = ledger.Poison
+	case d.LateMaxDelayMs > 0 && rng.Float64() < d.LateRatio:
+		delay := time.Duration(rng.Intn(d.LateMaxDelayMs)+1) * time.Millisecond
+		heap.Push(&g.late, lateRecord{release: now.Add(delay), ev: ev, value: value})
+		g.Stats.LateHeld.Add(1)
+		return
+	}
+	g.send(ctx, ev, value, kind)
+	if kind == ledger.Normal && rng.Float64() < d.DuplicateRatio {
+		g.send(ctx, ev, value, ledger.Dup)
+	}
+}
+
+func (g *Generator) releaseLate(ctx context.Context, now time.Time) {
+	for g.late.Len() > 0 && !g.late[0].release.After(now) {
+		r := heap.Pop(&g.late).(lateRecord)
+		g.Stats.LateHeld.Add(-1)
+		g.send(ctx, r.ev, r.value, ledger.Late)
+	}
+}
+
+func (g *Generator) send(ctx context.Context, ev sim.Event, value []byte, kind ledger.Kind) {
+	key := []byte(ev.PlayerID)
+	hash := ledger.Hash(value)
+	g.sink.Send(ctx, key, value, func(partition int32, offset int64, err error) {
+		if err != nil {
+			g.Stats.Failed.Add(1)
+			return
+		}
+		g.Stats.Acked.Add(1)
+		g.ledger.Append(ledger.Row{
+			EventID:   ev.EventID,
+			Key:       ev.PlayerID,
+			EventType: string(ev.Type),
+			EventTime: ev.EventTime,
+			Kind:      kind,
+			Partition: partition,
+			Offset:    offset,
+			ValueHash: hash,
+		})
+	})
+}
+
+type lateRecord struct {
+	release time.Time
+	ev      sim.Event
+	value   []byte
+}
+
+// lateQueue is a min-heap ordered by release time.
+type lateQueue []lateRecord
+
+func (q lateQueue) Len() int           { return len(q) }
+func (q lateQueue) Less(i, j int) bool { return q[i].release.Before(q[j].release) }
+func (q lateQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+func (q *lateQueue) Push(x any)        { *q = append(*q, x.(lateRecord)) }
+func (q *lateQueue) Pop() any {
+	old := *q
+	r := old[len(old)-1]
+	*q = old[:len(old)-1]
+	return r
+}

@@ -1,0 +1,136 @@
+id: L2
+act: 1
+title: Event Night
+book: "Ch. 3 Kafka Producers"
+guide: docs/levels/L2-event-night.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the live-ops team (break it and payment settlement and player rewards go wrong):
+  - Every event a game server hands over is stored in Kafka exactly once. None missing, none doubled.
+  - Every event is stored in Kafka within 30 seconds of happening, even while one broker is down.
+
+quests:
+  - id: L2-1
+    type: tutorial
+    title: Feel batching and compression
+    points: 10
+    goal: |
+      Use kafka-producer-perf-test to measure throughput and latency while changing
+      linger.ms and compression.type, and record the results as a table. Commands are in the guide.
+    predict: ["L2-1 Prediction"]
+    answer: ["L2-1 Observation"]
+    review: |
+      Bigger batches (higher linger.ms) mean fewer requests and higher throughput, at the cost of per-record latency.
+      Compression works per batch, so bigger batches compress better.
+      Common production defaults: linger.ms 5-20, compression lz4 or zstd. Your traffic and latency SLO decide the right value.
+
+  - id: L2-2
+    type: mission
+    title: Fix the inherited shipper
+    points: 30
+    goal: |
+      Fill in the TODO(L2-2) items in levels/L2-event-night/shipper/main.go.
+      Meet the SLOs under normal traffic with no failures.
+    predict: ["L2-2 Prediction"]
+    run:
+      program: ./levels/L2-event-night/shipper
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+          message.timestamp.type: LogAppendTime
+      events: 50000
+      rate: 5000
+      seed: 7
+      timeout: 60s
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA says none missing.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA says exactly once. A purchase counted twice breaks settlement.
+      - sli: latency_p99_ms
+        op: "<="
+        target: 1000
+        unit: ms
+        why: On a normal day we must be far faster than the 30 s SLA, so there is error budget left for bad days.
+    hints:
+      - "Produce puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the program exits?"
+      - "Compare the docs for Flush and Close on kgo.Client: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Client.Flush"
+      - "Pseudocode: in the callback, if err != nil, increment a failure counter and log it -> after the loop, Flush -> exit non-zero if anything failed."
+    review: |
+      Produce means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
+      instead of hiding them. The exit code is the only way a scheduler (Airflow, cron, Kubernetes Jobs) learns that a run failed.
+
+  - id: L2-3
+    type: boss
+    title: "Blackout on Event Night"
+    points: 50
+    goal: |
+      In the middle of Event Night traffic, the broker leading the most partitions dies (SIGKILL) and comes back 10 seconds later.
+      Keep the SLA with the same shipper. This time, the producer configuration is what matters.
+    predict: ["L2-3 Prediction"]
+    answer: ["L2-3 Retrospective"]
+    run:
+      program: ./levels/L2-event-night/shipper
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+          message.timestamp.type: LogAppendTime
+      events: 120000
+      rate: 6000
+      seed: 11
+      timeout: 120s
+    chaos:
+      - at: 5s
+        action: kill_leader
+      - at: 15s
+        action: start_all
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA's "none missing" still holds during an outage.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Retries must not create duplicates.
+      - sli: latency_max_ms
+        op: "<="
+        target: 30000
+        unit: ms
+        why: The SLA's "within 30 seconds", including leader election and retries.
+    hints:
+      - "How long does it take for a new leader to be elected after a broker dies? What happens to a record with a 2-second delivery timeout during that window?"
+      - "Chapter 3: acks, and the section on the idempotent producer. What are franz-go's defaults? https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#RequiredAcks"
+      - "Pseudocode: acks from leader-only to all ISR, turn idempotence back on, delivery timeout longer than an outage (or the default). Write down which of loss / duplication / giving up each one prevents."
+    review: |
+      acks=1 counts a write as successful once the leader has it. If the leader dies before followers copy it, the record is gone.
+      With acks=all and min.insync.replicas=2, an acknowledged record survives one broker failure.
+      Without idempotence, retrying a request whose response was lost creates duplicates. With it, the broker drops them using sequence numbers.
+      A short delivery timeout tends to mean "silently give up", not "fail fast". Choose it from your outage time and SLA.
+      Other options: write to local disk first and send later (store-and-forward), or send failed records to a separate store for replay.
+
+  - id: L2-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L2-4 Quiz 1", "L2-4 Quiz 2", "L2-4 Quiz 3"]
+    review: |
+      1. No. If min.insync.replicas is 1 and the ISR shrinks to the leader alone, acks=all is acknowledged by the leader alone.
+      2. Prevents: duplicates from producer retries within one producer session. Does not prevent: the application re-sending the same data after a restart -> transactions or idempotent consumers (L5).
+      3. Throughput favors bigger batches (linger.ms, batch.size); latency favors smaller ones. The latency SLO sets the upper bound on batching.

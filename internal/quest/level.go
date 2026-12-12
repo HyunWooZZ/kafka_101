@@ -1,0 +1,130 @@
+// Package quest loads level definitions, runs quests against the local
+// cluster, and keeps the learner's progress.
+package quest
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Level struct {
+	ID    string `yaml:"id"`
+	Title string `yaml:"title"`
+	Act   int    `yaml:"act"`
+	Book  string `yaml:"book"`
+	Guide string `yaml:"guide"`
+	Notes string `yaml:"notes"`
+	// SLA is the promise Partition Studio makes to another team in the story.
+	// Quest SLOs are the internal targets that keep that promise.
+	SLA    string  `yaml:"sla"`
+	Quests []Quest `yaml:"quests"`
+
+	dir string
+}
+
+type Quest struct {
+	ID     string `yaml:"id"`
+	Type   string `yaml:"type"` // tutorial | mission | boss | quiz
+	Title  string `yaml:"title"`
+	Goal   string `yaml:"goal"`
+	Points int    `yaml:"points"`
+	// Predict lists NOTES.md sections that must be written before a run.
+	Predict []string `yaml:"predict"`
+	// Answer lists NOTES.md sections that must be written to pass.
+	Answer []string    `yaml:"answer"`
+	Run    *Run        `yaml:"run"`
+	SLOs   []SLO       `yaml:"slos"`
+	Chaos  []ChaosStep `yaml:"chaos"`
+	Hints  []string    `yaml:"hints"`
+	Review string      `yaml:"review"`
+}
+
+// Run describes how to execute the learner's program. The program receives
+// -brokers -topic -events -rate -seed -ledger flags.
+type Run struct {
+	Program string    `yaml:"program"`
+	Topic   TopicSpec `yaml:"topic"`
+	Events  int64     `yaml:"events"`
+	Rate    float64   `yaml:"rate"`
+	Seed    int64     `yaml:"seed"`
+	Timeout Duration  `yaml:"timeout"`
+}
+
+type TopicSpec struct {
+	Name              string            `yaml:"name"`
+	Partitions        int32             `yaml:"partitions"`
+	ReplicationFactor int16             `yaml:"replication_factor"`
+	Configs           map[string]string `yaml:"configs"`
+}
+
+// SLO is one objective on one SLI measured by the referee.
+type SLO struct {
+	SLI    string  `yaml:"sli"`
+	Op     string  `yaml:"op"` // "<=" or ">="
+	Target float64 `yaml:"target"`
+	Unit   string  `yaml:"unit"`
+	Why    string  `yaml:"why"`
+}
+
+func (s SLO) Met(v float64) bool {
+	if s.Op == ">=" {
+		return v >= s.Target
+	}
+	return v <= s.Target
+}
+
+type ChaosStep struct {
+	At     Duration `yaml:"at"`
+	Action string   `yaml:"action"` // kill_leader | start_all
+}
+
+type Duration struct{ time.Duration }
+
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	v, err := time.ParseDuration(n.Value)
+	d.Duration = v
+	return err
+}
+
+// LoadLevels reads every levels/*/level.yaml under root, ordered by ID.
+func LoadLevels(root string) ([]*Level, error) {
+	paths, err := filepath.Glob(filepath.Join(root, "levels", "*", "level.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	var levels []*Level
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		var l Level
+		if err := yaml.Unmarshal(b, &l); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		l.dir = filepath.Dir(p)
+		levels = append(levels, &l)
+	}
+	slices.SortFunc(levels, func(a, b *Level) int { return strings.Compare(a.ID, b.ID) })
+	return levels, nil
+}
+
+// Find returns the quest with the given ID and its level.
+func Find(levels []*Level, id string) (*Level, *Quest, error) {
+	for _, l := range levels {
+		for i := range l.Quests {
+			if strings.EqualFold(l.Quests[i].ID, id) {
+				return l, &l.Quests[i], nil
+			}
+		}
+	}
+	return nil, nil, fmt.Errorf("no quest %q (see `quest status`)", id)
+}
+
+func (l *Level) NotesPath() string { return filepath.Join(l.dir, l.Notes) }

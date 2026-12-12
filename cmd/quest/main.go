@@ -1,0 +1,208 @@
+// quest is the learner's companion in the terminal.
+//
+//	quest status          levels, quests, and progress
+//	quest show <id>       goal, SLA, and SLOs of a quest
+//	quest check <id>      run and grade a quest
+//	quest hint <id>       reveal the next hint (costs points)
+//	quest pledge          declare a no-AI run
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"kafka101/internal/quest"
+)
+
+var brokers = []string{"localhost:9092", "localhost:9094", "localhost:9096"}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "quest:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	root, err := findRoot()
+	if err != nil {
+		return err
+	}
+	levels, err := quest.LoadLevels(root)
+	if err != nil {
+		return err
+	}
+	prog, err := quest.LoadProgress(root)
+	if err != nil {
+		return err
+	}
+	cmd := "status"
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+	needID := func() (*quest.Level, *quest.Quest, error) {
+		if len(args) < 2 {
+			return nil, nil, fmt.Errorf("usage: quest %s <quest-id>", cmd)
+		}
+		return quest.Find(levels, args[1])
+	}
+
+	switch cmd {
+	case "status":
+		status(levels, prog)
+		return nil
+	case "show":
+		l, q, err := needID()
+		if err != nil {
+			return err
+		}
+		show(root, l, q, prog.Record(q.ID))
+		return nil
+	case "hint":
+		_, q, err := needID()
+		if err != nil {
+			return err
+		}
+		return hint(q, prog)
+	case "pledge":
+		prog.NoAI = true
+		fmt.Println("🧠 Pledged: you solve these quests without AI assistance. When stuck, use `quest hint` and the official docs.")
+		return prog.Save()
+	case "check":
+		l, q, err := needID()
+		if err != nil {
+			return err
+		}
+		return check(root, l, q, prog)
+	default:
+		return fmt.Errorf("unknown command %q (status | show | check | hint | pledge)", cmd)
+	}
+}
+
+func status(levels []*quest.Level, prog *quest.Progress) {
+	badge := ""
+	if prog.NoAI {
+		badge = "  🧠 no-AI run"
+	}
+	fmt.Printf("Partition Studio · score %d%s\n\n", prog.Total(), badge)
+	icons := map[string]string{"tutorial": "🟢", "mission": "🔵", "boss": "💀", "quiz": "🧠"}
+	for _, l := range levels {
+		fmt.Printf("Act %d · %s %s  (📖 %s)\n", l.Act, l.ID, l.Title, l.Book)
+		for _, q := range l.Quests {
+			r := prog.Record(q.ID)
+			mark := "⬜"
+			if r.Passed {
+				mark = "✅"
+			}
+			fmt.Printf("  %s %s %-6s %s  [%d/%d pts]\n", mark, icons[q.Type], q.ID, q.Title, r.Score, q.Points)
+		}
+		fmt.Println()
+	}
+	fmt.Println("Next: quest show <id> -> read the guide -> write your prediction in NOTES.md -> quest check <id>")
+}
+
+func show(root string, l *quest.Level, q *quest.Quest, r *quest.QuestRecord) {
+	fmt.Printf("%s · %s (%s, %d pts)\n\n", q.ID, q.Title, q.Type, q.Points)
+	fmt.Println(strings.TrimSpace(q.Goal))
+	if l.SLA != "" {
+		fmt.Printf("\n📜 SLA (the promise this level must keep)\n%s\n", indent(strings.TrimSpace(l.SLA)))
+	}
+	if len(q.SLOs) > 0 {
+		fmt.Println("\n🎯 SLOs (how you are graded)")
+		for _, s := range q.SLOs {
+			fmt.Printf("  - %s %s %v %s\n      why: %s\n", s.SLI, s.Op, s.Target, s.Unit, s.Why)
+		}
+	}
+	if len(q.Chaos) > 0 {
+		fmt.Println("\n💀 Failures will be injected while your program runs.")
+	}
+	fmt.Printf("\n📖 Guide: %s\n📝 Notes: %s\n", l.Guide, rel(root, l.NotesPath()))
+	if len(q.Predict) > 0 {
+		fmt.Printf("   Fill before running: %s\n", strings.Join(q.Predict, ", "))
+	}
+	if len(q.Answer) > 0 {
+		fmt.Printf("   Fill to pass: %s\n", strings.Join(q.Answer, ", "))
+	}
+	if r.HintsUsed > 0 {
+		fmt.Printf("\n💡 Hints revealed so far:\n")
+		for i := 0; i < r.HintsUsed && i < len(q.Hints); i++ {
+			fmt.Printf("  %d. %s\n", i+1, strings.TrimSpace(q.Hints[i]))
+		}
+	}
+}
+
+func hint(q *quest.Quest, prog *quest.Progress) error {
+	r := prog.Record(q.ID)
+	if r.HintsUsed >= len(q.Hints) {
+		fmt.Println("No more hints. Follow the official docs links in the guide.")
+		return nil
+	}
+	r.HintsUsed++
+	fmt.Printf("💡 Hint %d/%d (-5 pts when you pass)\n%s\n", r.HintsUsed, len(q.Hints), strings.TrimSpace(q.Hints[r.HintsUsed-1]))
+	return prog.Save()
+}
+
+func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	runner := &quest.Runner{
+		Root:    root,
+		Cluster: &quest.Cluster{Root: root, Brokers: brokers, Nodes: 3},
+		Out:     os.Stdout,
+	}
+	r := prog.Record(q.ID)
+	passed, sli, err := runner.Check(ctx, l, q)
+	if err != nil {
+		return err
+	}
+	r.Attempts++
+	if sli != nil {
+		r.LastSLI = sli
+	}
+	if passed {
+		r.Pass(q.Points)
+		fmt.Printf("\n🏆 %s passed! %d pts (%d hints used)\n", q.ID, r.Score, r.HintsUsed)
+		if q.Review != "" {
+			fmt.Printf("\n🔍 Review\n%s\n", indent(strings.TrimSpace(q.Review)))
+		}
+	} else {
+		fmt.Printf("\n🔁 Not yet. Attempt %d. Stuck? `quest hint %s`\n", r.Attempts, q.ID)
+	}
+	return prog.Save()
+}
+
+func findRoot() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, "levels")); err == nil {
+				return dir, nil
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", errors.New("run quest inside the Kafka Quest repository (compose.yml and levels/ not found)")
+		}
+		dir = parent
+	}
+}
+
+func indent(s string) string {
+	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
+}
+
+func rel(root, p string) string {
+	if r, err := filepath.Rel(root, p); err == nil {
+		return r
+	}
+	return p
+}
