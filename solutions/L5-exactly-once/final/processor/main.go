@@ -52,6 +52,10 @@ func main() {
 		kgo.RequireStableFetchOffsets(),
 		// A frozen member loses its partitions within 10 s, inside the SLA.
 		kgo.SessionTimeout(10*time.Second),
+		// Static membership (as in L3): a crashed instance that restarts
+		// takes its old place in the group, without waiting for its old
+		// session to expire and without a full rebalance.
+		kgo.InstanceID(fmt.Sprintf("%s-%d", *group, *instance)),
 	)
 	if err != nil {
 		log.Fatal(err)
