@@ -80,7 +80,8 @@ jobs:
     needs: [test, plan]
     if: needs.plan.outputs.levels != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Act 5 incident runs take 5-8 minutes each.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

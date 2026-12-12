@@ -150,6 +150,8 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runMaintenance(ctx, q, bin, runDir)
 	case "outbox":
 		return r.runOutbox(ctx, q, bin, runDir)
+	case "incidents":
+		return r.runIncidents(ctx, q, runDir)
 	case "flink":
 		if run.Table != "" {
 			return r.runFlinkTable(ctx, q, runDir)

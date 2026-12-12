@@ -119,11 +119,11 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 - **L13 Guard the state** (Flink operations): checkpoints and savepoints, exactly-once sinks, backpressure, parallelism versus partitions, Flink to Iceberg upserts. 🔵 Nothing commits without checkpoints and a primary key; 🗺️ parallelism and backpressure; 💀 two TaskManager crashes with budgets for freshness and snapshots.
 - **L14 Strange players** (real-time detection): bots and payment abuse from generator v4, detected with Flink SQL, graded by precision and recall. 🔵 Bots by a threshold in the gap; 🗺️ what streaming storage such as Apache Fluss tries to solve; 💀 card testers mid-run, one alert per cheater within 20 s (hopping windows and deduplication).
 
-## Act 5 · Platform owner: operations (planned)
+## Act 5 · Platform owner: operations (L15 playable)
 
 Book chapters 10-13.
 
-- **L15 Make it visible** (monitoring): KIP-714 client metrics, lag in time, Prometheus and Grafana; alerts must catch five injected failures.
+- **L15 Make it visible** (monitoring): KIP-714 client metrics, lag in time, Prometheus and Grafana. Alert rules must catch the incidents quest causes (three in 🔵, five in 💀), with the right incident label, within a minute, and never page falsely. The lab adds the Kafka Exporter, Prometheus, and Grafana.
 - **L16 Protect the neighbors** (security): SASL/SCRAM, ACLs, quotas; one team's backfill slows another until quotas isolate it.
 - **L17 Scaling out** (book ch. 12, Strimzi + Cruise Control): traffic triples and the studio adds a fourth broker, which joins empty. Move load onto it with Strimzi's `KafkaRebalance` (Cruise Control) under a replication throttle, then fix leader imbalance with preferred leader election, and change broker settings dynamically without restarts. 💀 The rebalance must finish while producers keep their p99 SLO: no throttle saturates the network, too low a throttle never finishes.
 - **L18 Out of disk** (administration and object storage): retention, tiered storage (KIP-405); 🗺️ local disks versus tiered versus diskless (KIP-1150) for our traffic.

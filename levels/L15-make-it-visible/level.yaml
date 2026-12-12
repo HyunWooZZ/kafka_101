@@ -1,0 +1,147 @@
+id: L15
+act: 5
+title: Make It Visible
+book: "Ch. 13 Monitoring Kafka"
+guide: docs/levels/L15-make-it-visible.md
+notes: NOTES.md
+needs: [monitoring]
+
+sla: |
+  Our promise to the on-call engineer:
+  - Every incident pages: a broker down, live-ops falling behind or gone, the game servers
+    silent, traffic piling onto a few partitions.
+  - Within a minute, and naming the right incident.
+  - No page when nothing is wrong. A false page at 3 a.m. costs trust.
+
+quests:
+  - id: L15-1
+    type: tutorial
+    title: Find the signals
+    points: 10
+    goal: |
+      Start the monitoring (make monitoring), run quest check L15-2 once, and look at the Kafka
+      Exporter's metrics in Prometheus (http://localhost:30990) and Grafana
+      (http://localhost:30300). Commands and queries are in the guide.
+    predict: ["L15-1 Prediction"]
+    answer: ["L15-1 Observation"]
+    review: |
+      The Kafka Exporter turns cluster state into metrics: offsets per partition, committed
+      offsets and lag per group, replicas and in-sync replicas, the broker count. rate() over
+      offsets is throughput; lag divided by throughput is how far behind a group is in time.
+      Broker internals (request latency, log flush, JVM) come from each broker's JMX, which the
+      lab does not scrape.
+
+  - id: L15-2
+    type: mission
+    title: Page on what matters
+    points: 30
+    goal: |
+      Fix TODO(L15-2) in levels/L15-make-it-visible/alerts/rules.yaml. quest causes three
+      incidents while the game runs; each must page with its incident label, and nothing else may.
+    predict: ["L15-2 Prediction"]
+    run:
+      kind: incidents
+      rules: levels/L15-make-it-visible/alerts/rules.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      rate: 500
+      events: 1
+      seed: 151
+      timeout: 600s
+      grace: 60s
+      incidents:
+        - {name: consumer_stalled, at: 40s, for: 50s}
+        - {name: producers_stopped, at: 120s, for: 50s}
+        - {name: broker_down, at: 200s, for: 50s}
+    slos: &incident_slos
+      - sli: missed_incidents
+        op: "<="
+        target: 0
+        unit: incidents
+        why: An incident nobody is paged for lasts until a player complains.
+      - sli: false_alerts
+        op: "<="
+        target: 0
+        unit: alerts
+        why: Pages for nothing teach people to ignore pages.
+      - sli: detection_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA promises a page within a minute.
+    hints:
+      - "In Prometheus, graph kafka_consumergroup_lag{consumergroup=\"live-ops\"} and rate(kafka_topic_partition_current_offset{topic=\"game.events\"}[15s]) while quest runs. What does each incident do to them?"
+      - "An alert rule is a PromQL expression that is true while something is wrong, held for a while (for:) and labelled with incident. Silence is rate(...) == 0; falling behind is lag going up."
+      - "Pseudocode: ConsumerLagging: sum(kafka_consumergroup_lag{consumergroup=\"live-ops\"}) > N, for 10s, incident consumer_stalled. ProducersStopped: sum(rate(kafka_topic_partition_current_offset{topic=\"game.events\"}[15s])) == 0, for 5s, incident producers_stopped."
+    review: |
+      Good alerts describe symptoms users feel (live-ops is behind, nothing arrives), not every
+      cause. `for:` trades detection time for fewer flaps, and the scrape interval and rate()
+      window add delay of their own: here, page within a minute, not within a second.
+
+  - id: L15-3
+    type: exploration
+    title: KIP-714 client metrics
+    points: 20
+    goal: |
+      Read the guide's section on KIP-714 and write in NOTES.md which of today's incidents client
+      metrics would have caught sooner or better, and what a broker would need to collect them.
+    answer: ["L15-3 Comparison"]
+    review: |
+      KIP-714 lets brokers ask clients to push their own metrics (OpenTelemetry format) through a
+      plugin, so operators see producer send latency, consumer poll intervals, and errors without
+      touching every application. It needs a ClientTelemetry plugin on the brokers and a
+      subscription saying which metrics, from which clients, how often.
+
+  - id: L15-4
+    type: boss
+    title: Five incidents, no false pages
+    points: 50
+    goal: |
+      All five incidents now, including live-ops disappearing altogether and a hot partition. Fix
+      TODO(L15-4): each must page with its own incident label, and none may page as another.
+    predict: ["L15-4 Prediction"]
+    answer: ["L15-4 Retrospective"]
+    run:
+      kind: incidents
+      rules: levels/L15-make-it-visible/alerts/rules.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      rate: 500
+      events: 1
+      seed: 154
+      timeout: 900s
+      grace: 60s
+      incidents:
+        - {name: consumer_gone, at: 40s, for: 50s}
+        - {name: hot_partition, at: 120s, for: 50s}
+        - {name: consumer_stalled, at: 200s, for: 50s}
+        - {name: producers_stopped, at: 280s, for: 50s}
+        - {name: broker_down, at: 360s, for: 50s}
+    slos: *incident_slos
+    hints:
+      - "When live-ops is gone, its lag grows too. How do you tell a slow group from a group with nobody in it? Look at kafka_consumergroup_members."
+      - "Lag in records means nothing without throughput: 3000 records is 6 s at 500/s and an hour at 1/s. Divide lag by the produce rate to get lag in seconds. Guard the division against no traffic."
+      - "Pseudocode: stalled: lag / rate > 15 s and members > 0 and rate > 0. Gone: members == 0. Hot: min(rate per partition) / max(rate per partition) < 0.2."
+    review: |
+      Lag in seconds (records behind divided by the produce rate) is the number that matches the
+      SLA and stays comparable across topics and traffic levels. Kafka 4.x tools, Burrow, and
+      managed services report it directly. Splitting stalled from gone, and both from silence,
+      is what makes a page actionable.
+
+  - id: L15-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L15-5 Quiz 1", "L15-5 Quiz 2", "L15-5 Quiz 3"]
+    review: |
+      1. Records behind depend on throughput: the same number is seconds at peak and hours at
+         night. Alert on time behind, or on lag that keeps growing.
+      2. Under-replicated partitions, offline partitions, active controller count, request
+         latency and queue time, ISR shrink/expand rate, disk usage, and network handler idle.
+      3. for: keeps a condition true for a while before paging. Too short flaps on noise; too
+         long misses the SLA. Rate windows and scrape intervals add their own delay.
