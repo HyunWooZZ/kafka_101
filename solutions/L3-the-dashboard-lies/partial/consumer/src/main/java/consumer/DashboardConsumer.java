@@ -78,6 +78,10 @@ public class DashboardConsumer {
             // Rebalances happen only inside poll(), so partitions cannot move
             // away while a poll's records are being processed.
             props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+            // One poll returns at most max.poll.records records (500 by default),
+            // often all from one partition, and partitions in the same poll are
+            // what run in parallel. Take everything the client has buffered.
+            props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10_000);
             // Static membership: a restarted pod with the same ID gets its
             // partitions back without a rebalance.
             props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, group + "-" + instance);
