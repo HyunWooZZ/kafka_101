@@ -1,0 +1,20 @@
+[
+  {"op": "add", "path": "/spec/kafka/listeners/-", "value": {
+    "name": "scramint", "port": 9095, "type": "internal", "tls": false,
+    "authentication": {"type": "scram-sha-512"}
+  }},
+  {"op": "add", "path": "/spec/kafka/listeners/-", "value": {
+    "name": "scram", "port": 9096, "type": "nodeport", "tls": false,
+    "authentication": {"type": "scram-sha-512"},
+    "configuration": {
+      "bootstrap": {"nodePort": 30096},
+      "brokers": [
+        {"broker": 0, "nodePort": 30097, "advertisedHost": "localhost", "advertisedPort": 30097},
+        {"broker": 1, "nodePort": 30098, "advertisedHost": "localhost", "advertisedPort": 30098},
+        {"broker": 2, "nodePort": 30099, "advertisedHost": "localhost", "advertisedPort": 30099}
+      ]
+    }
+  }},
+  {"op": "add", "path": "/spec/kafka/authorization", "value": {"type": "simple", "superUsers": ["ANONYMOUS"]}},
+  {"op": "add", "path": "/spec/entityOperator", "value": {"userOperator": {}}}
+]

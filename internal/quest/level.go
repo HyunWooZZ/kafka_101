@@ -190,6 +190,13 @@ type Run struct {
 	// while traffic runs, and grades alerts with Grace after each.
 	Rules     string     `yaml:"rules"`
 	Incidents []Incident `yaml:"incidents"`
+
+	// Tenant runs only (Act 5): Users are the learner's KafkaUser files;
+	// quest tries each Access check with the user's SCRAM login, and plays
+	// a Flood if set.
+	Users  []string      `yaml:"users"`
+	Access []AccessCheck `yaml:"access"`
+	Flood  *Flood        `yaml:"flood"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

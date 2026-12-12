@@ -10,7 +10,8 @@ import (
 func urlEscape(s string) string { return url.QueryEscape(s) }
 
 // SLINames are the SLIs of Act 5's incident quests.
-var SLINames = []string{"missed_incidents", "false_alerts", "detection_seconds"}
+var SLINames = []string{"missed_incidents", "false_alerts", "detection_seconds",
+	"unauthorized_access", "blocked_access", "backfill_produce_mbps", "live_p99_ms"}
 
 // Window is one incident quest caused: its name (the incident label an
 // alert must carry) and when it lasted.

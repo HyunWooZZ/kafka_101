@@ -1,0 +1,22 @@
+# The live-ops team's login: their dashboards read game.events with the
+# consumer group live-ops. quest applies this file for L16-2 and L16-4.
+# Docs: https://strimzi.io/docs/operators/latest/deploying#con-securing-client-authorization-str
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: live-ops
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: game.events
+          patternType: literal
+        operations: [Read, Describe]
+      # TODO(L16-2): live-ops' dashboards cannot start. What else does a
+      # consumer in a group need permission for?
