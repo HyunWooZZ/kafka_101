@@ -1,0 +1,11 @@
+# variant   quest  want
+# starter: any bad record stops the instance (and the next one).
+starter     L8-2   fail
+# skip: poison is lost instead of dead-lettered.
+skip        L8-2   fail
+# inplace: dead letters are right, but retries block the partition.
+inplace     L8-2   fail
+final       L8-2   pass
+# starter: no share-group mode yet.
+starter     L8-3   fail
+final       L8-3   pass
