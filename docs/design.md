@@ -1,0 +1,212 @@
+# Design
+
+> A learning game: you are the on-call data engineer of a fictional game studio, and you learn Kafka and today's streaming stack by keeping real-time events correct while failures are injected.
+> As of 2026-12. Versions and feature status are listed with sources under [Technology baseline](#technology-baseline-2026-12).
+> 한국어: [설계 (한국어)](ko/design.md)
+
+## 1. Principles
+
+1. **The book plus today's practice.** Levels follow *Kafka: The Definitive Guide* (2nd ed., 2021) chapter by chapter. Each level adds what changed since the book (KRaft, the new consumer group protocol, share groups, lakehouse integration, schema evolution) as a **"What changed since the book"** section.
+2. **Graded by a ledger.** Whatever produces data records exactly what it produced. The referee compares the learner's results (a topic, a database, later an Iceberg table) with that ledger and counts loss, duplicates, and corruption exactly. Nobody grades by eye, including the learner's own logs.
+3. **Failures are injected, not described.** Data failures (duplicates, late events, hot keys, poison messages, schema changes) come from the generator's dials. Infrastructure failures (broker crashes, frozen brokers, crashing or stalled consumer instances) come from `quest`.
+4. **Learners write the code, without AI.** Starter code with `TODO`s that ask questions instead of giving answers, hints that point to concepts and official docs, and reference solutions kept on a separate branch.
+5. **One runtime.** Every quest runs on the same Kubernetes lab (k3s + Strimzi), in Codespaces, in CI, and on any Linux machine.
+
+## 2. Architecture
+
+```
+ ① Sources (what loggen and pkg/studio simulate)
+    game servers ───────────── produce events ──────────────┐
+    operational DB (PostgreSQL) ── CDC (Debezium, Act 3) ───┤
+                                                            ▼
+ ② Transport           Kafka 4.x on k3s (Strimzi, 3 KRaft nodes)
+                                                            │
+ ③ Processing          the learner's producer / consumer / processor
+                                                            │
+ ④ Results             a topic · PostgreSQL · (Act 3) Iceberg tables
+                                                            │
+ ⑤ Grading     ledger (what ① really produced) ─▶ referee ◀─┘
+                                                     │
+                                SLIs vs SLOs → score (.quest/progress.json)
+
+ quest: runs the learner's program (one or many instances), injects failures,
+        waits for recovery, calls the referee, and keeps progress.
+```
+
+- **Two kinds of sources.** Applications writing events straight to Kafka (game servers), and changes captured from an operational database (DB → Kafka). Most real pipelines start with one of these.
+- **Two roles for the database.** The source of CDC (Act 3) and the sink that consumer quests write to.
+
+## 3. Game design
+
+### World
+
+The learner joins **Partition Studio** as a data engineer. Each Act brings more traffic, harsher failures, and more responsibility: on-call rookie → owner of data contracts → lakehouse → real-time dashboard → platform owner.
+
+### Quest types
+
+| Type | What it is | Example |
+|---|---|---|
+| 🟢 tutorial | Guided exploration with the tools; graded on notes | Watch partition assignment as consumers join |
+| 🔵 mission | A goal and SLOs; the learner chooses how | Make the dashboard count every purchase once |
+| 💀 boss fight | A mission while failures are injected | Keep the SLA while consumer pods crash |
+| 🧠 quiz | Interview-style questions answered in your own words | Does `acks=all` mean nothing is ever lost? |
+| 🗺️ exploration | Compare and research instead of building (later Acts) | Tableflow vs Iceberg Topics vs Connect sink |
+
+### How quests are graded
+
+Each level states an **SLA** (the promise to another team in the story). Each quest states **SLOs** on SLIs the referee measures. See [SLA, SLO, SLI](slo.md).
+
+| Quest kind | Learner provides | quest does | Referee measures |
+|---|---|---|---|
+| producer | a program that ships events | runs it once, injects broker crashes | lost, duplicated, latency (ledger vs topic) |
+| consumer | a program run as N instances in a group | produces traffic, crashes/restarts/freezes instances | missing and duplicate effects in PostgreSQL, lag, catch-up time |
+| processor | a program reading one topic and writing another | same as consumer | lost and duplicated records in the output, read with `read_committed` |
+| traffic | a topic configured by the learner | produces with `acks=all` while freezing brokers | acknowledged records that were lost |
+| inspection | a topic created or fixed, or an answer found | prepares data, then inspects | topic layout and configs, data intact, answer correct |
+
+Scores: quest points minus 5 per hint (with a floor), best score kept.
+
+## 4. Runtime
+
+### Stage 1: GitHub Codespaces (now)
+
+- `.devcontainer/`: Go, kubectl, docker-in-docker, k3d. VS Code's AI features are off by default.
+- Machine: **4 cores / 16 GB** (`hostRequirements`).
+- **One runtime: k3s.** k3d runs k3s; the Strimzi operator runs Kafka; PostgreSQL runs next to it. `make up` is the same in Codespaces, GitHub Actions, and on Linux.
+- **Local Macs are for development only.** An 8 GB Mac's Docker VM cannot hold the cluster; run Go code and `loggen -sink stdout` locally, and play in Codespaces.
+- **CI verifies every level.** `.github/workflows/levels.yml` plays each level on a real cluster: the starter code must fail, and the reference solutions on the `solutions` branch must pass (`solutions/<level>/expect.txt`).
+
+| Act | Adds |
+|---|---|
+| 1 | Kafka (3 dual-role KRaft nodes), PostgreSQL |
+| 2 | Schema Registry |
+| 3 | MinIO, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium) |
+| 4 | Flink (Flink Kubernetes Operator) |
+| 5 | Prometheus, Grafana; Strimzi upgrades and security |
+
+### Making failures fair
+
+CI found each of these by playing levels with known-good and known-bad code. Each one let a correct solution fail or a wrong one pass.
+
+| Problem | What happened | Fix |
+|---|---|---|
+| Docker port proxy | It accepts connections while a broker is booting and drops them; Kafka clients read that as a TLS/SASL misconfiguration and stop retrying, so a correct producer lost events | k3d with `--network host`: a down broker refuses connections, like in a real cluster |
+| Deleting a pod is not a crash | SIGTERM let Kafka hand off leadership in half a second, so a wrong producer config passed by luck | Crash = SIGKILL the broker JVM, confirm it died, then replace the pod (avoids CrashLoopBackOff on repeated crashes) |
+| Restarted brokers are slow at first | The next quest saw p99 latency of 6-10 s from a broker still catching up on metadata as a new topic's leader | Before every quest, recreate a probe topic (so every broker leads a partition) and wait until `acks=all` writes are fast; after creating a topic, wait until every replica exists on disk |
+| Concurrent schema creation | Several instances running `CREATE TABLE IF NOT EXISTS` at once fail in PostgreSQL | `studio.EnsureSchema` serializes it with an advisory lock |
+| Transaction markers | A reader waiting for the last offset of a transactional topic waits forever (the last offset is a marker) | Stop at the end offsets or after a few idle seconds |
+
+### Codespaces limits (checked 2026-12)
+
+| Item | Value | Consequence |
+|---|---|---|
+| Machine | 2 to 32 cores; 4 cores = 16 GB RAM | 4 cores by default |
+| Free usage (personal) | Free: 120 core-hours + 15 GB-month storage per month; Pro: 180 + 20 | About 30 hours a month on 4 cores, so the guides are published outside the Codespace |
+| Lifetime | Stops after 30 idle minutes (5 min to 4 h), at most 12 h; kept 30 days after stopping | `make up` restarts an existing cluster |
+| External services | Tableflow, MSK, and similar need separate accounts | Exploration quests only |
+
+### Stage 2: Arena (later)
+
+Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard, and a web UI, reusing `quest`, `loggen`, and the referee unchanged.
+
+## 5. Event sources
+
+- **`pkg/studio`**: what learner programs import. `NewGameServer` hands events to a producer quest and records the ledger; `Decode`, `OpenDB`, `EnsureSchema`, and `FraudCheck` (a ~1 ms per-event cost) serve consumer quests.
+- **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records.
+
+| Version | Adds | For |
+|---|---|---|
+| v1 | Avro and Protobuf with Schema Registry; schema v1 → v2 (compatible) → v3 (incompatible) | Act 2 |
+| v2 | Player and item master data in PostgreSQL with updates and deletes, as a CDC source | Act 3 |
+| v3 | Daily traffic curves, bursts, multiple generator instances | Acts 4-5 |
+| v4 | Bots and payment abuse to detect | Act 4 |
+
+## 6. Referee
+
+- **Topic check:** reads a topic from the start (`read_committed`) and compares it with the ledger: lost, duplicated, unparseable, latency percentiles, and latency per partition and leader when a latency SLO fails.
+- **Effects check:** works out what each player's row should be from the events in the topic (each `event_id` once) and compares it with PostgreSQL.
+- **Inspection:** topic layout, configs, under-replicated partitions, and answers written in notes.
+- **Lag:** committed offsets against end offsets, sampled every second.
+
+## 7. Learning experience: understand it by writing it yourself
+
+### Goal
+
+Learners explain the core ideas **in their own words** and write the code **without AI**. The generation effect (answers you produce yourself stay longer) and retrieval practice (recalling is learning) are the reasons. Pasted code passes quests but does not teach why a rebalance happens.
+
+### Three screens
+
+| Screen | Role |
+|---|---|
+| **Guide** (this site) | Concepts, diagrams, "Why this way? / Other options", what changed since the book, official docs |
+| **Code** | Starter code under `levels/<level>/` with `TODO`s that ask questions |
+| **`quest` CLI** | `status`, `show`, `check`, `hint`, `pledge`, `doctor`, `reset` |
+
+The guide lives outside the Codespace so reading does not use free core-hours.
+
+### The loop of one level
+
+1. **Read** the book chapter and the guide.
+2. **Predict**: write what you expect in the level's `NOTES.md`. `quest check` will not run until you do.
+3. **Observe** in the tutorial.
+4. **Build**: fill in the `TODO`s.
+5. **Check**: `quest check` grades against the SLOs.
+6. **Boss fight**: the same, with failures.
+7. **Reflect**: quiz answers and a retrospective.
+
+### Scaffolding fades
+
+| Stage | Given | Written by the learner |
+|---|---|---|
+| Act 1 | Working skeletons with `TODO`s | The missing parts |
+| Acts 2-3 | Interfaces and acceptance criteria | Structure and implementation |
+| Acts 4-5 | Requirements and SLOs | Everything |
+
+### Hint ladder
+
+`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code). Reference solutions are on the `solutions` branch, to compare after passing.
+
+### Turning AI off
+
+The dev container sets `chat.disableAIFeatures` and does not install Copilot. Learners can turn it back on, so it is a **declaration**, not enforcement: `quest pledge` records a no-AI run as a badge.
+
+## 8. Decisions
+
+| Decision | Choice | Alternatives and why not |
+|---|---|---|
+| Runtime | GitHub Codespaces | Local Docker (setup and OS differences lose learners before the first quest; too heavy for small laptops) / Gitpod, Coder (Codespaces is closest to the repository) / Killercoda, iximiuz Labs, Instruqt (guide and lab together, but platform lock-in and limits on long multi-container labs) / managed Kafka (you cannot crash a broker) |
+| Cluster | k3s (k3d) + Strimzi | Docker Compose (port-proxy behavior made failures unfair; not how Kafka runs in production) / kind (similar; k3d is lighter) |
+| Guide | Markdown in `docs/` published with MkDocs Material, plus the `quest` CLI | Markdown in the repo only (no progress, no checks) / a VS Code extension or CodeTour (costly to build, not readable on the web) / notebooks (poor fit for long-running Kafka processes) |
+| Tool language | Go (franz-go) | Python (easier to read, but the generator could become the bottleneck) / Java (the ecosystem's standard, but harder to ship as one binary) |
+| Learner language | Go first | Python and Java starters later; share groups need the Java client |
+| Consumer grading store | PostgreSQL | An output topic (would hide the idempotent-sink lesson) / SQLite (not shared across processes) |
+| Practice style | Fading scaffolding, hint ladder, AI off | An empty repository (early drop-off) / reading finished code (illusion of understanding) / AI allowed (quests pass, concepts do not stick) |
+
+## Technology baseline (2026-12)
+
+| Area | Choice | Notes |
+|---|---|---|
+| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft only | 4.4.0 (2026-10-22) is the latest, but Strimzi's stable release supports up to 4.3.2; 4.4.0 arrives with Strimzi 1.4.0 (RC now). That upgrade becomes an Act 5 quest |
+| Consumer groups | New protocol (KIP-848) taught alongside the classic one | GA in 4.0; franz-go: `kgo.ServerSideBalancer()` |
+| Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. Full support in the Java client; no transactions yet |
+| Object storage | Tiered storage (KIP-405) hands-on; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
+| Schemas | Confluent Schema Registry; Avro first, then Protobuf | Avro maps to Iceberg most cleanly |
+| Lakehouse | Apache Iceberg (v2 tables; v3 `variant` as an extra) + Lakekeeper + MinIO | Alternative catalog: Apache Polaris |
+| Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project) | Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
+| Stream processing | Apache Flink 2.3, mostly Flink SQL | Iceberg 1.12 supports Flink 2.2 and 2.3 |
+| CDC | Debezium (PostgreSQL) | PostgreSQL already runs with `wal_level=logical` |
+| Query | DuckDB attached to the Iceberg REST catalog | The extension is experimental; versions pinned |
+| Client for tools and starters | franz-go | Pure Go; idempotent by default; transactions; Schema Registry (`pkg/sr`) |
+
+### Sources
+
+- Kafka 4.4.0: <https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/>
+- Kafka 4.2 and share groups: <https://kafka.apache.org/42/getting-started/upgrade/>, <https://www.confluent.io/blog/apache-kafka-4-2-release/>
+- Strimzi releases: <https://github.com/strimzi/strimzi-kafka-operator/releases>
+- KIP-1150: <https://aiven.io/blog/kip-1150-accepted-and-the-road-ahead>
+- Kafka to Iceberg: <https://rmoff.net/2025/08/18/kafka-to-iceberg-exploring-the-options/>, <https://amdatalakehouse.substack.com/p/the-state-of-streaming-to-apache>
+- Schemas and the lakehouse: <https://datalakehousehub.com/blog/schema-registries-and-event-schemas/>, <https://iceberg.apache.org/spec/>
+- Flink and Iceberg: <https://iceberg.apache.org/releases/>
+- DuckDB and Iceberg catalogs: <https://duckdb.org/docs/current/core_extensions/iceberg/iceberg_rest_catalogs>
+- Codespaces machines, billing, lifetime: <https://docs.github.com/en/rest/codespaces/machines>, <https://docs.github.com/billing/managing-billing-for-github-codespaces/about-billing-for-github-codespaces>, <https://docs.github.com/codespaces/about-codespaces/understanding-the-codespace-lifecycle>
+- VS Code AI settings: <https://code.visualstudio.com/docs/agents/reference/ai-settings>

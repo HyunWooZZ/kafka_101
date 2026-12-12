@@ -15,12 +15,13 @@ You join **Partition Studio** as the on-call data engineer. Game servers emit mi
 3. In the terminal:
 
 ```bash
+quest doctor          # is the lab healthy?
 quest pledge          # optional: declare a no-AI run
 quest status          # levels and progress
-quest show L2-2       # goal, SLA, SLOs
+quest show L1-1       # goal, SLA, SLOs
 ```
 
-Then read the level guide, write your prediction in the level's `NOTES.md`, change the code, and run `quest check L2-2`.
+Then read the level guide, write your prediction in the level's `NOTES.md`, do the work, and run `quest check <quest>`.
 
 > Codespaces free tier: 120 core-hours per month, which is about 30 hours on a 4-core machine. Read the guides outside the Codespace and stop it when you are not running quests.
 
@@ -32,19 +33,26 @@ Then read the level guide, write your prediction in the level's `NOTES.md`, chan
 | `quest show <id>` | Quest goal, SLA, and SLOs |
 | `quest check <id>` | Build, run, inject failures, and grade |
 | `quest hint <id>` | Reveal the next hint (−5 points when you pass) |
+| `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |
+| `quest doctor` | Diagnose the lab environment |
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
-| `make up` / `make down` / `make status` | Start, delete, inspect the Kafka cluster |
+| `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
 
 ## Levels
 
 | Act | Level | Book | Status |
 |---|---|---|---|
-| 1 · On-call rookie | L2 Event Night (producers) | Ch. 3 | ✅ playable |
-| | L1, L3–L5 (basics, consumers, replication, exactly-once) | Ch. 1–8 | planned |
+| 1 · On-call rookie | L1 First Events (topics, partitions, keys) | Ch. 1–2 | ✅ playable |
+| | L2 Event Night (producers) | Ch. 3 | ✅ playable |
+| | L3 The Dashboard Lies (consumers) | Ch. 4 | ✅ playable |
+| | L4 The Payment Topic (replication) | Ch. 6–7 | ✅ playable |
+| | L5 Exactly Once (transactions) | Ch. 8 | ✅ playable |
 | 2 · Data contracts | Schema Registry, schema evolution, DLQ, share groups | — | planned |
 | 3 · Lakehouse | Kafka Connect, Iceberg, CDC with Debezium | Ch. 9 | planned |
 | 4 · Real-time dashboard | Flink SQL, state, checkpoints | Ch. 14 | planned |
 | 5 · Platform owner | Monitoring, security, tiered storage, DR | Ch. 10–13 | planned |
+
+**Guides:** <https://hyunwoozz.github.io/kafka_101/> (also in [`docs/`](docs/)). Design: [English](docs/design.md) · [한국어](docs/ko/design.md). Level map: [English](docs/curriculum.md) · [한국어](docs/ko/curriculum.md).
 
 ## How it works
 
@@ -62,4 +70,4 @@ Every level is played automatically in CI: the starter code must fail and the re
 
 ## Running locally
 
-The lab needs Linux and about 5 GB of free memory for Kafka alone, more in later Acts. Codespaces is the supported environment. On a Linux machine with Docker, `make up` works the same way.
+The lab needs Linux and about 5 GB of free memory for Kafka and PostgreSQL, more in later Acts. Codespaces is the supported environment. On a Linux machine with Docker, `make up` works the same way.

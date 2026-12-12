@@ -1,0 +1,203 @@
+# 설계
+
+> 가상 게임 스튜디오의 온콜 데이터 엔지니어가 되어, 장애가 주입되는 동안 실시간 이벤트를 정확하게 지키며 Kafka와 현업 스트리밍 스택을 익히는 학습 게임.
+> 기준일 2026-12. 버전과 기능 상태는 [기술 기준](#2026-12)에 근거와 함께 적는다.
+> English: [Design](../design.md)
+
+## 1. 원칙
+
+1. **책 + 현업.** 『카프카 핵심 가이드』(2판, 2021)의 장 순서를 뼈대로 쓰고, 책 이후 바뀐 것(KRaft, 새 컨슈머 그룹 프로토콜, Share Group, 레이크하우스 연동, 스키마 진화)을 레벨마다 **"What changed since the book"** 절로 얹는다.
+2. **채점은 장부로.** 데이터를 만드는 쪽이 만든 것을 정확히 기록하고(ledger), 채점기(referee)가 학습자의 결과(토픽, DB, 이후 Iceberg 테이블)와 대조해 유실·중복·오염을 정확히 센다. 학습자 프로그램의 로그를 포함해 누구도 감으로 채점하지 않는다.
+3. **장애는 설명하지 않고 주입한다.** 데이터 장애(중복, 지연 도착, 핫 키, 포이즌 메시지, 스키마 변경)는 생성기 다이얼이, 인프라 장애(브로커 크래시·정지, 컨슈머 인스턴스 크래시·정지)는 `quest`가 일으킨다.
+4. **코드는 학습자가 AI 없이 쓴다.** 답 대신 질문을 단 `TODO`가 있는 시작 코드, 개념과 공식 문서를 가리키는 힌트, 별도 브랜치에 둔 참고 구현.
+5. **실행 환경은 하나.** 모든 퀘스트는 같은 쿠버네티스 실습 환경(k3s + Strimzi)에서 돈다. Codespaces, CI, Linux 머신 모두 동일하다.
+
+## 2. 전체 구조
+
+```
+ ① 원천 (loggen과 pkg/studio가 흉내 내는 것)
+    게임 서버 ────────────────── 이벤트 produce ──────────────┐
+    운영 DB (PostgreSQL) ── CDC (Debezium, Act 3) ─────────────┤
+                                                              ▼
+ ② 전달               k3s 위의 Kafka 4.x (Strimzi, KRaft 노드 3대)
+                                                              │
+ ③ 처리               학습자의 프로듀서 / 컨슈머 / 프로세서
+                                                              │
+ ④ 결과               토픽 · PostgreSQL · (Act 3) Iceberg 테이블
+                                                              │
+ ⑤ 채점     ledger(①이 실제로 만든 것) ─▶ referee ◀───────────┘
+                                             │
+                          SLI vs SLO → 점수 (.quest/progress.json)
+
+ quest: 학습자 프로그램을 실행(하나 또는 여러 인스턴스)하고, 장애를 주입하고,
+        복구를 기다린 뒤 referee로 채점하고, 진행도를 저장한다.
+```
+
+- **원천은 두 종류다.** 앱이 Kafka에 직접 쓰는 이벤트(게임 서버)와, 운영 DB의 변경을 꺼내는 CDC(DB → Kafka). 현업 파이프라인의 입구는 대부분 이 둘 중 하나다.
+- **DB는 두 역할을 한다.** CDC의 원천(Act 3)과, 컨슈머 퀘스트가 결과를 쓰는 싱크.
+
+## 3. 게임 디자인
+
+### 세계관
+
+학습자는 **Partition Studio**에 데이터 엔지니어로 입사한다. Act가 올라갈수록 트래픽이 커지고, 장애가 거칠어지고, 맡는 범위가 넓어진다. 신입 온콜 → 데이터 계약 담당 → 레이크하우스 → 실시간 대시보드 → 플랫폼 오너.
+
+### 퀘스트 유형
+
+| 유형 | 설명 | 예 |
+|---|---|---|
+| 🟢 튜토리얼 | 도구로 직접 살펴보기. 노트로 채점 | 컨슈머가 늘 때 파티션 할당 관찰 |
+| 🔵 미션 | 목표와 SLO만 주고 방법은 학습자가 정함 | 대시보드가 모든 구매를 한 번씩만 세게 하기 |
+| 💀 보스전 | 장애가 주입되는 미션 | 컨슈머 Pod이 죽는 동안 SLA 지키기 |
+| 🧠 퀴즈 | 면접형 질문에 자기 말로 답하기 | `acks=all`이면 절대 유실이 없나? |
+| 🗺️ 탐험 | 직접 만들지 않고 비교·조사 (이후 Act) | Tableflow vs Iceberg Topics vs Connect Sink |
+
+### 채점 방식
+
+레벨마다 **SLA**(세계관 속 다른 팀과의 약속)가 있고, 퀘스트마다 referee가 재는 SLI에 대한 **SLO**가 있다. [SLA, SLO, SLI](../slo.md) 참고.
+
+| 퀘스트 종류 | 학습자가 내는 것 | quest가 하는 일 | referee가 재는 것 |
+|---|---|---|---|
+| producer | 이벤트를 보내는 프로그램 | 한 번 실행, 브로커 크래시 주입 | 유실, 중복, 지연 (ledger vs 토픽) |
+| consumer | 그룹으로 N개 실행되는 프로그램 | 트래픽 생성, 인스턴스 크래시·재시작·정지 | PostgreSQL의 빠진 반영·중복 반영, 랙, 따라잡는 시간 |
+| processor | 한 토픽을 읽어 다른 토픽에 쓰는 프로그램 | consumer와 같음 | 출력 토픽의 유실·중복 (`read_committed`로 읽음) |
+| traffic | 학습자가 설정한 토픽 | 브로커를 정지시키며 `acks=all`로 생산 | 확인받은 레코드 중 사라진 것 |
+| inspection | 만들거나 고친 토픽, 또는 찾아낸 답 | 데이터를 준비하고 검사 | 토픽 구성과 설정, 데이터 보존, 답의 정확성 |
+
+점수: 퀘스트 점수에서 힌트마다 5점 감점(하한 있음), 최고 점수 유지.
+
+## 4. 실행 환경
+
+### 단계 1: GitHub Codespaces (지금)
+
+- `.devcontainer/`: Go, kubectl, docker-in-docker, k3d. VS Code의 AI 기능은 기본으로 끈다.
+- 머신: **4코어 / 16GB** (`hostRequirements`).
+- **실행 환경은 k3s 하나.** k3d가 k3s를 띄우고, Strimzi Operator가 Kafka를 운영하고, PostgreSQL이 함께 돈다. Codespaces, GitHub Actions, Linux에서 모두 같은 `make up`.
+- **Mac 로컬은 개발 전용.** RAM 8GB Mac의 Docker VM으로는 클러스터를 못 띄운다. 로컬에서는 Go 코드와 `loggen -sink stdout`만 돌리고, 플레이는 Codespaces에서 한다.
+- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`).
+
+| Act | 추가 구성 요소 |
+|---|---|
+| 1 | Kafka (dual-role KRaft 노드 3대), PostgreSQL |
+| 2 | Schema Registry |
+| 3 | MinIO, Lakekeeper (Iceberg REST 카탈로그), Kafka Connect (Iceberg Sink, Debezium) |
+| 4 | Flink (Flink Kubernetes Operator) |
+| 5 | Prometheus, Grafana, Strimzi 업그레이드와 보안 |
+
+### 장애를 공정하게 만들기
+
+모두 CI가 정답 코드와 틀린 코드로 레벨을 플레이하다 찾아낸 문제다. 하나라도 놓쳤다면 정답이 떨어지거나 오답이 통과했다.
+
+| 문제 | 일어난 일 | 해결 |
+|---|---|---|
+| Docker 포트 프록시 | 부팅 중인 브로커로 가는 연결을 받았다가 끊어, 클라이언트가 TLS/SASL 설정 오류로 보고 재시도를 멈춤. 정답 프로듀서가 유실 | k3d `--network host`: 죽은 브로커는 실제 클러스터처럼 연결을 거부 |
+| Pod 삭제는 크래시가 아님 | SIGTERM 덕분에 Kafka가 0.5초 만에 리더십을 넘겨, 틀린 프로듀서 설정이 운 좋게 통과 | 크래시 = 브로커 JVM을 SIGKILL하고 죽은 것을 확인한 뒤 Pod 교체 (반복 크래시의 CrashLoopBackOff 회피) |
+| 재시작한 브로커는 처음에 느림 | 메타데이터를 따라잡는 중인 브로커가 새 토픽의 리더가 되어 다음 퀘스트 p99가 6~10초 | 매 퀘스트 전에 probe 토픽을 새로 만들어(모든 브로커가 리더를 맡게) `acks=all`이 빨라질 때까지 대기. 토픽 생성 후 모든 복제본이 디스크에 생길 때까지 대기 |
+| 동시 스키마 생성 | 여러 인스턴스가 동시에 `CREATE TABLE IF NOT EXISTS`를 하면 PostgreSQL이 실패 | `studio.EnsureSchema`가 advisory lock으로 직렬화 |
+| 트랜잭션 마커 | 트랜잭션 토픽의 마지막 오프셋은 마커라서, 그것을 기다리는 리더가 영원히 대기 | 끝 오프셋에 닿거나 몇 초간 새 레코드가 없으면 멈춤 |
+
+### Codespaces 제약 (2026-12 확인)
+
+| 항목 | 값 | 설계에 주는 영향 |
+|---|---|---|
+| 머신 | 2~32코어. 4코어 = 16GB RAM | 기본 4코어 |
+| 무료 사용량 (개인) | Free: 월 120 코어시간 + 15GB-월 스토리지 / Pro: 180 + 20 | 4코어면 월 약 30시간. 그래서 가이드는 Codespace 밖에 공개 |
+| 수명 | 유휴 30분(5분~4시간)이면 정지, 최대 12시간, 정지 후 30일 보존 | `make up`이 기존 클러스터를 다시 시작 |
+| 외부 서비스 | Tableflow, MSK 등은 별도 계정 필요 | 탐험 퀘스트로만 |
+
+### 단계 2: Arena (나중)
+
+공용 쿠버네티스에 학습자별 namespace를 TTL과 함께 만들고, 리더보드와 웹 UI를 붙인다. `quest`, `loggen`, referee는 그대로 재사용한다.
+
+## 5. 이벤트 원천
+
+- **`pkg/studio`**: 학습자 프로그램이 import하는 패키지. `NewGameServer`는 프로듀서 퀘스트에 이벤트를 넘기며 ledger를 남긴다. `Decode`, `OpenDB`, `EnsureSchema`, `FraudCheck`(이벤트마다 약 1ms 비용)는 컨슈머 퀘스트용.
+- **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger.
+
+| 버전 | 추가 | 대상 |
+|---|---|---|
+| v1 | Avro, Protobuf + Schema Registry. 스키마 v1 → v2(호환) → v3(비호환) | Act 2 |
+| v2 | 플레이어·아이템 마스터 데이터를 PostgreSQL에 쓰고 갱신·삭제 (CDC 원천) | Act 3 |
+| v3 | 시간대 트래픽 곡선, 버스트, 생성기 다중 실행 | Act 4~5 |
+| v4 | 탐지할 봇과 결제 어뷰징 | Act 4 |
+
+## 6. 채점기 (referee)
+
+- **토픽 검사:** 토픽을 처음부터(`read_committed`) 읽어 ledger와 대조. 유실, 중복, 파싱 불가, 지연 백분위. 지연 SLO가 실패하면 파티션·리더별 지연도 보여 준다.
+- **반영 검사:** 토픽의 이벤트(각 `event_id`는 한 번)로 플레이어별 기대값을 계산해 PostgreSQL과 대조.
+- **검사형:** 토픽 구성, 설정, under-replicated 파티션, 노트에 쓴 답.
+- **랙:** 커밋 오프셋과 끝 오프셋을 1초마다 비교.
+
+## 7. 학습 경험: 직접 써 보며 이해하기
+
+### 목표
+
+학습자가 핵심 아이디어를 **자기 말로 설명**하고, 코드를 **AI 없이 직접** 쓴다. 근거는 생성 효과(스스로 만든 답이 오래 남는다)와 인출 연습(떠올리는 과정이 학습이다). 붙여 넣은 코드로도 퀘스트는 통과하지만, 리밸런스가 왜 일어나는지는 남지 않는다.
+
+### 세 가지 화면
+
+| 화면 | 역할 |
+|---|---|
+| **가이드** (이 사이트) | 개념, 그림, "Why this way? / Other options", 책 이후 바뀐 것, 공식 문서 |
+| **코드** | `levels/<level>/`의 시작 코드. `TODO`는 답 대신 질문 |
+| **`quest` CLI** | `status`, `show`, `check`, `hint`, `pledge`, `doctor`, `reset` |
+
+가이드를 Codespace 밖에 두어 읽는 시간에는 무료 코어시간을 쓰지 않게 한다.
+
+### 레벨 하나의 흐름
+
+1. **읽기**: 책의 해당 장과 가이드
+2. **예측**: 레벨의 `NOTES.md`에 예상을 쓴다. 쓰기 전에는 `quest check`가 실행되지 않는다
+3. **관찰**: 튜토리얼
+4. **구현**: `TODO` 채우기
+5. **검증**: `quest check`가 SLO로 채점
+6. **보스전**: 장애가 있는 상태에서 같은 일
+7. **회고**: 퀴즈와 회고 노트
+
+### 스캐폴드를 점점 걷어 낸다
+
+| 단계 | 주는 것 | 학습자가 쓰는 것 |
+|---|---|---|
+| Act 1 | `TODO`가 있는 동작하는 뼈대 | 빠진 부분 |
+| Act 2~3 | 인터페이스와 수용 기준 | 구조와 구현 |
+| Act 4~5 | 요구 사항과 SLO | 전부 |
+
+### 힌트 사다리
+
+`quest hint`가 한 단계씩 연다(단계마다 감점): **개념**(무엇을 생각할지) → **문서**(공식 문서, KIP, 클라이언트 API의 위치) → **의사코드**(구조만, 코드는 없음). 참고 구현은 `solutions` 브랜치에 있고 통과한 뒤 비교한다.
+
+### AI 끄기
+
+devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않는다. 학습자가 다시 켤 수 있으므로 강제가 아니라 **선언**이다. `quest pledge`가 "AI 없이" 배지로 남긴다.
+
+## 8. 결정 기록
+
+| 결정 | 선택 | 다른 선택지와 버린 이유 |
+|---|---|---|
+| 실행 환경 | GitHub Codespaces | 로컬 Docker(설치·OS 차이로 첫 퀘스트 전에 이탈, 작은 노트북엔 무거움) / Gitpod, Coder(저장소와의 거리는 Codespaces가 가장 짧음) / Killercoda, iximiuz Labs, Instruqt(가이드와 환경이 붙어 있지만 플랫폼 종속, 장시간 다중 컨테이너 실습 제약) / 관리형 Kafka(브로커를 죽여 볼 수 없음) |
+| 클러스터 | k3s (k3d) + Strimzi | Docker Compose(포트 프록시 때문에 장애가 불공정, 운영 방식과도 다름) / kind(비슷하지만 k3d가 더 가벼움) |
+| 가이드 | `docs/` Markdown을 MkDocs Material로 공개 + `quest` CLI | 저장소 Markdown만(진행도·검사 없음) / VS Code 확장·CodeTour(만드는 비용 큼, 웹에서 못 읽음) / 노트북(장시간 실행되는 Kafka 프로세스와 안 맞음) |
+| 도구 언어 | Go (franz-go) | Python(읽기 쉽지만 생성기가 병목이 될 수 있음) / Java(생태계 표준이지만 단일 바이너리 배포가 번거로움) |
+| 학습자 언어 | Go 먼저 | Python, Java 시작 코드는 나중에. Share Group은 Java 클라이언트 필요 |
+| 컨슈머 채점 저장소 | PostgreSQL | 출력 토픽(멱등 싱크라는 교훈이 사라짐) / SQLite(프로세스 간 공유 불가) |
+| 실습 방식 | 스캐폴드 점진 제거, 힌트 사다리, AI 끄기 | 빈 저장소(초반 이탈) / 완성 코드 읽기(이해한 착각) / AI 허용(퀘스트는 통과해도 개념이 남지 않음) |
+
+## 기술 기준 (2026-12)
+
+| 영역 | 선택 | 메모 |
+|---|---|---|
+| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft 전용 | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 이 업그레이드를 Act 5 퀘스트로 쓴다 |
+| 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
+| 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). 완전한 지원은 Java 클라이언트, 트랜잭션은 아직 미지원 |
+| 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
+| 스키마 | Confluent Schema Registry. Avro 먼저, 다음 Protobuf | Avro가 Iceberg 매핑이 가장 깔끔 |
+| 레이크하우스 | Apache Iceberg(v2 테이블, v3 `variant`는 심화) + Lakekeeper + MinIO | 대안 카탈로그: Apache Polaris |
+| Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트) | Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
+| 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |
+| CDC | Debezium (PostgreSQL) | PostgreSQL은 이미 `wal_level=logical`로 실행 중 |
+| 조회 | Iceberg REST 카탈로그에 붙인 DuckDB | 확장이 experimental이라 버전 고정 |
+| 도구와 시작 코드의 클라이언트 | franz-go | 순수 Go, 기본 멱등, 트랜잭션, Schema Registry(`pkg/sr`) |
+
+### 출처
+
+영어판 [Sources](../design.md#sources)와 같다.
