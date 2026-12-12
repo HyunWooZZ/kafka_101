@@ -114,6 +114,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "schema_check" {
 		return r.runSchemaCheck(ctx, q, bin)
 	}
+	if run.Kind == "cdc" {
+		return r.runCDC(ctx, q, runDir)
+	}
 	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
 		return false, nil, err
 	}
@@ -129,6 +132,8 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runConnector(ctx, q, runDir)
 	case "maintenance":
 		return r.runMaintenance(ctx, q, bin, runDir)
+	case "outbox":
+		return r.runOutbox(ctx, q, bin, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
 }

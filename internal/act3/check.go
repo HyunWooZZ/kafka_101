@@ -16,6 +16,7 @@ import (
 var SLINames = []string{
 	"lost_rows", "duplicate_rows", "freshness_seconds", "missing_columns", "wrong_partitioning",
 	"max_files_per_partition", "snapshots", "failed_job_runs",
+	"mismatched_keys", "retained_wal_mb",
 }
 
 // TableReport compares a table with the events the game servers sent.

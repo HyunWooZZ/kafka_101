@@ -1,0 +1,39 @@
+# Debezium's PostgreSQL source for the players table of the lab's studio
+# database. quest applies it (with players-changelog.yaml) for L11-2 and
+# L11-4. Docs: https://debezium.io/documentation/reference/stable/connectors/postgresql.html
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: players-source
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: postgres
+    database.port: 5432
+    database.user: studio
+    database.password: studio
+    database.dbname: studio
+
+    # Topics are <topic.prefix>.<schema>.<table>: cdc.public.players.
+    topic.prefix: cdc
+    table.include.list: public.players
+
+    # pgoutput is PostgreSQL's built-in logical decoding plugin. The slot
+    # remembers how far this connector has read; the publication says which
+    # tables it receives.
+    plugin.name: pgoutput
+    slot.name: players
+    publication.name: players
+    publication.autocreate.mode: filtered
+
+    key.converter: io.confluent.connect.avro.AvroConverter
+    key.converter.schema.registry.url: http://schema-registry:8081
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: http://schema-registry:8081
+
+    # TODO(L11-4): the database is busy with tables this connector does not
+    # read. What does the replication slot keep meanwhile, and how can the
+    # connector move it forward? (A table debezium_heartbeat(id, ts) exists.)

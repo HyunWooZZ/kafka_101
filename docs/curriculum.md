@@ -68,7 +68,7 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 - **Referee**: decodes through the registry, compares a DLQ with the ledger's poison records, and grades which schema registrations succeeded.
 - **Chaos**: `kill_registry`.
 
-## Act 3 · Into the lakehouse: Kafka to Iceberg (L9-L10 playable)
+## Act 3 · Into the lakehouse: Kafka to Iceberg ✅ playable
 
 The book's chapter 9 (data pipelines, Kafka Connect), updated: today streaming data mostly lands in lakehouse tables.
 
@@ -101,7 +101,7 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 
 - 🟢 **Snapshot, then stream**: start Debezium on the lab's `studio` database, watch the initial snapshot and then live changes, including deletes and their tombstones.
 - 🔵 **The changelog table**: land every change in an append-only Iceberg table and query "latest row per key" with a DuckDB view. Graded on the view matching the source table.
-- 🔵 **Upserts**: land the same changes as upserts (equality deletes), so the table itself matches the source. Compare both tables' files and query cost, and connect it to L10's compaction.
+- ➡️ **Upserts** moved to Act 4 (L13): the Apache Iceberg sink has no upsert mode yet (checked with 1.12), and Flink writes Iceberg upserts natively.
 - 🔵 **The outbox (Java)**: write the purchase service that saves an order and its event in one database transaction, and route the event with Debezium's outbox event router. Graded like L5: every purchase exactly once in `game.purchases`, nothing for rolled-back orders.
 - 💀 **The slot that ate the disk**: the connector is paused during a write burst, the replication slot keeps WAL, and the database's small volume fills. Detect it (slot lag), recover without losing changes, and decide on `max_slot_wal_keep_size` versus heartbeats.
 - 🧠 Why not just poll the table with `updated_at`? What do you lose?

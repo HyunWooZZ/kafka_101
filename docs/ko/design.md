@@ -243,7 +243,7 @@ Act 3은 Kafka 데이터를 Apache Iceberg에 적재한다. 레벨 계획은 [�
 | Kafka Connect | Strimzi `KafkaConnect` 워커 하나. Iceberg Sink(`org.apache.iceberg:iceberg-kafka-connect` 1.12)와 PostgreSQL용 Debezium | Iceberg는 커넥터 런타임 zip을 아직 배포하지 않지만 커넥터 jar는 Maven Central에 있다. 이미지는 Dockerfile로 빌드해 `k3d image import`로 넣으므로 랩과 CI 모두 레지스트리가 필요 없다. 만들면서 알게 된 두 가지: Parquet 테이블이라도 플러그인에 `iceberg-orc`가 있어야 한다(없으면 Iceberg가 generic writer를 하나도 등록하지 못해 모든 커밋이 빈다). 컨트롤 토픽 컨슈머에는 `iceberg.kafka.group.protocol=consumer`가 필요하다(`poll(0)`로 폴링하는 classic 컨슈머는 그룹 합류를 끝내지 못한다) |
 | 학습자 조회 | REST 카탈로그에 붙인 DuckDB CLI(2.0, iceberg 확장). `make duckdb`, `scripts/lake.sql` | 학습자가 실행할 때만 돈다. Lakekeeper는 클라이언트에 클러스터 안 엔드포인트 `http://rustfs:9000`을 주므로, Codespace의 도구는 자기 키로 `localhost:30900`에서 파일을 읽는다(`ACCESS_DELEGATION_MODE 'none'`) |
 | 컴팩션 | 둘 다: Iceberg core API로 학습자가 짜는 Java 잡(`expireSnapshots`, `rewriteManifests`, `newRewrite`로 데이터 컴팩션), 그다음 Spark(`rewrite_data_files`)로 같은 일 | 한 번 직접 짜 보면 매니페스트, 스냅샷, 커밋 충돌을 이해한다. 이어서 Spark를 돌리면 현업에서 쓰는 도구와 그 비용이 보인다 |
-| CDC → Iceberg | 둘 다: append-only 변경 로그 테이블과 "최신 행" 뷰, 그리고 equality delete로 하는 upsert | 변경 로그는 튼튼한 bronze 패턴이고, upsert는 delete 파일을 대가로 테이블을 원천과 같게 유지한다. Apache판 sink의 upsert 지원이 준비되지 않았다면 L11의 upsert 퀘스트는 Act 4(Flink)로 옮긴다 |
+| CDC → Iceberg | L11은 append-only 변경 로그 테이블과 "최신 행" 뷰, equality delete로 하는 upsert는 Act 4 | 변경 로그는 튼튼한 bronze 패턴이다. Apache Iceberg Sink 1.12에는 upsert 모드가 없어서(L11을 만들며 확인) upsert는 이를 직접 지원하는 Flink와 함께 다룬다 |
 | 채점 | Go referee가 iceberg-go(v0.8: REST 카탈로그, Arrow로 스캔)로 카탈로그를 통해 테이블을 읽어 ledger나 원천 DB와 비교 | Act 1, 2처럼 referee에 JVM이 없다 |
 
 ### 메모리

@@ -1,0 +1,34 @@
+# Debezium's source for the purchase service's outbox table (L11-3). quest
+# applies it before your service runs.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: outbox-source
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: postgres
+    database.port: 5432
+    database.user: studio
+    database.password: studio
+    database.dbname: studio
+    topic.prefix: outbox
+    table.include.list: public.outbox
+    plugin.name: pgoutput
+    slot.name: outbox
+    publication.name: outbox
+    publication.autocreate.mode: filtered
+    # Outbox rows are inserted, never deleted by the service.
+    tombstones.on.delete: false
+
+    # The payload column already holds the event's JSON: pass it on as is.
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: org.apache.kafka.connect.storage.StringConverter
+
+    # TODO(L11-3): as it is, every outbox row becomes a change event in
+    # outbox.public.outbox. Route each row to the topic its aggregatetype
+    # names (purchase -> game.purchases), with the payload as the value.
+    # Docs: https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html
