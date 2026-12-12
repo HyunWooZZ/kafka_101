@@ -4,12 +4,17 @@
 #
 #   scripts/ci-levels.sh <base-ref> [head-ref]   levels affected by base..head
 #   scripts/ci-levels.sh --list <a,b|all>         named levels, checked to exist
+#   scripts/ci-levels.sh --files < paths          levels affected by these changed
+#                                                 paths (one per line); for tests
 #
 # Rules for a changed file:
 #   levels/<L>/... or docs/levels/<L>.md     verify level L
 #   other docs, *.md, mkdocs.yml, the docs   nothing (the docs workflow builds them)
 #   workflow, .devcontainer/, LICENSE,
-#   contribution checks and their hooks
+#   contribution checks and their hooks,
+#   this script and its test                  nothing (the plan job runs this
+#                                             script on every pull request, and
+#                                             the test job runs its test)
 #   anything else (internal/, cmd/, pkg/,    every level: shared code and the
 #   k8s/, scripts/, go.mod, Makefile, ...)   cluster can break any of them
 # An empty or unknown base (a new branch) also means every level.
@@ -39,6 +44,42 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
+# classify reads changed paths on stdin and prints the levels to play.
+classify() {
+  local picked=() f l
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in
+      levels/*)
+        l="${f#levels/}"; picked+=("${l%%/*}") ;;
+      docs/levels/*.md)
+        l="${f#docs/levels/}"; picked+=("${l%.md}") ;;
+      docs/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
+        ;;
+      .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
+        ;;
+      scripts/ci-levels.sh | scripts/ci-levels_test.sh)
+        ;;
+      *)
+        echo "$f is shared: verifying every level" >&2
+        json "${ALL[@]}"
+        return ;;
+    esac
+  done
+
+  # A deleted level has nothing left to verify.
+  local existing=()
+  for l in ${picked[@]+"${picked[@]}"}; do
+    [ -d "$ROOT/levels/$l" ] && existing+=("$l")
+  done
+  json ${existing[@]+"${existing[@]}"}
+}
+
+if [ "${1:-}" = "--files" ]; then
+  classify
+  exit 0
+fi
+
 base="${1:-}"
 head="${2:-HEAD}"
 if [ -z "$base" ] || ! git -C "$ROOT" cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -46,28 +87,4 @@ if [ -z "$base" ] || ! git -C "$ROOT" cat-file -e "$base^{commit}" 2>/dev/null; 
   json "${ALL[@]}"
   exit 0
 fi
-
-picked=()
-while IFS= read -r f; do
-  case "$f" in
-    levels/*)
-      l="${f#levels/}"; picked+=("${l%%/*}") ;;
-    docs/levels/*.md)
-      l="${f#docs/levels/}"; picked+=("${l%.md}") ;;
-    docs/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
-      ;;
-    .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
-      ;;
-    *)
-      echo "$f is shared: verifying every level" >&2
-      json "${ALL[@]}"
-      exit 0 ;;
-  esac
-done < <(git -C "$ROOT" diff --name-only "$base" "$head")
-
-# A deleted level has nothing left to verify.
-existing=()
-for l in ${picked[@]+"${picked[@]}"}; do
-  [ -d "$ROOT/levels/$l" ] && existing+=("$l")
-done
-json ${existing[@]+"${existing[@]}"}
+git -C "$ROOT" diff --name-only "$base" "$head" | classify
