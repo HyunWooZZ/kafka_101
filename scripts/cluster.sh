@@ -77,12 +77,19 @@ start() {
   esac
 }
 
-# wait_for_url waits up to a minute for url to answer through its NodePort.
+# wait_for_url waits up to two minutes until url has answered through its
+# NodePort three seconds in a row. A freshly restarted pod can answer once
+# and then drop connections for a moment while it settles.
 wait_for_url() {
-  local deadline=$((SECONDS + 60))
-  until curl -sSf -o /dev/null "$1" 2>/dev/null; do
+  local deadline=$((SECONDS + 120)) ok=0
+  while (( ok < 3 )); do
+    if curl -sSf -o /dev/null "$1" 2>/dev/null; then
+      ok=$((ok + 1))
+    else
+      ok=0
+    fi
     if (( SECONDS > deadline )); then
-      echo "$1 does not answer after a minute. Try: make status" >&2
+      echo "$1 does not answer steadily after two minutes. Try: make status" >&2
       return 1
     fi
     sleep 1

@@ -14,7 +14,25 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"kafka101/internal/ledger"
+	"kafka101/internal/sim"
 )
+
+// Decode parses a record value into a game event.
+type Decode func(ctx context.Context, value []byte) (sim.Event, error)
+
+// JSON decodes Act 1's JSON events. A nil Decode means JSON.
+func JSON(_ context.Context, value []byte) (sim.Event, error) {
+	var ev sim.Event
+	err := json.Unmarshal(value, &ev)
+	return ev, err
+}
+
+func orJSON(d Decode) Decode {
+	if d == nil {
+		return JSON
+	}
+	return d
+}
 
 // Report holds raw counts plus the SLI values derived from them. SLI names
 // are the keys quests use in their SLO definitions.
@@ -34,6 +52,7 @@ type Report struct {
 var SLINames = []string{
 	"lost_events", "duplicate_events", "unparseable_events", "delivered_ratio",
 	"latency_p50_ms", "latency_p99_ms", "latency_max_ms", "unexpected_records",
+	"wrong_subject_records",
 }
 
 // PartitionStats shows where latency came from: a slow partition usually
@@ -49,15 +68,17 @@ type PartitionStats struct {
 // CheckTopic reads topic from the beginning up to its current end, with
 // read_committed isolation, and compares it with the ledger rows that keep
 // accepts (all rows if keep is nil). Records whose event is not expected are
-// counted as Unknown. The topic should use LogAppendTime so record timestamps
-// are the moment Kafka stored the record.
-func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool) (Report, error) {
-	return CheckTopicFrom(ctx, brokers, topic, ledgerPath, keep, nil)
+// counted as Unknown, records decode cannot parse as Unparseable. The topic
+// should use LogAppendTime so record timestamps are the moment Kafka stored
+// the record.
+func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool, decode Decode) (Report, error) {
+	return CheckTopicFrom(ctx, brokers, topic, ledgerPath, keep, nil, decode)
 }
 
 // CheckTopicFrom is CheckTopic reading each partition from its offset in
 // from, for topics that already held records before the ledger started.
-func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool, from map[int32]int64) (Report, error) {
+func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool, from map[int32]int64, decode Decode) (Report, error) {
+	decode = orJSON(decode)
 	rows, err := ledger.Read(ledgerPath)
 	if err != nil {
 		return Report{}, fmt.Errorf("read ledger: %w", err)
@@ -89,11 +110,8 @@ func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath str
 	rep := Report{Expected: len(expected)}
 	err = ReadTopicFrom(ctx, brokers, topic, from, func(r *kgo.Record) {
 		rep.Records++
-		var v struct {
-			EventID   string    `json:"event_id"`
-			EventTime time.Time `json:"event_time"`
-		}
-		if json.Unmarshal(r.Value, &v) != nil || v.EventID == "" {
+		v, err := decode(ctx, r.Value)
+		if err != nil || v.EventID == "" {
 			rep.Unparseable++
 			return
 		}

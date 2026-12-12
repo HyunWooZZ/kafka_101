@@ -74,6 +74,15 @@ type Run struct {
 	Rate    float64   `yaml:"rate"`
 	Seed    int64     `yaml:"seed"`
 	Timeout Duration  `yaml:"timeout"`
+	// Format is the encoding of game events: "json" (the default) or "avro".
+	// With avro, programs also get -registry, the topic's value subject is
+	// reset before the run, and the referee decodes through the registry.
+	Format string `yaml:"format"`
+	// SchemaVersions are registered before traffic starts (avro only); the
+	// first one is the version written at the start. Defaults to [1].
+	SchemaVersions []int `yaml:"schema_versions"`
+	// PoisonRatio is the share of records a careful consumer must not apply.
+	PoisonRatio float64 `yaml:"poison_ratio"`
 
 	// Consumer runs only.
 	Instances int    `yaml:"instances"`
@@ -146,7 +155,7 @@ type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
-	// add_partitions, kill_registry.
+	// add_partitions, kill_registry, schema_version.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
@@ -154,6 +163,18 @@ type ChaosStep struct {
 	Brokers []int32 `yaml:"brokers"`
 	// Partitions is the new partition count for add_partitions.
 	Partitions int `yaml:"partitions"`
+	// Version is the schema version game servers write from now on, for
+	// schema_version.
+	Version int `yaml:"version"`
+}
+
+func (r *Run) avro() bool { return r.Format == "avro" }
+
+func (r *Run) versions() []int {
+	if len(r.SchemaVersions) == 0 {
+		return []int{1}
+	}
+	return r.SchemaVersions
 }
 
 type Duration struct{ time.Duration }

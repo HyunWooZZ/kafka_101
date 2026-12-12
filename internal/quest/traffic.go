@@ -12,18 +12,37 @@ import (
 	"kafka101/internal/chaos"
 	"kafka101/internal/gen"
 	"kafka101/internal/ledger"
+	"kafka101/internal/schema"
 	"kafka101/internal/sim"
 	"kafka101/internal/sink"
 )
 
+// newBoard holds the game servers' dials for one run; chaos steps turn them.
+func newBoard(run *Run) (*chaos.Board, error) {
+	return chaos.NewBoard(chaos.Dials{
+		Rate:           run.Rate,
+		SchemaVersion:  run.versions()[0],
+		DuplicateRatio: run.DuplicateRatio,
+		PoisonRatio:    run.PoisonRatio,
+	})
+}
+
 // produceTraffic plays the game servers for consumer-side quests: it writes
 // events to the topic reliably (idempotent, acks=all) and records every
 // acknowledged one in the ledger.
-func produceTraffic(ctx context.Context, brokers []string, topic string, run *Run, ledgerPath string) error {
-	d := chaos.Dials{Rate: run.Rate, SchemaVersion: 1, DuplicateRatio: run.DuplicateRatio}
-	board, err := chaos.NewBoard(d)
-	if err != nil {
-		return err
+func produceTraffic(ctx context.Context, brokers []string, topic string, run *Run, board *chaos.Board, ledgerPath string) error {
+	var enc gen.Encoding = gen.JSON{}
+	if run.avro() {
+		e, err := schema.NewEncoder(RegistryURL, schema.Subject(topic))
+		if err != nil {
+			return err
+		}
+		// Up front, so a registry outage later in the run does not stop the
+		// game servers.
+		if err := e.Register(ctx, run.versions()...); err != nil {
+			return err
+		}
+		enc = e
 	}
 	k, err := sink.NewKafka(brokers, topic)
 	if err != nil {
@@ -35,6 +54,7 @@ func produceTraffic(ctx context.Context, brokers []string, topic string, run *Ru
 		return err
 	}
 	g := gen.New(sim.NewWorld(run.Seed, 10000, 8), board, k, lw)
+	g.Encoding = enc
 	g.Run(ctx, run.Events)
 	cerr := k.Close() // waits for every ack, so the ledger is complete
 	if err := lw.Close(); err != nil {

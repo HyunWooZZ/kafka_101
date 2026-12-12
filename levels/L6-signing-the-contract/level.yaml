@@ -1,0 +1,169 @@
+id: L6
+act: 2
+title: Signing the Contract
+book: "Ch. 3 Kafka Producers: Serializers (Avro, Schema Registry)"
+guide: docs/levels/L6-signing-the-contract.md
+notes: NOTES.md
+needs: [schema-registry]
+
+sla: |
+  Our promise to analytics and finance, who read game.events:
+  - Every event in game.events is Avro with a schema registered under game.events-value,
+    so any team can read it without asking us what the bytes mean.
+  - A schema change never stops the live-ops dashboard: player stats stay exact, and it
+    catches up within 60 seconds of the last event, even if Schema Registry is down for a while.
+
+quests:
+  - id: L6-1
+    type: tutorial
+    title: Read the bytes
+    points: 10
+    goal: |
+      Produce a few Avro events with loggen, look at what the registry stored, and read one
+      record's bytes: magic byte, schema ID, Avro body. Compare its size with the JSON event, and
+      Avro with Protobuf and JSON Schema. Commands and a comparison table are in the guide.
+    predict: ["L6-1 Prediction"]
+    answer: ["L6-1 Observation"]
+    review: |
+      A record in the Confluent wire format is: magic byte 0, a 4-byte big-endian schema ID, then
+      the body. The schema itself is not in the record, which is why Avro records are small, and why
+      every reader needs the registry (or a cache of it) to read them.
+      Avro bodies carry no field names or tags, only values in schema order. Protobuf carries field
+      numbers; JSON carries names. That is the trade between size and self-description.
+
+  - id: L6-2
+    type: mission
+    title: Ship Avro
+    points: 30
+    goal: |
+      Fill in the TODO(L6-2) items in levels/L6-signing-the-contract/shipper/main.go: register
+      schema v1 under game.events-value and write every event in the Confluent wire format.
+    predict: ["L6-2 Prediction"]
+    run:
+      program: ./levels/L6-signing-the-contract/shipper
+      format: avro
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+          message.timestamp.type: LogAppendTime
+      events: 30000
+      rate: 3000
+      seed: 61
+      timeout: 60s
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Every event must reach the topic, as in L2.
+      - sli: unparseable_events
+        op: "<="
+        target: 0
+        unit: records
+        why: The SLA says any team can read every record through the registry.
+      - sli: wrong_subject_records
+        op: "<="
+        target: 0
+        unit: records
+        why: Readers and compatibility checks look for game.events-value (TopicNameStrategy).
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Changing the format must not break what L2 fixed.
+    hints:
+      - "A record in the Confluent wire format starts with 5 bytes before the Avro body. Which ones, and where does the second part come from?"
+      - "franz-go's registry client: sr.NewClient and Client.CreateSchema (https://pkg.go.dev/github.com/twmb/franz-go/pkg/sr#Client.CreateSchema); the subject name strategies: https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html#subject-name-strategy"
+      - "Pseudocode: at startup, register the v1 schema under <topic>-value once and keep its ID -> per event: decode the JSON, convert, avro.Marshal with the v1 schema -> prepend 0 and the ID (big-endian, 4 bytes) -> produce."
+    review: |
+      Producers register (or look up) a schema once and then write only its ID. TopicNameStrategy
+      ties a topic to one subject, so compatibility rules apply per topic. Confluent's serializers
+      register automatically by default; many teams turn that off in production and register
+      schemas from CI instead (L7).
+
+  - id: L6-3
+    type: boss
+    title: The contract changes mid-match
+    points: 50
+    goal: |
+      The game servers switch from schema v1 to v2 (a platform field, default "unknown") in the
+      middle of the run, and Schema Registry crashes right before. Fill in the TODO(L6-3) items in
+      levels/L6-signing-the-contract/consumer/main.go: player_stats must stay exact, and
+      player_platform must hold each player's platform as a reader with schema v2 sees it.
+    predict: ["L6-3 Prediction"]
+    answer: ["L6-3 Retrospective"]
+    run:
+      kind: consumer
+      program: ./levels/L6-signing-the-contract/consumer
+      format: avro
+      schema_versions: [1, 2]
+      instances: 3
+      group: live-ops
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 30000
+      rate: 2000
+      seed: 62
+      drain_timeout: 90s
+      timeout: 180s
+    # Steps run in order: the registry is already gone when v2 records appear.
+    chaos:
+      - at: 5s
+        action: kill_registry
+      - at: 5s
+        action: schema_version
+        version: 2
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: The SLA says player stats stay exact. A skipped record is a lost purchase.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Retrying must not apply an event twice.
+      - sli: wrong_platform
+        op: "<="
+        target: 0
+        unit: players
+        why: Readers of v2 see "unknown" for v1 events, never an empty string.
+      - sli: drain_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA's "catches up within 60 seconds", registry outage included.
+    hints:
+      - "Records written with v1 and v2 carry different schema IDs. When does your consumer first need the v2 schema, and what is running at that moment?"
+      - "Avro schema resolution, reader versus writer schema: https://avro.apache.org/docs/1.12.0/specification/#schema-resolution and hamba/avro's SchemaCompatibility.Resolve: https://pkg.go.dev/github.com/hamba/avro/v2#SchemaCompatibility.Resolve"
+      - "Pseudocode: cache resolved schemas by ID -> on a miss, fetch by ID and retry with backoff until it works (do not skip, do not exit) -> resolve(reader=v2, writer=fetched) -> unmarshal."
+    review: |
+      A consumer needs the writer's schema to read a record, and wants the result in its own
+      reader schema: Avro resolution fills fields the writer did not have from the reader's
+      defaults. Schemas never change for an ID, so cache them forever: once warm, a consumer reads
+      on through a registry outage, and only a new ID has to wait. Waiting, not skipping, is what
+      keeps the stats exact; a skipped record is data loss with a log line.
+
+  - id: L6-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L6-4 Quiz 1", "L6-4 Quiz 2", "L6-4 Quiz 3"]
+    review: |
+      1. BACKWARD: new readers read old data, so upgrade consumers first. FORWARD: old readers read
+         new data, so upgrade producers first. FULL: both, in any order.
+      2. Without TRANSITIVE, a new schema is checked against the latest version only. Data written
+         with older versions may still be in the topic (retention, compaction, replays), and a chain
+         of individually compatible steps can end incompatible with them.
+      3. Avro: smallest, no tags, needs the writer schema, maps cleanly to tables (Iceberg).
+         Protobuf: tags make evolution forgiving, strong codegen, popular for RPC.
+         JSON Schema: human-readable, largest, weakest evolution rules.

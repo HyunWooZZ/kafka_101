@@ -177,7 +177,7 @@ func (r *Runner) inspectFixTopic(ctx context.Context, in *Inspect, runDir string
 		return nil, true, nil
 	}
 
-	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, in.Topic.Name, ledgerPath, nil)
+	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, in.Topic.Name, ledgerPath, nil, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -209,7 +209,11 @@ func (r *Runner) prepareTraffic(ctx context.Context, in *Inspect, topic TopicSpe
 	}
 	ledgerPath := filepath.Join(runDir, "ledger.csv")
 	run := &Run{Events: in.Events, Rate: in.Rate, Seed: in.Seed}
-	if err := produceTraffic(ctx, r.Cluster.Brokers, topic.Name, run, ledgerPath); err != nil {
+	board, err := newBoard(run)
+	if err != nil {
+		return "", err
+	}
+	if err := produceTraffic(ctx, r.Cluster.Brokers, topic.Name, run, board, ledgerPath); err != nil {
 		return "", err
 	}
 	rows, err := ledger.Read(ledgerPath)

@@ -2,7 +2,6 @@ package referee
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -27,7 +26,7 @@ const PlayerStatsSchema = `CREATE TABLE player_stats (
 // ConsumerSLINames lists the SLIs consumer quests can use.
 var ConsumerSLINames = []string{
 	"missing_effects", "duplicate_effects", "max_lag_records", "drain_seconds",
-	"max_partition_stall_seconds", "wrong_player_status",
+	"max_partition_stall_seconds", "wrong_player_status", "wrong_platform",
 }
 
 type stats struct{ purchases, spent, matches, wins int64 }
@@ -41,28 +40,42 @@ type EffectsReport struct {
 	MissingEffects   int64
 	DuplicateEffects int64
 	Sample           []string
+	// Platforms is each player's platform as a reader with schema v2 sees
+	// it: the default, "unknown", until one of the player's events carries
+	// it.
+	Platforms map[string]string
 }
 
-// CheckEffects reads every event in topic (only those in the ledger count)
-// and compares the expected per-player stats with the player_stats table.
-func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath string, db *pgx.Conn) (EffectsReport, error) {
+// CheckEffects reads every event in topic (only those in the ledger count,
+// and poison never does) and compares the expected per-player stats with the
+// player_stats table.
+func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath string, decode Decode, db *pgx.Conn) (EffectsReport, error) {
+	decode = orJSON(decode)
 	rows, err := ledger.Read(ledgerPath)
 	if err != nil {
 		return EffectsReport{}, fmt.Errorf("read ledger: %w", err)
 	}
 	inLedger := make(map[string]bool, len(rows))
 	for _, r := range rows {
-		inLedger[r.EventID] = true
+		if r.Kind != ledger.Poison {
+			inLedger[r.EventID] = true
+		}
 	}
 
 	want := map[string]*stats{}
+	platforms := map[string]string{}
 	seen := map[string]bool{}
 	err = ReadTopic(ctx, brokers, topic, func(r *kgo.Record) {
-		var ev sim.Event
-		if json.Unmarshal(r.Value, &ev) != nil || !inLedger[ev.EventID] || seen[ev.EventID] {
+		ev, err := decode(ctx, r.Value)
+		if err != nil || !inLedger[ev.EventID] || seen[ev.EventID] {
 			return
 		}
 		seen[ev.EventID] = true
+		if ev.Platform != "" {
+			platforms[ev.PlayerID] = ev.Platform
+		} else if _, ok := platforms[ev.PlayerID]; !ok {
+			platforms[ev.PlayerID] = "unknown"
+		}
 		s := want[ev.PlayerID]
 		if s == nil {
 			s = &stats{}
@@ -102,7 +115,7 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 		return EffectsReport{}, err
 	}
 
-	rep := EffectsReport{Events: len(seen), Players: len(want)}
+	rep := EffectsReport{Events: len(seen), Players: len(want), Platforms: platforms}
 	compare := func(id string, w, g *stats) {
 		var miss, dup int64
 		for _, d := range [][2]int64{{w.purchases, g.purchases}, {w.matches, g.matches}, {w.wins, g.wins}} {

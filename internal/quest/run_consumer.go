@@ -34,6 +34,7 @@ func resetDatabase(ctx context.Context) error {
 		"CREATE SCHEMA public",
 		referee.PlayerStatsSchema,
 		referee.PlayerStatusSchema,
+		referee.PlayerPlatformSchema,
 	} {
 		if _, err := conn.Exec(ctx, stmt); err != nil {
 			return fmt.Errorf("%s: %w", stmt, err)
@@ -74,11 +75,18 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		if protocol != "" {
 			args = append(args, "-group-protocol", protocol)
 		}
+		if run.avro() {
+			args = append(args, "-registry", RegistryURL)
+		}
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
 		}
 		return append(args, "-db", studio.DSN)
 	})
+	board, err := newBoard(run)
+	if err != nil {
+		return false, nil, err
+	}
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
 
@@ -105,11 +113,11 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 				return
 			case <-time.After(time.Until(start.Add(step.At.Duration))):
 			}
-			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), insts)
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), insts, board)
 		}
 	}()
 
-	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, ledgerPath)
+	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, board, ledgerPath)
 	producedAt := time.Now()
 	if trafficErr != nil && runCtx.Err() == nil {
 		insts.StopAll(5 * time.Second)
@@ -141,8 +149,7 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		r.printf("⚠️  %d instance(s) ignored SIGTERM for 10s and were killed. Handle shutdown so in-flight work is committed.\n", killed)
 	}
 
-	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
 	}
 
@@ -173,7 +180,11 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 		return err
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
-	rep, err := referee.CheckEffects(ctx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, conn)
+	decode, _, err := decoder(ctx, run, run.Topic.Name)
+	if err != nil {
+		return err
+	}
+	rep, err := referee.CheckEffects(ctx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, decode, conn)
 	if err != nil {
 		return err
 	}
@@ -183,6 +194,17 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 	}
 	sli["missing_effects"] = float64(rep.MissingEffects)
 	sli["duplicate_effects"] = float64(rep.DuplicateEffects)
+	if slis["wrong_platform"] {
+		pl, err := referee.CheckPlatform(ctx, rep.Platforms, conn)
+		if err != nil {
+			return err
+		}
+		r.printf("   players %d · players with a wrong platform %d\n", pl.Players, pl.Wrong)
+		for _, s := range pl.Sample {
+			r.printf("   e.g. %s\n", s)
+		}
+		sli["wrong_platform"] = float64(pl.Wrong)
+	}
 	if !slis["wrong_player_status"] {
 		return nil
 	}
@@ -203,7 +225,11 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 func (r *Runner) gradeOutput(ctx context.Context, run *Run, ledgerPath string, sli map[string]float64) error {
 	r.printf("⚖️  Grading: comparing %s (read_committed) with the purchases sent\n", run.Output.Name)
 	purchases := func(row ledger.Row) bool { return row.EventType == string(sim.Purchase) }
-	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Output.Name, ledgerPath, purchases)
+	decode, _, err := decoder(ctx, run, run.Output.Name)
+	if err != nil {
+		return err
+	}
+	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Output.Name, ledgerPath, purchases, decode)
 	if err != nil {
 		return err
 	}
@@ -258,6 +284,10 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 	if err != nil {
 		return false, nil, err
 	}
+	board, err := newBoard(run)
+	if err != nil {
+		return false, nil, err
+	}
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
 	r.printf("🎮 Payment servers send %d events at %.0f/s into %s (acks=all, retrying until acknowledged)\n",
@@ -272,10 +302,10 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 				return
 			case <-time.After(time.Until(start.Add(step.At.Duration))):
 			}
-			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil)
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil, board)
 		}
 	}()
-	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, ledgerPath)
+	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, board, ledgerPath)
 	completed := 1.0
 	if trafficErr != nil || runCtx.Err() != nil {
 		r.printf("⏰ Traffic did not finish within %s: %v\n", run.Timeout.Duration, trafficErr)
@@ -289,14 +319,13 @@ func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool,
 		return false, nil, err
 	}
 
-	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+	if err := r.recover(ctx, run); err != nil {
 		return false, nil, err
 	}
 	r.printf("⚖️  Grading: every acknowledged event must still be in %s\n", run.Topic.Name)
 	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer refCancel()
-	rep, err := referee.CheckTopicFrom(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, from)
+	rep, err := referee.CheckTopicFrom(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, from, nil)
 	if err != nil {
 		return false, nil, err
 	}
