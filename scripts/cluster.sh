@@ -75,7 +75,8 @@ start() {
       ;;
     lakehouse) start_lakehouse ;;
     connect) start_connect ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect)" >&2; return 2 ;;
+    flink) start_flink ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink)" >&2; return 2 ;;
   esac
 }
 
@@ -129,25 +130,48 @@ start_lakehouse() {
 }
 
 # start_connect builds the Connect image (k8s/connect), loads it into k3d,
-# and starts the KafkaConnect cluster "lake". The tag is a hash of the build
-# files, so an edited Dockerfile gets a new image and an unchanged one is
-# neither rebuilt nor loaded again.
+# and starts the KafkaConnect cluster "lake".
 start_connect() {
-  local tag image
-  tag=$(cat "$ROOT"/k8s/connect/* | sha256sum | cut -c1-12)
-  image="kafka-quest/connect:$tag"
-  if ! docker image inspect "$image" >/dev/null 2>&1; then
-    echo "Building $image (the first build downloads about 300 MB)..."
-    docker build -q -t "$image" "$ROOT/k8s/connect" >/dev/null
-  fi
-  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
-    k3d image import "$image" -c "$CLUSTER"
-  fi
+  local image
+  image=$(lab_image connect 300)
   sed "s|IMAGE|$image|" "$ROOT/k8s/connect.yaml" | kubectl -n "$NS" apply -f - >/dev/null
   echo "Waiting for Kafka Connect..."
   kubectl -n "$NS" wait kafkaconnect/lake --for=condition=Ready --timeout=600s
   wait_for_url http://localhost:30083/connector-plugins
   echo "Kafka Connect is ready: http://localhost:30083"
+}
+
+# lab_image builds the image k8s/<name>/ describes, loads it into k3d, and
+# prints its name. The tag is a hash of the build files, so an edited
+# Dockerfile gets a new image and an unchanged one is neither rebuilt nor
+# loaded again. mb is the first build's download, for the message.
+lab_image() {
+  local tag image
+  tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
+  image="kafka-quest/$1:$tag"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "Building $image (the first build downloads about $2 MB)..." >&2
+    docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+  fi
+  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
+    k3d image import "$image" -c "$CLUSTER" >&2
+  fi
+  echo "$image"
+}
+
+# start_flink builds the Flink image (k8s/flink), loads it into k3d, and
+# starts the session cluster with its SQL Gateway. Checkpoints go to
+# RustFS, so the lakehouse starts first.
+start_flink() {
+  local image
+  start_lakehouse
+  image=$(lab_image flink 900)
+  sed "s|IMAGE|$image|" "$ROOT/k8s/flink.yaml" | kubectl -n "$NS" apply -f - >/dev/null
+  kubectl -n "$NS" rollout status deployment/flink-jobmanager --timeout=300s
+  kubectl -n "$NS" rollout status deployment/flink-taskmanager --timeout=300s
+  wait_for_url http://localhost:30881/config
+  wait_for_url http://localhost:30883/v3/info
+  echo "Flink is ready: http://localhost:30881 (SQL Gateway http://localhost:30883, SQL client: make flink-sql)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

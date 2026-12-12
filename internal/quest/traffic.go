@@ -26,6 +26,8 @@ func newBoard(run *Run) (*chaos.Board, error) {
 		PoisonRatio:    run.PoisonRatio,
 		OfflineRatio:   run.OfflineRatio,
 		OfflineMaxDays: run.OfflineMaxDays,
+		LateRatio:      run.LateRatio,
+		LateMaxDelayMs: run.LateMaxDelayMs,
 	})
 }
 

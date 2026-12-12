@@ -82,7 +82,7 @@ Scores: quest points minus 5 per hint (with a floor), best score kept.
 | 1 | Kafka (3 brokers, 1 dedicated KRaft controller), PostgreSQL |
 | 2 | Confluent Schema Registry |
 | 3 | RustFS, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium), Spark for one quest |
-| 4 | Flink (Flink Kubernetes Operator) |
+| 4 | Flink 2.3 session cluster with the SQL Gateway (plain Deployments; the Kubernetes operator would need Helm and cert-manager, which the Codespace does not have) |
 | 5 | Prometheus, Grafana; Strimzi upgrades and security |
 
 Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run with `scripts/cluster.sh start <component>` (by hand: `make schema-registry`). Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, RustFS, and Lakekeeper (section 10).

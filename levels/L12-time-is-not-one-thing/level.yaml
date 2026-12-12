@@ -1,0 +1,164 @@
+id: L12
+act: 4
+title: Time Is Not One Thing
+book: "Ch. 14 Stream Processing (time, windows, state), with Flink SQL"
+guide: docs/levels/L12-time-is-not-one-thing.md
+notes: NOTES.md
+needs: [flink]
+
+sla: |
+  Our promise to live ops, who watch the dashboard during events:
+  - Every 10-second window shows exactly how many events of each type happened in it
+    (by the time players did them, not when the servers' messages arrived).
+  - A window shows its right count at most 15 seconds after its last event reached Kafka.
+
+quests:
+  - id: L12-1
+    type: tutorial
+    title: Three clocks
+    points: 10
+    goal: |
+      Open the SQL client (make flink-sql), create the game_events table from
+      levels/L12-time-is-not-one-thing/sql/dashboard.sql with a watermark, and compare event_time,
+      PROCTIME(), and CURRENT_WATERMARK(event_time) on live events. Commands are in the guide.
+    predict: ["L12-1 Prediction"]
+    answer: ["L12-1 Observation"]
+    review: |
+      Event time is when it happened (in the record), processing time is when an operator sees it,
+      and the watermark is Flink's running claim "no events older than this will come". Windows
+      by event time close when the watermark passes their end; how far the watermark trails the
+      newest event is your trade between completeness and delay.
+
+  - id: L12-2
+    type: mission
+    title: Count what happened, not what arrived
+    points: 30
+    goal: |
+      Fix TODO(L12-2) in levels/L12-time-is-not-one-thing/sql/dashboard.sql. Some game servers send
+      events up to 3 seconds late; every closed window must still show the right count.
+    predict: ["L12-2 Prediction"]
+    run:
+      kind: flink
+      sql: levels/L12-time-is-not-one-thing/sql/dashboard.sql
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: dash.events_per_window
+        partitions: 3
+        replication_factor: 3
+      events: 30000
+      rate: 500
+      seed: 121
+      late_ratio: 0.2
+      late_max_delay_ms: 3000
+      window: 10s
+      grace: 15s
+      timeout: 120s
+      drain_timeout: 90s
+    slos: &dashboard_slos
+      - sli: wrong_windows
+        op: "<="
+        target: 0
+        unit: windows
+        why: Live ops makes decisions on these numbers.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: The dashboard reads window_start, event_type, and events.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: The SLA promises each window within 15 s of its last event.
+    hints:
+      - "PROCTIME() counts an event in the window it arrived in. Which column says when it happened, and what does Flink need to window by it?"
+      - "A WATERMARK declaration makes a column the table's event time, and says how long to wait for stragglers. https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/create/#watermark"
+      - "Pseudocode: WATERMARK FOR event_time AS event_time - INTERVAL 'n' SECOND, with n a bit above the latest lateness (3 s) -> TUMBLE over DESCRIPTOR(event_time)."
+    review: |
+      With a watermark, a window closes when the watermark passes its end: late events inside the
+      bound are counted, and the window is emitted once, final. The bound is a promise you make
+      about your data; events later than it are dropped (or sent to a side output in the
+      DataStream API). Too small loses data, too large delays every window.
+
+  - id: L12-3
+    type: exploration
+    title: The same in Kafka Streams
+    points: 20
+    goal: |
+      Read how Kafka Streams does the same dashboard (guide: "The same in Kafka Streams") and
+      compare it with your Flink job in NOTES.md: where the state lives, how lateness is handled
+      (grace), when results are emitted (suppress), and what you operate.
+    answer: ["L12-3 Comparison"]
+    review: |
+      Kafka Streams is a library in your service: state in local RocksDB backed by changelog
+      topics, scaling by partitions and instances, grace periods for late events, and updates
+      downstream unless you suppress them until a window closes. Flink is a cluster you submit
+      jobs to: managed state with checkpoints, SQL, watermarks across sources, and connectors to
+      more than Kafka. Choose by who operates it and how far beyond Kafka the pipeline reaches.
+
+  - id: L12-4
+    type: boss
+    title: Thirty seconds late
+    points: 50
+    goal: |
+      Ten seconds in, mobile players on bad networks join: one event in ten arrives up to 30 seconds late. Every
+      window must still end up right, and within 15 seconds of its last event. Fix TODO(L12-4).
+    predict: ["L12-4 Prediction"]
+    answer: ["L12-4 Retrospective"]
+    run:
+      kind: flink
+      sql: levels/L12-time-is-not-one-thing/sql/dashboard.sql
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: dash.events_per_window
+        partitions: 3
+        replication_factor: 3
+        configs:
+          cleanup.policy: compact
+      events: 40000
+      rate: 500
+      seed: 124
+      late_ratio: 0.2
+      late_max_delay_ms: 3000
+      window: 10s
+      grace: 15s
+      timeout: 150s
+      drain_timeout: 90s
+    chaos:
+      - at: 10s
+        action: set_dials
+        dials: {late_ratio: 0.1, late_max_delay_ms: 30000}
+    slos: *dashboard_slos
+    hints:
+      - "A watermark that waits 30 s makes every window 30 s late. A small one drops the stragglers. You cannot have both with windows that are emitted once."
+      - "Results can change: emit a count right away and correct it when a late event comes. The dashboard then needs a sink that replaces a window's earlier record: an upsert sink with a primary key. https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/connectors/table/upsert-kafka/"
+      - "Pseudocode: compute window_start yourself (event_time truncated to 10 s) -> GROUP BY window_start, event_type (an updating aggregate, no watermark) -> upsert-kafka with PRIMARY KEY (window_start, event_type) -> set table.exec.state.ttl so old windows' state expires."
+    review: |
+      This is Flink's changelog view of tables: an aggregate over an unbounded stream produces
+      updates (-U/+U), and only sinks that understand updates can take them. upsert-kafka turns
+      them into records keyed by the primary key; consumers keep the latest per key, and a
+      compacted topic keeps exactly that. The price is more records (one per change; mini-batch
+      settings trade a little delay for fewer) and state that only TTL cleans up.
+
+  - id: L12-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L12-5 Quiz 1", "L12-5 Quiz 2", "L12-5 Quiz 3"]
+    review: |
+      1. One idle partition holds the watermark back (it is the minimum over inputs), so no window
+         closes. Flink's source idleness setting (table.exec.source.idle-timeout) excludes idle
+         splits; watermark alignment keeps fast sources from running ahead.
+      2. Append-only results (windows emitted once) fit any sink, including plain Kafka topics and
+         files. Updating results need upsert or retract-aware sinks: upsert-kafka, JDBC with a key,
+         Iceberg v2 tables with a primary key.
+      3. A device clock hours ahead pushes the watermark far into the future, and every honest
+         event after it is "late" and dropped. Filter or clamp implausible timestamps before they
+         reach the watermark, and alert on them.

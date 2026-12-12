@@ -2,7 +2,7 @@ K3D_VERSION := v5.9.0
 DUCKDB_VERSION := v2.0.1
 DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status schema-registry lakehouse connect duckdb build hooks
+.PHONY: tools up down status schema-registry lakehouse connect flink flink-sql duckdb build hooks
 
 ## tools: install k3d if missing, and the DuckDB CLI into bin/ for Act 3
 ## (kubectl comes with the dev container)
@@ -36,6 +36,14 @@ lakehouse:
 ## connect: build and start Kafka Connect with the Iceberg sink and Debezium
 connect:
 	scripts/cluster.sh start connect
+
+## flink: build and start Flink with its SQL Gateway (Act 4 levels start it on their own)
+flink:
+	scripts/cluster.sh start flink
+
+## flink-sql: open the Flink SQL client, connected to the lab's SQL Gateway
+flink-sql:
+	kubectl -n kafka exec -it deploy/flink-jobmanager -c sql-gateway -- bin/sql-client.sh gateway --endpoint localhost:8083
 
 ## duckdb: open DuckDB with the lab's Iceberg catalog attached as "lake"
 duckdb: bin/duckdb

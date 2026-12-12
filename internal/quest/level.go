@@ -91,6 +91,10 @@ type Run struct {
 	// OfflineMaxDays days old (clients syncing offline play).
 	OfflineRatio   float64 `yaml:"offline_ratio"`
 	OfflineMaxDays int     `yaml:"offline_max_days"`
+	// LateRatio is the share of events the game servers hold back for up
+	// to LateMaxDelayMs before sending (out of order by event time).
+	LateRatio      float64 `yaml:"late_ratio"`
+	LateMaxDelayMs int     `yaml:"late_max_delay_ms"`
 
 	// Consumer runs only.
 	Instances int    `yaml:"instances"`
@@ -165,6 +169,14 @@ type Run struct {
 	// Outbox runs only (Act 3): the payment provider declines this share of
 	// purchases (act3.Declined); Connectors[0] is the outbox connector.
 	DeclineRatio float64 `yaml:"decline_ratio"`
+
+	// Flink runs only (Act 4): SQL is the learner's script, submitted to the
+	// SQL Gateway. The job counts events per tumbling Window of event time
+	// into Output; quest grades the windows that end Grace before the newest
+	// event.
+	SQL    string   `yaml:"sql"`
+	Window Duration `yaml:"window"`
+	Grace  Duration `yaml:"grace"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by
