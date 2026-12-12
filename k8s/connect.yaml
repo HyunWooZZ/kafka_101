@@ -11,6 +11,9 @@ apiVersion: kafka.strimzi.io/v1
 kind: KafkaConnect
 metadata:
   name: lake
+  annotations:
+    # Without it Strimzi ignores KafkaConnector resources for this cluster.
+    strimzi.io/use-connector-resources: "true"
 spec:
   image: IMAGE
   replicas: 1

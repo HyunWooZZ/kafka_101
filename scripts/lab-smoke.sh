@@ -55,10 +55,13 @@ YAML
 echo "Waiting for $N rows in lake.smoke.events..."
 deadline=$((SECONDS + 300))
 while :; do
-  rows=$(bin/duckdb -init scripts/lake.sql -noheader -csv -c "SELECT count(*) FROM lake.smoke.events" 2>/dev/null | tail -1 || true)
+  out=$(bin/duckdb -init scripts/lake.sql -noheader -csv -c "SELECT count(*) FROM lake.smoke.events" 2>&1 || true)
+  rows=$(tail -1 <<<"$out")
   [[ "$rows" == "$N" ]] && break
   if (( SECONDS > deadline )); then
-    echo "lake.smoke.events has ${rows:-no} rows after 5 minutes, want $N" >&2
+    echo "lake.smoke.events does not have $N rows after 5 minutes; DuckDB said:" >&2
+    tail -5 <<<"$out" >&2
+    kubectl -n "$NS" get kafkaconnector smoke-sink -o jsonpath='{.status.conditions}' >&2 || true
     exit 1
   fi
   sleep 5
