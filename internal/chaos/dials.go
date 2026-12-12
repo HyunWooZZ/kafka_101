@@ -27,6 +27,12 @@ type Dials struct {
 	// they land in old partitions of a table.
 	OfflineRatio   float64 `json:"offline_ratio"`
 	OfflineMaxDays int     `json:"offline_max_days"`
+	// BotRatio is the share of events that come from bots (sim.Bot players):
+	// a match they win at once. AbuseRatio is the share that comes from
+	// payment abusers (sim.Abuser players): a cheap purchase. Both groups
+	// play only through these dials while either is on.
+	BotRatio   float64 `json:"bot_ratio"`
+	AbuseRatio float64 `json:"abuse_ratio"`
 	// SchemaVersion is the game event schema to write: 2 adds platform, 3
 	// replaces amount with price (Avro only; JSON writes v2 for it).
 	SchemaVersion int  `json:"schema_version"`
@@ -43,6 +49,8 @@ func (d Dials) Validate() error {
 		"hot_key_ratio":   d.HotKeyRatio,
 		"poison_ratio":    d.PoisonRatio,
 		"offline_ratio":   d.OfflineRatio,
+		"bot_ratio":       d.BotRatio,
+		"abuse_ratio":     d.AbuseRatio,
 	} {
 		if v < 0 || v > 1 {
 			return fmt.Errorf("%s must be within [0, 1]", name)

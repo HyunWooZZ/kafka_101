@@ -1,0 +1,177 @@
+id: L14
+act: 4
+title: Strange Players
+book: "Ch. 14 Stream Processing (patterns), with Flink SQL windows and deduplication"
+guide: docs/levels/L14-strange-players.md
+notes: NOTES.md
+needs: [flink]
+
+sla: |
+  Our promise to the trust and safety team:
+  - Every bot and every payment abuser gets an alert: at least 90% of them.
+  - Alerts are trustworthy: at least 95% of the players we flag are cheaters.
+  - One alert per cheater and reason, within 20 seconds of the evidence reaching Kafka.
+
+quests:
+  - id: L14-1
+    type: tutorial
+    title: Look for outliers
+    points: 10
+    goal: |
+      Run quest check L14-2 once, then in make flink-sql count wins per player per minute and
+      purchases per player per minute. Find the players who stand out. Commands are in the guide.
+    predict: ["L14-1 Prediction"]
+    answer: ["L14-1 Observation"]
+    review: |
+      Detection starts with a distribution: most players win at most once a minute, because a
+      match takes time. Bots show up as a separate cluster far above it. A good rule sits in the
+      gap, so humans stay below and cheaters above, and how wide that gap is decides your
+      precision and recall.
+
+  - id: L14-2
+    type: mission
+    title: Bots win too fast
+    points: 30
+    goal: |
+      Fix TODO(L14-2) in levels/L14-strange-players/sql/detect.sql: alert on the bots among the
+      players, and on nobody else.
+    predict: ["L14-2 Prediction"]
+    run:
+      kind: flink
+      sql: levels/L14-strange-players/sql/detect.sql
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: alerts.players
+        partitions: 3
+        replication_factor: 3
+      events: 40000
+      rate: 500
+      seed: 141
+      bot_ratio: 0.02
+      detect_after: 5
+      timeout: 150s
+      drain_timeout: 90s
+    slos:
+      - sli: alert_precision
+        op: ">="
+        target: 0.95
+        unit: ""
+        why: Every false alert is a human banned or a support ticket.
+      - sli: alert_recall
+        op: ">="
+        target: 0.9
+        unit: ""
+        why: A bot nobody flags keeps farming.
+      - sli: alert_delay_seconds
+        op: "<="
+        target: 90
+        unit: s
+        why: For now, trust and safety reviews alerts every few minutes.
+    hints:
+      - "Run L14-1's query: how many wins per minute does a human get, and how many does a bot?"
+      - "A rule is a threshold on a count per player per window: HAVING COUNT(*) >= n, with n in the gap between humans and bots."
+      - "Pseudocode: keep the 1-minute TUMBLE over wins -> GROUP BY window, player_id -> HAVING COUNT(*) >= 5."
+    review: |
+      Precision is the share of alerts that are right, and recall is the share of cheaters you
+      caught. The threshold moves one against the other. Here the gap is wide, so a single
+      number gives both. Real fraud rules combine several signals and get tuned against labeled
+      data, which is what quest's ledger is here.
+
+  - id: L14-3
+    type: exploration
+    title: Streaming storage
+    points: 20
+    goal: |
+      Read the guide's section on Apache Fluss and streaming storage, and write in NOTES.md which
+      parts of Acts 3 and 4 it would change: the topics, the upsert tables, and the dashboards.
+    answer: ["L14-3 Comparison"]
+    review: |
+      Kafka stores logs. Lakehouse tables store snapshots. Flink holds state in between. Streaming
+      storage such as Apache Fluss stores tables with primary keys that you can also read as
+      streams, with columnar reads, lookups, and tiering to Iceberg or Paimon. It aims to remove the
+      upsert-topic and lookup-join plumbing of L12 and L13. It is young, and Kafka plus Iceberg is
+      still the common stack in 2026.
+
+  - id: L14-4
+    type: boss
+    title: Card testers
+    points: 50
+    goal: |
+      Twenty seconds in, payment abusers start buying the cheapest item again and again. Alert on
+      bots and abusers, once per cheater and reason, within 20 seconds of the evidence. Fix
+      TODO(L14-4).
+    predict: ["L14-4 Prediction"]
+    answer: ["L14-4 Retrospective"]
+    run:
+      kind: flink
+      sql: levels/L14-strange-players/sql/detect.sql
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: alerts.players
+        partitions: 3
+        replication_factor: 3
+      events: 40000
+      rate: 500
+      seed: 144
+      bot_ratio: 0.02
+      detect_after: 5
+      timeout: 150s
+      drain_timeout: 90s
+    chaos:
+      - at: 20s
+        action: set_dials
+        dials: {abuse_ratio: 0.01}
+    slos:
+      - sli: alert_precision
+        op: ">="
+        target: 0.95
+        unit: ""
+        why: Every false alert is a human banned or a support ticket.
+      - sli: alert_recall
+        op: ">="
+        target: 0.9
+        unit: ""
+        why: Abusers cost real money with every stolen card they test.
+      - sli: duplicate_alerts
+        op: "<="
+        target: 0
+        unit: alerts
+        why: An alert that repeats every few seconds trains people to ignore alerts.
+      - sli: alert_delay_seconds
+        op: "<="
+        target: 20
+        unit: s
+        why: The SLA promises alerts within 20 s.
+    hints:
+      - "A fixed minute ends up to a minute after the fifth event. Which window type moves forward in small steps but still looks at a whole minute?"
+      - "HOP (sliding) windows overlap, so the same cheater appears in many of them. Flink SQL removes duplicates with ROW_NUMBER() OVER (PARTITION BY ... ORDER BY <time attribute>) = 1, keeping the first row, which stays append-only. https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/deduplication/"
+      - "Pseudocode: WATERMARK on event_time -> HOP(event_time, slide 5 s, size 1 min) over wins and purchases -> reason by event_type -> HAVING COUNT(*) >= 5 -> ROW_NUMBER per (player_id, reason) ordered by window_time = 1."
+    review: |
+      Sliding windows trade state and duplicate results for lower delay: a 1-minute window that
+      slides every 5 s puts each event in 12 windows. Deduplication by a time attribute keeps
+      the result append-only, so a plain Kafka topic can take it. Over-aggregations (OVER ...
+      RANGE INTERVAL '1' MINUTE PRECEDING) can detect on every event, and MATCH_RECOGNIZE can
+      express sequences ("five purchases, then a refund").
+
+  - id: L14-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L14-5 Quiz 1", "L14-5 Quiz 2", "L14-5 Quiz 3"]
+    review: |
+      1. Raising the threshold raises precision and lowers recall, and lowering it does the
+         opposite. Which error costs more decides where it goes: a banned human versus a missed
+         abuser.
+      2. Tumbling windows emit once per window, late by up to the window size. Hopping windows
+         emit every slide and duplicate across overlaps. Over-aggregations emit per event and keep
+         per-key state for the range. Session windows follow activity gaps.
+      3. Cheaters adapt: they slow down to just under the threshold, or spread over many accounts.
+         Combine signals (device, payment instrument, graph of accounts), score instead of a
+         hard rule, and keep humans reviewing what the rules flag.

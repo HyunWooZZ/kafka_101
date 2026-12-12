@@ -154,6 +154,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		if run.Table != "" {
 			return r.runFlinkTable(ctx, q, runDir)
 		}
+		if run.DetectAfter > 0 {
+			return r.runFlinkAlerts(ctx, q, runDir)
+		}
 		return r.runFlinkWindows(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)

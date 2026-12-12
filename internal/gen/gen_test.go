@@ -39,6 +39,11 @@ func generate(t *testing.T, d chaos.Dials, limit int64) (*memSink, []ledger.Row)
 
 func generateWith(t *testing.T, enc Encoding, d chaos.Dials, limit int64) (*memSink, []ledger.Row) {
 	t.Helper()
+	return generateIn(t, sim.NewWorld(1, 100, 2), enc, d, limit)
+}
+
+func generateIn(t *testing.T, w *sim.World, enc Encoding, d chaos.Dials, limit int64) (*memSink, []ledger.Row) {
+	t.Helper()
 	board, err := chaos.NewBoard(d)
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +54,7 @@ func generateWith(t *testing.T, enc Encoding, d chaos.Dials, limit int64) (*memS
 		t.Fatal(err)
 	}
 	s := &memSink{}
-	g := New(sim.NewWorld(1, 100, 2), board, s, lw)
+	g := New(w, board, s, lw)
 	g.Encoding = enc
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -165,5 +170,31 @@ func TestAvro(t *testing.T) {
 	}
 	if poison < 50 || poison > 150 {
 		t.Errorf("%d poison records of 500 at ratio 0.2", poison)
+	}
+}
+
+func TestCheatersPlayOnlyThroughTheirDials(t *testing.T) {
+	// 10,000 players hold about 30 bots and 30 abusers.
+	_, rows := generateIn(t, sim.NewWorld(1, 10000, 8), JSON{}, chaos.Dials{Rate: 1000, SchemaVersion: 1, BotRatio: 0.05, AbuseRatio: 0.05}, 4000)
+	bots, abusers, wins := 0, 0, 0
+	for _, r := range rows {
+		switch sim.SuspectKind(r.Key) {
+		case sim.Bot:
+			bots++
+			if r.EventType != string(sim.MatchStart) && r.EventType != string(sim.MatchEnd) {
+				t.Fatalf("a bot sent %s", r.EventType)
+			}
+			if r.EventType == string(sim.MatchEnd) {
+				wins++
+			}
+		case sim.Abuser:
+			abusers++
+			if r.EventType != string(sim.Purchase) {
+				t.Fatalf("an abuser sent %s", r.EventType)
+			}
+		}
+	}
+	if bots == 0 || abusers == 0 || wins*2 != bots {
+		t.Fatalf("bots %d (wins %d), abusers %d", bots, wins, abusers)
 	}
 }

@@ -113,11 +113,11 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 - **Referee**: reads Iceberg tables through the catalog (iceberg-go) and compares them with the ledger or the source database.
 - **Chaos**: `kill_connect`, `pause_connector`, and a database volume that can fill.
 
-## Act 4 · Real-time dashboard: stream processing (L12-L13 playable)
+## Act 4 · Real-time dashboard: stream processing ✅ playable
 
 - **L12 Time is not one thing** (book ch. 14 + Flink SQL): event time, watermarks, windows, changelog modes. 🔵 Event-time windows with late events; 🗺️ the same in Kafka Streams; 💀 events 30 s late, solved with an updating aggregate into `upsert-kafka`. The lab adds a Flink session cluster with the SQL Gateway.
 - **L13 Guard the state** (Flink operations): checkpoints and savepoints, exactly-once sinks, backpressure, parallelism versus partitions, Flink to Iceberg upserts. 🔵 Nothing commits without checkpoints and a primary key; 🗺️ parallelism and backpressure; 💀 two TaskManager crashes with budgets for freshness and snapshots.
-- **L14 Strange players** (real-time detection): bots and payment abuse from generator v4, detected with Flink SQL, graded by precision and recall. 🗺️ What streaming storage such as Apache Fluss tries to solve.
+- **L14 Strange players** (real-time detection): bots and payment abuse from generator v4, detected with Flink SQL, graded by precision and recall. 🔵 Bots by a threshold in the gap; 🗺️ what streaming storage such as Apache Fluss tries to solve; 💀 card testers mid-run, one alert per cheater within 20 s (hopping windows and deduplication).
 
 ## Act 5 · Platform owner: operations (planned)
 
