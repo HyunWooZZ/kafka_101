@@ -37,7 +37,22 @@ Then read the level's guide here, write your prediction in the level's `NOTES.md
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |
 | `quest doctor` | Diagnose the lab environment |
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
+| `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
+
+## Grading and your record
+
+Grading happens in your Codespace: `quest check` runs your code against the cluster and grades it on the spot. Nothing is sent anywhere, and you never need to push to get a score.
+
+Your results live in `record/`: `progress.json` holds your best result per quest, and `history.jsonl` logs every check (with its SLIs), hint, and pledge, so you can see how you improved. The folder is git-ignored, so it never mixes with the course. To keep it beyond this Codespace (a Codespace is deleted after 30 days without use), save it and push it to your own repository:
+
+```bash
+quest save                                   # commits record/ only
+gh repo fork --remote && git push -u origin HEAD   # first time, if you opened the course repository
+git push                                     # afterwards
+```
+
+Commit your code and `NOTES.md` the usual way if you want to keep them too.
 
 ## Levels
 

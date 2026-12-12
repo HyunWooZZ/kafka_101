@@ -7,6 +7,7 @@
 //	quest pledge          declare a no-AI run
 //	quest doctor          diagnose the lab environment
 //	quest reset <level>   restore a level's starter code (add --notes to reset notes too)
+//	quest save            commit your record (record/) to push to your own repository
 package main
 
 import (
@@ -66,6 +67,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if prog.MovedFrom != "" {
+		fmt.Printf("📦 Moved your progress from %s to %s/. `quest save` keeps it in your own repository.\n\n",
+			rel(root, prog.MovedFrom), quest.RecordDir)
+	}
 	cmd := "status"
 	if len(args) > 0 {
 		cmd = args[0]
@@ -97,7 +102,10 @@ func run(args []string) error {
 	case "pledge":
 		prog.NoAI = true
 		fmt.Println("🧠 Pledged: you solve these quests without AI assistance. When stuck, use `quest hint` and the official docs.")
-		return prog.Save()
+		if err := prog.Save(); err != nil {
+			return err
+		}
+		return prog.Log(quest.Event{Kind: "pledge"})
 	case "check":
 		l, q, err := needID()
 		if err != nil {
@@ -125,8 +133,10 @@ func run(args []string) error {
 		}
 		fmt.Printf("↩️  %s %s restored to the last commit. Your previous files are in %s\n", l.ID, what, rel(root, backup))
 		return nil
+	case "save":
+		return save(root, prog)
 	default:
-		return fmt.Errorf("unknown command %q (status | show | check | hint | pledge | doctor | reset)", cmd)
+		return fmt.Errorf("unknown command %q (status | show | check | hint | pledge | doctor | reset | save)", cmd)
 	}
 }
 
@@ -190,7 +200,10 @@ func hint(q *quest.Quest, prog *quest.Progress) error {
 	}
 	r.HintsUsed++
 	fmt.Printf("💡 Hint %d/%d (-5 pts when you pass)\n%s\n", r.HintsUsed, len(q.Hints), strings.TrimSpace(q.Hints[r.HintsUsed-1]))
-	return prog.Save()
+	if err := prog.Save(); err != nil {
+		return err
+	}
+	return prog.Log(quest.Event{Kind: "hint", Quest: q.ID, Hint: r.HintsUsed})
 }
 
 func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) error {
@@ -225,9 +238,40 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	if err := prog.Save(); err != nil {
 		return err
 	}
+	result := "fail"
+	if passed {
+		result = "pass"
+	}
+	if err := prog.Log(quest.Event{Kind: "check", Quest: q.ID, Result: result, Score: r.Score, SLI: sli}); err != nil {
+		return err
+	}
 	if !passed {
 		return errNotPassed
 	}
+	return nil
+}
+
+// save commits the record so the learner can push it to their own
+// repository. The course repository never receives it.
+func save(root string, prog *quest.Progress) error {
+	passed := 0
+	for _, r := range prog.Quests {
+		if r.Passed {
+			passed++
+		}
+	}
+	hash, err := quest.SaveRecord(root, fmt.Sprintf("Quest record: %d pts, %d passed", prog.Total(), passed))
+	if errors.Is(err, quest.ErrNothingToSave) {
+		fmt.Println("📦 Your record has not changed since the last save.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("📦 Saved your record (%s/) in commit %s. Push it to your own repository to keep it:\n", quest.RecordDir, hash)
+	fmt.Println("     git push                                 if this repository is your fork")
+	fmt.Println("     gh repo fork --remote && git push -u origin HEAD")
+	fmt.Println("                                              if you opened the course repository itself")
 	return nil
 }
 
