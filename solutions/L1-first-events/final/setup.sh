@@ -1,5 +1,5 @@
 # Runs the commands from docs/levels/L1-first-events.md exactly as a learner would.
-P="kubectl -n kafka exec -i studio-dual-role-0 --"
+P="kubectl -n kafka exec -i studio-broker-0 --"
 $P bin/kafka-topics.sh --bootstrap-server localhost:9092 \
   --create --if-not-exists --topic lobby.chat --partitions 3 --replication-factor 3
 $P bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic lobby.chat

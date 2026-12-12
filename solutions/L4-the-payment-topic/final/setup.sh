@@ -1,5 +1,5 @@
 source "$(dirname "$0")/../reassign.sh"
-P="kubectl -n kafka exec -i studio-dual-role-0 --"
+P="kubectl -n kafka exec -i studio-broker-0 --"
 $P bin/kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics \
   --entity-name payments --add-config min.insync.replicas=2,unclean.leader.election.enable=false
 $P bin/kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name payments

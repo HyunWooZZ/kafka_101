@@ -1,5 +1,5 @@
 # Raises payments to replication factor 3 and waits until the reassignment completes.
-P="kubectl -n kafka exec -i studio-dual-role-0 --"
+P="kubectl -n kafka exec -i studio-broker-0 --"
 $P bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments
 $P bash -c 'cat > /tmp/plan.json' <<'JSON'
 {"version": 1, "partitions": [
