@@ -2,8 +2,8 @@
 # starter code fails and reference solutions pass. Reference solutions live
 # on the `solutions` branch so they stay out of the learner's way.
 #
-# Only levels a change can affect are played (scripts/ci-levels.sh). To play
-# some by hand: gh workflow run levels.yml --ref <branch> -f levels=L3-the-dashboard-lies
+# Only levels a change can affect are played (scripts/ci-plan.sh and
+# scripts/ci-levels.sh). To play some by hand: gh workflow run levels.yml --ref <branch> -f levels=L3-the-dashboard-lies
 # Pushes to `solutions` dispatch this workflow for the levels they touch.
 name: levels
 
@@ -26,6 +26,10 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read        # earlier runs' results (scripts/ci-plan.sh)
+      pull-requests: read  # the pull request a push to main merged
     outputs:
       levels: ${{ steps.pick.outputs.levels }}
     steps:
@@ -36,16 +40,20 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
           INPUT: ${{ inputs.levels }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            levels=$(scripts/ci-levels.sh --list "$INPUT")
-          else
-            levels=$(scripts/ci-levels.sh "$BASE" HEAD)
-          fi
+          levels=$(scripts/ci-plan.sh 2> >(tee why.txt >&2))
           echo "levels=$levels" >> "$GITHUB_OUTPUT"
-          echo "### Levels to play: \`$levels\`" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Levels to play: \`$levels\`"
+            cat why.txt
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test:
     runs-on: ubuntu-latest
@@ -107,12 +115,23 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v5
 
-      # Every level job downloads Java dependencies at once, and Maven
-      # Central answers bursts with HTTP 429; wait and try again.
+      # Only this level's programs: quest builds each one again before it
+      # plays, so this step mostly fetches their dependencies. Every level
+      # job downloads at once, and Maven Central answers bursts with HTTP
+      # 429; wait and try again.
       - name: Build
+        env:
+          LEVEL: ${{ matrix.level }}
         run: |
+          go build -o bin/quest ./cmd/quest
+          go build -o bin/loggen ./cmd/loggen
+          tasks=()
+          for f in levels/"$LEVEL"/*/build.gradle.kts; do
+            [ -f "$f" ] && tasks+=(":levels:$LEVEL:$(basename "$(dirname "$f")"):installDist")
+          done
+          [ ${#tasks[@]} -gt 0 ] || exit 0
           for wait in 20 60 0; do
-            make build && exit 0
+            ./gradlew --quiet "${tasks[@]}" && exit 0
             sleep "$wait"
           done
           exit 1
