@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -148,6 +149,23 @@ func (r *Runner) removeConnector(ctx context.Context, name string) error {
 	// topic: a new connector of the same name would resume from them, for
 	// Debezium at an LSN whose replication slot quest has just dropped.
 	return r.Cluster.ClearSourceOffsets(ctx, name)
+}
+
+// removeAllConnectors removes every KafkaConnector of the lab's Connect
+// cluster. CDC quests own the database's replication slots, and a source
+// left running by an earlier quest keeps its slot in use.
+func (r *Runner) removeAllConnectors(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "get", "kafkaconnector",
+		"-l", "strimzi.io/cluster=lake", "-o", "jsonpath={.items[*].metadata.name}").Output()
+	if err != nil {
+		return fmt.Errorf("list KafkaConnectors: %w", err)
+	}
+	for _, name := range strings.Fields(string(out)) {
+		if err := r.removeConnector(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applyConnector applies a connector file and waits until it runs; ok is

@@ -51,8 +51,8 @@ func (r *Runner) runOutbox(ctx context.Context, q *Quest, bin, runDir string) (b
 		r.printf("❌ %v\n", err)
 		return false, nil, nil
 	}
-	r.printf("🧹 Removing connector %s, replication slots, and the orders tables from earlier attempts\n", f.Metadata.Name)
-	if err := r.removeConnector(ctx, f.Metadata.Name); err != nil {
+	r.printf("🧹 Removing connectors, replication slots, and the orders tables from earlier attempts\n")
+	if err := r.removeAllConnectors(ctx); err != nil {
 		return false, nil, err
 	}
 	conn, err := pgx.Connect(ctx, DSN)

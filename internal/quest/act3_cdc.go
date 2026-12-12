@@ -53,10 +53,8 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest, runDir string) (bool, map
 	}
 
 	r.printf("🧹 Removing connectors, replication slots, and table %s from earlier attempts\n", run.Table)
-	for _, f := range files {
-		if err := r.removeConnector(ctx, f.Metadata.Name); err != nil {
-			return false, nil, err
-		}
+	if err := r.removeAllConnectors(ctx); err != nil {
+		return false, nil, err
 	}
 	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
