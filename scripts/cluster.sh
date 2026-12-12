@@ -23,6 +23,10 @@ up() {
       --k3s-arg "--disable=traefik@server:0" \
       --k3s-arg "--disable=metrics-server@server:0" \
       --wait
+  else
+    # The cluster survives a stopped Codespace but its containers do not
+    # restart on their own. Starting a running cluster is a no-op.
+    k3d cluster start "$CLUSTER" --wait
   fi
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
