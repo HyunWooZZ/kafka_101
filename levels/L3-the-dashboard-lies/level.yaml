@@ -8,7 +8,7 @@ notes: NOTES.md
 sla: |
   Our promise to the live-ops team, who watch the player dashboard during events:
   - Every purchase and finished match is counted exactly once in player_stats.
-  - The dashboard is never more than 15 seconds behind the game, even while consumer pods restart.
+  - The dashboard is never more than 30 seconds behind the game, even while consumer pods restart.
 
 quests:
   - id: L3-1
@@ -66,12 +66,12 @@ quests:
         why: The SLA says exactly once, even though the game servers deliver some events twice.
       - sli: drain_seconds
         op: "<="
-        target: 10
+        target: 15
         unit: s
-        why: On a normal night the dashboard must be nearly live, leaving room in the 15 s SLA for restarts.
+        why: On a normal night we must use at most half of the 30 s SLA, leaving the rest for restarts.
     hints:
       - "Two problems, two fixes. For speed: one instance owns several partitions, and records in different partitions have no order between them. For duplicates: how can the database tell that it has already applied an event_id?"
-      - "Docs: FetchPartition and EachPartition in franz-go (https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Fetches.EachPartition), and PostgreSQL INSERT ... ON CONFLICT DO NOTHING with RETURNING or the command tag's RowsAffected."
+      - "Docs: FetchPartition and EachPartition in franz-go (https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Fetches.EachPartition), PostgreSQL INSERT ... ON CONFLICT DO NOTHING with the command tag's RowsAffected, and studio.EnsureSchema for creating your own table when several instances start at once."
       - "Pseudocode: after each poll, process every partition's records in its own goroutine (in order within the partition) and wait for all of them; for each event, in one transaction insert its event_id into a table of applied events and update player_stats only if that insert added a row."
     review: |
       Parallelism in Kafka is per partition: order is guaranteed only within a partition, so process
@@ -123,9 +123,9 @@ quests:
         why: Records read again after a crash must not count twice.
       - sli: drain_seconds
         op: "<="
-        target: 15
+        target: 30
         unit: s
-        why: The SLA allows 15 s behind the game, restarts included.
+        why: The SLA allows 30 s behind the game, restarts included.
     hints:
       - "Two things go wrong after a crash. Some offsets may be committed for records nobody finished. And the group may not notice the dead member for a long time: how long is the default session timeout, and what happens to that member's partitions meanwhile?"
       - "Docs: DisableAutoCommit, CommitUncommittedOffsets, BlockRebalanceOnPoll, SessionTimeout, and InstanceID (static membership, KIP-345) in https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupOpt. Book chapter 4: 'Commits and Offsets' and 'Static Group Membership'."

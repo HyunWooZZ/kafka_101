@@ -47,6 +47,8 @@ The committed offset says "everything before this is done". When a member dies, 
 
 Autocommit commits in the background on a timer. Whether that is "before" or "after" processing depends on how your code is structured, which is exactly why it surprises people.
 
+Lag is measured from committed offsets, so committing early also makes lag **lie**: a consumer that commits before processing shows almost no lag while the work is still queued in memory, and losing that memory loses the work.
+
 ### 3. At-least-once everywhere means idempotent consumers
 
 The game servers also deliver at least once, so the same `event_id` can appear twice in the topic. Re-reading after a crash adds more repeats. A consumer whose effect is *"add 1"* must remember which events it already applied, **in the same transaction as the effect**. Otherwise a crash between the two leaves them inconsistent.
@@ -104,6 +106,8 @@ Three questions in `NOTES.md`.
 ## Why this way? / Other options
 
 **What we chose:** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing, rebalances blocked while a poll is processed, and static membership.
+
+Several instances start at the same moment, and PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements. Create your own tables with `studio.EnsureSchema`, which runs them one instance at a time.
 
 | Option | What you get | What it costs | When it is the right choice |
 |---|---|---|---|

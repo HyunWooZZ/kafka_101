@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"kafka101/internal/sim"
@@ -34,9 +35,27 @@ func Decode(value []byte) (GameEvent, error) {
 
 // OpenDB connects to the lab database. Every quest run starts with an empty
 // schema that contains only the tables the quest describes, so create any
-// extra tables you need yourself (CREATE TABLE IF NOT EXISTS) at startup.
+// extra tables you need at startup with EnsureSchema.
 func OpenDB(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pgxpool.New(ctx, dsn)
+}
+
+// EnsureSchema runs CREATE ... IF NOT EXISTS statements safely when several
+// instances start at the same moment. PostgreSQL can fail concurrent
+// CREATE TABLE IF NOT EXISTS with a unique violation on its own catalog, so
+// the statements run under an advisory lock, one instance at a time.
+func EnsureSchema(ctx context.Context, db *pgxpool.Pool, statements ...string) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(4242)"); err != nil {
+			return err
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // FraudCheck stands in for a call every event must go through before it

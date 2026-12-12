@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kadm"
@@ -53,7 +54,7 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 
 	want := map[string]*stats{}
 	seen := map[string]bool{}
-	err = readTopic(ctx, brokers, topic, func(r *kgo.Record) {
+	err = ReadTopic(ctx, brokers, topic, func(r *kgo.Record) {
 		var ev sim.Event
 		if json.Unmarshal(r.Value, &ev) != nil || !inLedger[ev.EventID] || seen[ev.EventID] {
 			return
@@ -135,9 +136,12 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 	return rep, nil
 }
 
-// readTopic calls fn for every record in topic from the beginning up to the
-// current end, reading only committed transactional data.
-func readTopic(ctx context.Context, brokers []string, topic string, fn func(*kgo.Record)) error {
+// ReadTopic calls fn for every record in topic from the beginning up to the
+// end offsets at the time of the call, reading only committed transactional
+// data. With transactions, the last offset of a partition can be a commit
+// marker that consumers never see, so reading also stops after a few seconds
+// without new records.
+func ReadTopic(ctx context.Context, brokers []string, topic string, fn func(*kgo.Record)) error {
 	adm, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
 	if err != nil {
 		return err
@@ -163,17 +167,25 @@ func readTopic(ctx context.Context, brokers []string, topic string, fn func(*kgo
 		return err
 	}
 	defer cl.Close()
+	const idle = 3 * time.Second
 	for len(remaining) > 0 {
-		fs := cl.PollFetches(ctx)
+		pctx, cancel := context.WithTimeout(ctx, idle)
+		fs := cl.PollFetches(pctx)
+		cancel()
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("reading %s: %w", topic, err)
 		}
+		n := 0
 		fs.EachRecord(func(r *kgo.Record) {
+			n++
 			if end, ok := remaining[r.Partition]; ok && r.Offset >= end-1 {
 				delete(remaining, r.Partition)
 			}
 			fn(r)
 		})
+		if n == 0 && pctx.Err() != nil {
+			return nil // idle: only markers (or nothing) left
+		}
 	}
 	return nil
 }

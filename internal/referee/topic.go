@@ -33,7 +33,7 @@ type Report struct {
 // SLINames lists every SLI a Report carries, for validating level files.
 var SLINames = []string{
 	"lost_events", "duplicate_events", "unparseable_events", "delivered_ratio",
-	"latency_p50_ms", "latency_p99_ms", "latency_max_ms",
+	"latency_p50_ms", "latency_p99_ms", "latency_max_ms", "unexpected_records",
 }
 
 // PartitionStats shows where latency came from: a slow partition usually
@@ -46,30 +46,28 @@ type PartitionStats struct {
 	MaxMs     float64 `json:"max_ms"`
 }
 
-// CheckTopic reads topic from the beginning up to its current end and
-// compares it with the ledger. The topic should use LogAppendTime so record
-// timestamps are the moment Kafka stored the record.
-func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string) (Report, error) {
+// CheckTopic reads topic from the beginning up to its current end, with
+// read_committed isolation, and compares it with the ledger rows that keep
+// accepts (all rows if keep is nil). Records whose event is not expected are
+// counted as Unknown. The topic should use LogAppendTime so record timestamps
+// are the moment Kafka stored the record.
+func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string, keep func(ledger.Row) bool) (Report, error) {
 	rows, err := ledger.Read(ledgerPath)
 	if err != nil {
 		return Report{}, fmt.Errorf("read ledger: %w", err)
 	}
 	expected := make(map[string]time.Time, len(rows))
 	for _, r := range rows {
-		expected[r.EventID] = r.EventTime
+		if keep == nil || keep(r) {
+			expected[r.EventID] = r.EventTime
+		}
 	}
 
 	adm, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
 	if err != nil {
 		return Report{}, err
 	}
-	ka := kadm.NewClient(adm)
-	ends, err := ka.ListEndOffsets(ctx, topic)
-	if err != nil {
-		adm.Close()
-		return Report{}, fmt.Errorf("list end offsets: %w", err)
-	}
-	md, err := ka.Metadata(ctx, topic)
+	md, err := kadm.NewClient(adm).Metadata(ctx, topic)
 	adm.Close()
 	if err != nil {
 		return Report{}, fmt.Errorf("metadata: %w", err)
@@ -78,58 +76,36 @@ func CheckTopic(ctx context.Context, brokers []string, topic, ledgerPath string)
 	for _, p := range md.Topics[topic].Partitions {
 		leaders[p.Partition] = p.Leader
 	}
-	remaining := map[int32]int64{}
-	ends.Each(func(o kadm.ListedOffset) {
-		if o.Offset > 0 {
-			remaining[o.Partition] = o.Offset
-		}
-	})
-
-	cl, err := kgo.NewClient(
-		kgo.SeedBrokers(brokers...),
-		kgo.ConsumeTopics(topic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
-	)
-	if err != nil {
-		return Report{}, err
-	}
-	defer cl.Close()
 
 	seen := make(map[string]int, len(expected))
 	var latencies []float64
 	perPart := map[int32][]float64{}
 	rep := Report{Expected: len(expected)}
-	for len(remaining) > 0 {
-		fs := cl.PollFetches(ctx)
-		if err := ctx.Err(); err != nil {
-			return Report{}, fmt.Errorf("reading %s: %w", topic, err)
+	err = ReadTopic(ctx, brokers, topic, func(r *kgo.Record) {
+		rep.Records++
+		var v struct {
+			EventID   string    `json:"event_id"`
+			EventTime time.Time `json:"event_time"`
 		}
-		fs.EachRecord(func(r *kgo.Record) {
-			if end, ok := remaining[r.Partition]; ok && r.Offset >= end-1 {
-				delete(remaining, r.Partition)
-			}
-			rep.Records++
-			var v struct {
-				EventID   string    `json:"event_id"`
-				EventTime time.Time `json:"event_time"`
-			}
-			if json.Unmarshal(r.Value, &v) != nil || v.EventID == "" {
-				rep.Unparseable++
-				return
-			}
-			if _, ok := expected[v.EventID]; !ok {
-				rep.Unknown++
-				return
-			}
-			seen[v.EventID]++
-			if seen[v.EventID] == 1 {
-				ms := float64(r.Timestamp.Sub(v.EventTime).Milliseconds())
-				latencies = append(latencies, ms)
-				perPart[r.Partition] = append(perPart[r.Partition], ms)
-			} else {
-				rep.Duplicates++
-			}
-		})
+		if json.Unmarshal(r.Value, &v) != nil || v.EventID == "" {
+			rep.Unparseable++
+			return
+		}
+		if _, ok := expected[v.EventID]; !ok {
+			rep.Unknown++
+			return
+		}
+		seen[v.EventID]++
+		if seen[v.EventID] == 1 {
+			ms := float64(r.Timestamp.Sub(v.EventTime).Milliseconds())
+			latencies = append(latencies, ms)
+			perPart[r.Partition] = append(perPart[r.Partition], ms)
+		} else {
+			rep.Duplicates++
+		}
+	})
+	if err != nil {
+		return Report{}, err
 	}
 
 	for id := range expected {

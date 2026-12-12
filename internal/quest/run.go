@@ -24,37 +24,40 @@ type Runner struct {
 
 func (r *Runner) printf(format string, a ...any) { fmt.Fprintf(r.Out, format, a...) }
 
-// Check runs one quest and reports whether it passed. Errors are reserved
-// for problems with the environment, not with the learner's solution.
-func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (bool, map[string]float64, error) {
+// Check runs one quest and reports whether it passed. prepared reports that
+// the quest only set up data for the learner to work on, which does not count
+// as an attempt. Errors are reserved for problems with the environment, not
+// with the learner's solution.
+func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepared bool, sli map[string]float64, err error) {
 	missing, err := missingSections(l.NotesPath(), q.Predict)
 	if err != nil {
-		return false, nil, err
+		return false, false, nil, err
 	}
 	if len(missing) > 0 {
 		r.printf("✋ Write your prediction first: section %[2]s in %[1]s\n", rel(r.Root, l.NotesPath()), quoteAll(missing))
-		return false, nil, nil
+		return false, true, nil, nil
 	}
 
-	passed := true
-	var sli map[string]float64
-	if q.Run != nil {
-		ok, s, err := r.run(ctx, q)
-		if err != nil {
-			return false, nil, err
-		}
-		passed, sli = ok, s
+	passed = true
+	switch {
+	case q.Run != nil:
+		passed, sli, err = r.run(ctx, q)
+	case q.Inspect != nil:
+		passed, prepared, sli, err = r.inspect(ctx, l, q)
+	}
+	if err != nil || prepared {
+		return false, prepared, nil, err
 	}
 
 	missing, err = missingSections(l.NotesPath(), q.Answer)
 	if err != nil {
-		return false, nil, err
+		return false, false, nil, err
 	}
 	if len(missing) > 0 {
 		r.printf("📝 Notes still empty: %s\n", quoteAll(missing))
 		passed = false
 	}
-	return passed, sli, nil
+	return passed, false, sli, nil
 }
 
 func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, error) {
@@ -65,27 +68,52 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	}
 	bin := filepath.Join(r.Root, ".quest", "bin", q.ID)
 
-	r.printf("🔨 Building %s\n", run.Program)
-	build := exec.CommandContext(ctx, "go", "build", "-o", bin, run.Program)
-	build.Dir, build.Stdout, build.Stderr = r.Root, r.Out, r.Out
-	if err := build.Run(); err != nil {
-		r.printf("❌ Build failed. Fix the compile errors first.\n")
-		return false, nil, nil
+	if run.Program != "" {
+		r.printf("🔨 Building %s\n", run.Program)
+		build := exec.CommandContext(ctx, "go", "build", "-o", bin, run.Program)
+		build.Dir, build.Stdout, build.Stderr = r.Root, r.Out, r.Out
+		if err := build.Run(); err != nil {
+			r.printf("❌ Build failed. Fix the compile errors first.\n")
+			return false, nil, nil
+		}
 	}
 
-	r.printf("🧹 Checking the cluster and resetting topic %s\n", run.Topic.Name)
+	r.printf("🧹 Checking the cluster\n")
 	if err := r.Cluster.WaitHealthy(ctx, "", 3*time.Minute); err != nil {
 		return false, nil, err
 	}
 	if err := r.Cluster.WaitWarm(ctx, 3*time.Minute); err != nil {
 		return false, nil, err
 	}
-	if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
-		return false, nil, err
+	if run.KeepTopic {
+		ts, err := r.Cluster.DescribeTopic(ctx, run.Topic.Name)
+		if err != nil {
+			return false, nil, err
+		}
+		if !ts.Exists {
+			r.printf("✋ Topic %s does not exist. Finish the previous quest of this level first.\n", run.Topic.Name)
+			return false, nil, nil
+		}
+	} else {
+		r.printf("🧹 Resetting topic %s\n", run.Topic.Name)
+		if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
+			return false, nil, err
+		}
 	}
+	if run.Output.Name != "" {
+		r.printf("🧹 Resetting topic %s\n", run.Output.Name)
+		if err := r.Cluster.ResetTopic(ctx, run.Output); err != nil {
+			return false, nil, err
+		}
+	}
+	// Whatever happens, do not leave brokers frozen for the next quest.
+	defer r.Cluster.SignalBrokers(context.WithoutCancel(ctx), "CONT", r.Cluster.nodes())
 
-	if run.Kind == "consumer" {
-		return r.runConsumer(ctx, q, bin, runDir)
+	switch run.Kind {
+	case "consumer", "processor":
+		return r.runGroup(ctx, q, bin, runDir)
+	case "traffic":
+		return r.runTraffic(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
 }
@@ -152,7 +180,7 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 	r.printf("⚖️  Grading: comparing the ledger with the topic\n")
 	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer refCancel()
-	rep, err := referee.CheckTopic(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath)
+	rep, err := referee.CheckTopic(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil)
 	if err != nil {
 		return false, nil, err
 	}
@@ -176,6 +204,10 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 	switch step.Action {
 	case "kill_leader":
 		msg, err = r.Cluster.KillLeader(ctx, topic)
+	case "freeze_brokers":
+		msg, err = fmt.Sprintf("brokers %v frozen (SIGSTOP): alive, but answering nobody", step.Brokers), r.Cluster.SignalBrokers(ctx, "STOP", step.Brokers)
+	case "thaw_brokers":
+		msg, err = fmt.Sprintf("brokers %v resumed (SIGCONT)", step.Brokers), r.Cluster.SignalBrokers(ctx, "CONT", step.Brokers)
 	default:
 		msg, err = instanceAction(insts, step)
 	}

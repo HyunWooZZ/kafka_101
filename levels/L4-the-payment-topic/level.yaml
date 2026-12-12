@@ -1,0 +1,141 @@
+id: L4
+act: 1
+title: The Payment Topic
+book: "Ch. 6-7 Kafka Internals, Reliable Data Delivery"
+guide: docs/levels/L4-the-payment-topic.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the payments team:
+  - A payment Kafka has acknowledged is never lost, whatever happens to the brokers.
+  - We prefer refusing writes for a while over accepting writes we might lose.
+
+quests:
+  - id: L4-1
+    type: tutorial
+    title: Inside a broker
+    points: 10
+    goal: |
+      Look inside the cluster: the controller quorum, a partition's leader and ISR, and the
+      log segment files on a broker's disk. Commands are in the guide.
+    predict: ["L4-1 Prediction"]
+    answer: ["L4-1 Observation"]
+    review: |
+      A partition is a directory of segment files on each replica's disk. The leader appends; followers
+      fetch from it like consumers do. A follower that keeps up is in the ISR; the high watermark is the
+      offset every ISR member has, and consumers only see records below it. The KRaft controller quorum
+      decides who leads each partition and keeps its decisions in a replicated metadata log.
+
+  - id: L4-2
+    type: mission
+    title: Fix the payment topic
+    points: 30
+    goal: |
+      The first `quest check L4-2` creates the payments topic exactly as the previous owner left it,
+      full of payment events. Find what is wrong and fix it in place, without deleting the topic
+      and without losing a single event.
+    predict: ["L4-2 Prediction"]
+    inspect:
+      kind: fix_topic
+      topic:
+        name: payments
+      legacy:
+        partitions: 3
+        replication_factor: 2
+        configs:
+          min.insync.replicas: "1"
+          unclean.leader.election.enable: "true"
+      events: 20000
+      rate: 5000
+      seed: 41
+    slos:
+      - sli: replication_factor
+        op: ">="
+        target: 3
+        unit: replicas
+        why: With 2 replicas, losing one broker leaves a single copy of every payment.
+      - sli: min_insync_replicas
+        op: ">="
+        target: 2
+        unit: replicas
+        why: acks=all must mean at least two copies, or "acknowledged" can mean "on one disk".
+      - sli: unclean_leader_election
+        op: "<="
+        target: 0
+        why: An out-of-sync replica must never become leader and silently drop acknowledged payments.
+      - sli: under_replicated_partitions
+        op: "<="
+        target: 0
+        unit: partitions
+        why: The fix is finished only when every new replica has caught up.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Fixing the topic must not cost a single payment. Deleting and recreating it would.
+    hints:
+      - "Three things are wrong. Two are topic configs you can change in place. One is the number of replicas, which no config changes: the replicas have to be moved."
+      - "Docs: kafka-configs.sh --alter for topic configs, and kafka-reassign-partitions.sh for replicas (https://kafka.apache.org/documentation/#basic_ops_increase_replication_factor). Book chapter 12 covers partition reassignment."
+      - "Pseudocode: write a reassignment JSON that lists three brokers for each partition; --execute it; --verify until it completes; then alter min.insync.replicas and unclean.leader.election.enable on the topic."
+    review: |
+      Replication factor is set per partition by its replica list, so increasing it is a reassignment:
+      the new replicas copy the log from the leader and join the ISR when caught up. min.insync.replicas
+      and unclean.leader.election.enable are topic configs you can change at any time.
+
+  - id: L4-3
+    type: boss
+    title: "Split brain at the bank"
+    points: 50
+    goal: |
+      Payment servers write to your payments topic with acks=all while brokers misbehave: two brokers
+      freeze, then come back just as the third one freezes. Every payment that was acknowledged must
+      still be there at the end.
+    predict: ["L4-3 Prediction"]
+    answer: ["L4-3 Retrospective"]
+    run:
+      kind: traffic
+      keep_topic: true
+      topic:
+        name: payments
+      events: 60000
+      rate: 1500
+      seed: 43
+      timeout: 240s
+    chaos:
+      - {at: 5s, action: freeze_brokers, brokers: [0, 1]}
+      - {at: 20s, action: thaw_brokers, brokers: [0, 1]}
+      - {at: 20s, action: freeze_brokers, brokers: [2]}
+      - {at: 35s, action: thaw_brokers, brokers: [2]}
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA says an acknowledged payment is never lost.
+    hints:
+      - "Walk through it on paper. While brokers 0 and 1 are frozen, who is in the ISR, and does Kafka still acknowledge writes? When broker 2 freezes and 0 and 1 return, which replicas have those writes?"
+      - "Book chapter 7: 'Replication', 'Unclean Leader Election', and 'Minimum In-Sync Replicas'. If L4-2 passes, check that nothing changed the configs since."
+      - "This boss fight has nothing to code: it tests the configuration you chose in L4-2 under fire. If you lose events, re-read your L4-2 settings and what each one prevents."
+    review: |
+      With min.insync.replicas=1, broker 2 kept acknowledging payments alone while 0 and 1 were frozen.
+      When 2 froze too, an unclean election could make 0 or 1 leader without those payments, and when 2
+      came back it truncated its log to match: acknowledged payments gone.
+      With min.insync.replicas=2, Kafka refused those writes (the producer kept retrying), so nothing was
+      acknowledged on a single copy. With unclean election off, a partition whose only in-sync replica is
+      down stays offline until that replica returns: unavailable, but nothing lost.
+      This is the CAP trade-off Kafka lets you choose per topic.
+
+  - id: L4-4
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
+    answer: ["L4-4 Quiz 1", "L4-4 Quiz 2", "L4-4 Quiz 3"]
+    review: |
+      1. Writes keep working with one broker down (ISR of 2 still meets min.insync.replicas=2) and stop with
+         two down; reads continue from any remaining leader. No acknowledged record is lost.
+      2. The high watermark is the highest offset replicated to every ISR member. Consumers read only below it,
+         so they never see a record that a leader change could still remove.
+      3. It trades durability for availability: an out-of-sync replica becomes leader so writes resume, and
+         every record only the old leader had is lost. Enable it only where availability matters more than
+         completeness, such as metrics.

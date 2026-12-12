@@ -37,12 +37,13 @@ type Quest struct {
 	// Predict lists NOTES.md sections that must be written before a run.
 	Predict []string `yaml:"predict"`
 	// Answer lists NOTES.md sections that must be written to pass.
-	Answer []string    `yaml:"answer"`
-	Run    *Run        `yaml:"run"`
-	SLOs   []SLO       `yaml:"slos"`
-	Chaos  []ChaosStep `yaml:"chaos"`
-	Hints  []string    `yaml:"hints"`
-	Review string      `yaml:"review"`
+	Answer  []string    `yaml:"answer"`
+	Run     *Run        `yaml:"run"`
+	Inspect *Inspect    `yaml:"inspect"`
+	SLOs    []SLO       `yaml:"slos"`
+	Chaos   []ChaosStep `yaml:"chaos"`
+	Hints   []string    `yaml:"hints"`
+	Review  string      `yaml:"review"`
 }
 
 // Run describes how to execute the learner's program.
@@ -54,6 +55,14 @@ type Quest struct {
 // Kind "consumer": quest itself produces the traffic and runs Instances
 // copies of the learner's program, each with -brokers -topic -group -db
 // -instance. The referee compares the database with the topic.
+//
+// Kind "processor": like consumer, but each instance also gets -output and
+// writes results to the Output topic, which the referee reads with
+// read_committed isolation.
+//
+// Kind "traffic": no learner program. quest produces traffic into a topic
+// the learner configured (KeepTopic) while chaos runs, then checks that every
+// acknowledged event survived.
 type Run struct {
 	Kind    string    `yaml:"kind"`
 	Program string    `yaml:"program"`
@@ -72,6 +81,35 @@ type Run struct {
 	// DrainTimeout is how long the group may take to catch up after the last
 	// event was produced.
 	DrainTimeout Duration `yaml:"drain_timeout"`
+
+	// Processor runs only.
+	Output TopicSpec `yaml:"output"`
+	// KeepTopic uses the topic as the learner left it instead of recreating it.
+	KeepTopic bool `yaml:"keep_topic"`
+}
+
+// Inspect describes a quest graded by looking at the cluster rather than by
+// running a program.
+//
+// Kind "topic_setup": the learner creates Topic and writes records to it.
+// SLIs: partitions, replication_factor, keyed_records, unkeyed_records.
+//
+// Kind "player_location": quest fills Topic with traffic and names a player;
+// the learner finds which partition holds that player's events and how many
+// there are, and writes both into the Answer notes section.
+// SLIs: answer_partition_correct, answer_events_correct.
+//
+// Kind "fix_topic": quest creates Topic from Legacy with data in it; the
+// learner fixes it in place. SLIs: replication_factor, min_insync_replicas,
+// unclean_leader_election, lost_events.
+type Inspect struct {
+	Kind       string     `yaml:"kind"`
+	Topic      TopicSpec  `yaml:"topic"`
+	Legacy     *TopicSpec `yaml:"legacy"`
+	Events     int64      `yaml:"events"`
+	Rate       float64    `yaml:"rate"`
+	Seed       int64      `yaml:"seed"`
+	AnswerNote string     `yaml:"answer_note"`
 }
 
 type TopicSpec struct {
@@ -100,10 +138,12 @@ func (s SLO) Met(v float64) bool {
 type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
-	// freeze_instance, thaw_instance.
+	// freeze_instance, thaw_instance, freeze_brokers, thaw_brokers.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
+	// Brokers lists node IDs for *_brokers actions.
+	Brokers []int32 `yaml:"brokers"`
 }
 
 type Duration struct{ time.Duration }

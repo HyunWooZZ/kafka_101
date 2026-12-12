@@ -48,6 +48,9 @@ func (s *instances) Start(i int) error {
 		defer s.wg.Done()
 		err := cmd.Wait()
 		w.flush()
+		if err != nil {
+			fmt.Fprintf(w.out, "%sexited: %v\n", w.prefix, err)
+		}
 		s.mu.Lock()
 		s.exits[i] = err
 		s.mu.Unlock()

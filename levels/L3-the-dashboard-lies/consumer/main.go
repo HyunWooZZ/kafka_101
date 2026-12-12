@@ -13,7 +13,8 @@
 // You do not need to run it yourself: `quest check L3-2` does.
 //
 // Rules: keep studio.FraudCheck for every event, keep the player_stats
-// columns as they are, and do not change the flag names.
+// columns as they are, and do not change the flag names. If you need tables
+// of your own, create them at startup with studio.EnsureSchema.
 package main
 
 import (

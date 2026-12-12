@@ -60,6 +60,14 @@ func (c *Cluster) containerState(ctx context.Context, pod string) (string, error
 	return strings.TrimSpace(string(out)), nil
 }
 
+func (c *Cluster) nodes() []int32 {
+	ns := make([]int32, c.Nodes)
+	for i := range ns {
+		ns[i] = int32(i)
+	}
+	return ns
+}
+
 func (c *Cluster) pod(node int32) string {
 	return fmt.Sprintf("%s-%s-%d", c.Name, c.Pool, node)
 }
@@ -329,4 +337,67 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 		return "", err
 	}
 	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed, pod replaced), leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
+}
+
+// SignalBrokers sends sig (STOP or CONT) to the JVM of each broker. A
+// stopped broker is alive to Kubernetes but answers nobody, like a broker in
+// a very long GC pause or behind a network partition: the controller fences
+// it once its session times out. Keep freezes under ~25 s, or the pod's
+// liveness probe restarts it.
+func (c *Cluster) SignalBrokers(ctx context.Context, sig string, nodes []int32) error {
+	script := fmt.Sprintf(`for p in /proc/[0-9]*; do if tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q '[k]afka.Kafka'; then kill -%s "${p#/proc/}"; fi; done`, sig)
+	for _, n := range nodes {
+		if err := c.kubectl(ctx, "exec", c.pod(n), "--", "bash", "-c", script); err != nil {
+			return fmt.Errorf("broker %d: %w", n, err)
+		}
+	}
+	return nil
+}
+
+// TopicState is what inspection quests look at.
+type TopicState struct {
+	Exists            bool
+	Partitions        int
+	MinReplicas       int // smallest replica count over all partitions
+	Configs           map[string]string
+	UnderReplicated   int
+	ReassignmentInUse bool
+}
+
+// DescribeTopic reports a topic's layout and effective configs.
+func (c *Cluster) DescribeTopic(ctx context.Context, topic string) (TopicState, error) {
+	adm, done, err := c.admin()
+	if err != nil {
+		return TopicState{}, err
+	}
+	defer done()
+	md, err := adm.Metadata(ctx, topic)
+	if err != nil {
+		return TopicState{}, err
+	}
+	t, ok := md.Topics[topic]
+	if !ok || t.Err != nil {
+		return TopicState{}, nil
+	}
+	st := TopicState{Exists: true, Partitions: len(t.Partitions), Configs: map[string]string{}}
+	for i, p := range t.Partitions {
+		if i == 0 || len(p.Replicas) < st.MinReplicas {
+			st.MinReplicas = len(p.Replicas)
+		}
+		if len(p.ISR) < len(p.Replicas) {
+			st.UnderReplicated++
+		}
+	}
+	rcs, err := adm.DescribeTopicConfigs(ctx, topic)
+	if err != nil {
+		return st, err
+	}
+	for _, rc := range rcs {
+		for _, cfg := range rc.Configs {
+			if cfg.Value != nil {
+				st.Configs[cfg.Key] = *cfg.Value
+			}
+		}
+	}
+	return st, nil
 }
