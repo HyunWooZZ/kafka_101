@@ -117,6 +117,13 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "cdc" {
 		return r.runCDC(ctx, q, runDir)
 	}
+	if run.Kind == "connector" || run.Kind == "maintenance" {
+		// An earlier attempt's sink would recreate the topic quest is
+		// about to reset (brokers create topics a consumer asks for).
+		if err := r.removeAllConnectors(ctx); err != nil {
+			return false, nil, err
+		}
+	}
 	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
 		return false, nil, err
 	}
