@@ -36,19 +36,37 @@ up() {
   # busy machine (CI) watches then fail with "apiserver not ready".
   wait_for_api
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  # A file, not a pipe: kubectl_apply may have to apply it more than once.
+  local strimzi
+  strimzi=$(mktemp --suffix=.yaml)
   curl -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
-    | sed "s/namespace: .*/namespace: ${NS}/" \
-    | kubectl apply -n "$NS" -f - >/dev/null
+    | sed "s/namespace: .*/namespace: ${NS}/" >"$strimzi"
+  kubectl_apply -f "$strimzi" >/dev/null
+  rm -f "$strimzi"
   # A rollout watch can die with the API server's hiccups; check once more.
   kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s \
     || { wait_for_api && kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s; }
 
-  kubectl -n "$NS" apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
+  kubectl_apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
   echo "Waiting for Kafka to become ready (first start takes a few minutes)..."
   kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
   kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
   echo "Kafka is ready. Bootstrap: localhost:30092"
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
+}
+
+# kubectl_apply applies manifests, retrying while the API server settles: in
+# CI, right after k3d starts, it can still refuse the OpenAPI download that
+# apply validates against.
+kubectl_apply() {
+  local attempt
+  for attempt in 1 2 3; do
+    kubectl -n "$NS" apply "$@" && return 0
+    echo "kubectl apply failed (attempt $attempt); waiting for the API server" >&2
+    wait_for_api
+    sleep 5
+  done
+  return 1
 }
 
 # wait_for_api waits up to 2 minutes for the API server and the node to be ready.
