@@ -1,6 +1,12 @@
 package quest
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestPassScoring(t *testing.T) {
 	cases := []struct {
@@ -53,5 +59,60 @@ func TestProgressRoundTrip(t *testing.T) {
 	}
 	if !q.NoAI || q.Total() != 30 || !q.Record("L2-2").Passed {
 		t.Errorf("reloaded progress = %+v", q)
+	}
+}
+
+func TestProgressMovesOldLocation(t *testing.T) {
+	root := t.TempDir()
+	old := filepath.Join(root, ".quest", "progress.json")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte(`{"no_ai":true,"quests":{"L2-2":{"passed":true,"score":30}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadProgress(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.MovedFrom != old || !p.NoAI || p.Total() != 30 {
+		t.Errorf("moved=%q progress=%+v", p.MovedFrom, p)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("old progress file still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, RecordDir, "progress.json")); err != nil {
+		t.Errorf("record not written: %v", err)
+	}
+}
+
+func TestLogAppendsHistory(t *testing.T) {
+	root := t.TempDir()
+	p, err := LoadProgress(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Event{
+		{Kind: "hint", Quest: "L2-2", Hint: 1},
+		{Kind: "check", Quest: "L2-2", Result: "pass", Score: 25, SLI: map[string]float64{"lost_events": 0}},
+	} {
+		if err := p.Log(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(root, RecordDir, "history.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("got %d lines:\n%s", len(lines), b)
+	}
+	var last Event
+	if err := json.Unmarshal([]byte(lines[1]), &last); err != nil {
+		t.Fatal(err)
+	}
+	if last.Kind != "check" || last.Result != "pass" || last.Score != 25 || last.Time.IsZero() {
+		t.Errorf("last event = %+v", last)
 	}
 }

@@ -27,7 +27,7 @@
                                                             │
  ⑤ Grading     ledger (what ① really produced) ─▶ referee ◀─┘
                                                      │
-                                SLIs vs SLOs → score (.quest/progress.json)
+                                SLIs vs SLOs → score (record/)
 
  quest: runs the learner's program (one or many instances), injects failures,
         waits for recovery, calls the referee, and keeps progress.
@@ -74,6 +74,7 @@ Scores: quest points minus 5 per hint (with a floor), best score kept.
 - Machine: **4 cores / 16 GB** (`hostRequirements`).
 - **One runtime: k3s.** k3d runs k3s; the Strimzi operator runs Kafka; PostgreSQL runs next to it. `make up` is the same in Codespaces, GitHub Actions, and on Linux.
 - **Local Macs are for development only.** An 8 GB Mac's Docker VM cannot hold the cluster; run Go code and `loggen -sink stdout` locally, and play in Codespaces.
+- **The learner owns the record.** `quest check` grades locally; results go to `record/` (best result per quest, plus an append-only history of every check, hint, and pledge). It is git-ignored so it never enters the course repository; `quest save` commits it on purpose for the learner to push to their own fork. Caches (builds, run logs, backups) stay in `.quest/`.
 - **CI verifies every level.** `.github/workflows/levels.yml` plays each level on a real cluster: the starter code must fail, and the reference solutions on the `solutions` branch must pass (`solutions/<level>/expect.txt`). A run plays only the levels a change can affect: a change under `levels/<L>/` or to `docs/levels/<L>.md` plays level L, other docs play nothing, and anything shared (Go code, the cluster, scripts) plays every level. A push to `solutions` dispatches the levels whose solutions changed.
 
 | Act | Adds |
