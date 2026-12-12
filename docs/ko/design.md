@@ -182,10 +182,52 @@ devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않�
 | 클러스터 | k3s (k3d) + Strimzi | Docker Compose(포트 프록시 때문에 장애가 불공정, 운영 방식과도 다름) / kind(비슷하지만 k3d가 더 가벼움) |
 | 가이드 | `docs/` Markdown을 MkDocs Material로 공개 + `quest` CLI | 저장소 Markdown만(진행도·검사 없음) / VS Code 확장·CodeTour(만드는 비용 큼, 웹에서 못 읽음) / 노트북(장시간 실행되는 Kafka 프로세스와 안 맞음) |
 | 도구 언어 | Go (franz-go) | Python(읽기 쉽지만 생성기가 병목이 될 수 있음) / Java(생태계 표준이지만 단일 바이너리 배포가 번거로움) |
-| 학습자 언어 | Go 먼저 | Python, Java 시작 코드는 나중에. Share Group도 이제 Java가 필요 없다: franz-go가 지원(`kgo.ShareGroup`) |
+| 학습자 언어 | Java (2026-12부터, 9절) | Go(Act 1~2를 이것으로 만들었다. 바이너리 하나에 빠르지만, 책의 Java 설정을 옮겨 써야 하고 한 클라이언트의 버릇을 배운다) / 둘 다(레벨마다 시작 코드와 CI 변형이 두 벌) / 필요한 곳만 Java(레벨마다 언어가 바뀐다) |
 | Schema Registry | Confluent Schema Registry | Apicurio Registry 3(Apache 2.0, PostgreSQL 저장 가능. 하지만 호환성 규칙 같은 기본값이 가이드가 가르치는 API와 다름) / Karapace(Apache 2.0, 가장 가볍지만 생태계가 가장 작음). 셋 다 학습자가 쓰는 Confluent REST API와 wire format을 구현하므로, 바꿔도 레벨은 그대로 |
 | 컨슈머 채점 저장소 | PostgreSQL | 출력 토픽(멱등 싱크라는 교훈이 사라짐) / SQLite(프로세스 간 공유 불가) |
 | 실습 방식 | 스캐폴드 점진 제거, 힌트 사다리, AI 끄기 | 빈 저장소(초반 이탈) / 완성 코드 읽기(이해한 착각) / AI 허용(퀘스트는 통과해도 개념이 남지 않음) |
+
+## 9. 학습자 코드는 Java (2026-12 결정)
+
+Act 1과 2는 Go 시작 코드로 만들었다. 누군가 플레이하기 전에, 학습자가 쓰는 코드는 Java로 옮기고 도구는 Go로 둔다.
+
+### 이유
+
+- **책과 현업이 JVM이다.** 『카프카 핵심 가이드』의 예제는 Java이고, 설정 이름(`acks`, `enable.idempotence`, `isolation.level`)도 Java 클라이언트 기준이다. Go로 하면 학습자가 설정마다 다른 클라이언트의 옵션으로 옮겨야 한다.
+- **Kafka를 배워야지, 한 클라이언트의 버릇을 배우면 안 된다.** L5는 franz-go가 트랜잭션 ID를 늦게 등록하는 문제를 가르쳤다. Java는 `initTransactions()`가 시작할 때 처리한다. Go 클라이언트는 좋은 도구지만, 학습에는 돌아가는 길이다.
+- **뒤쪽 Act는 어차피 JVM이다.** Kafka Connect 플러그인(Act 3), Kafka Streams와 Flink(Act 4)가 Java다. L1부터 마지막 레이드까지 언어 하나로 간다.
+- **지금이 가장 싸다.** 작은 프로그램 8개에 학습자는 아직 없다. Go로 Act를 하나 더 만들 때마다 비용이 커진다.
+
+"필요한 곳만 Java"가 아니라 모든 레벨을 Java로 한다. 레벨마다 언어가 바뀌면 학습자가 익힐 환경과 클라이언트 API가 두 벌이 되고, 거의 모든 레벨에 배울 만한 Java 고유 API(프로듀서 설정, 트랜잭션, serializer, share consumer)가 있다.
+
+### Go로 남는 것
+
+`quest`, `loggen`, 시뮬레이터, ledger, referee. 학습자가 고칠 일이 없고, 바이너리 하나라 Codespaces와 CI가 가볍다. 게임 서버도 Go에 두어서 시뮬레이션과 ledger가 하나뿐이다.
+
+### Java 프로그램을 붙이는 방법
+
+| 항목 | 선택 |
+|---|---|
+| JDK | 25 (LTS), Temurin, dev container의 Java feature |
+| 빌드 | Gradle(저장소에 wrapper). 멀티 프로젝트 빌드 하나: 레벨 프로그램마다 하위 프로젝트(`levels/<레벨>/<프로그램>/build.gradle.kts`), 공용 라이브러리 `java/studio` |
+| 클라이언트 | 브로커에 맞춘 `kafka-clients`(지금 4.3.2), L6~L8에는 Confluent `kafka-avro-serializer`, PostgreSQL JDBC |
+| 실행 | `quest`가 프로그램을 `./gradlew installDist`로 빌드하고 `build/install/<프로그램>/bin/<프로그램>`을 지금과 같은 플래그(`-brokers`, `-topic`, `-group`, `-instance`, ...)로 실행 |
+| 프로듀서 퀘스트 | Go 게임 서버가 별도 프로세스로 돌면서 이벤트를 프로그램의 **stdin**에 `key<TAB>json` 한 줄씩 쓰고 ledger를 남긴다. 프로그램은 읽은 것을 보내고 stdin이 닫히면 끝난다. Java에 시뮬레이션을 따로 둘 필요가 없다 |
+| Java용 `studio` | 작다: 실습 환경 주소(`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud`(실패할 이벤트를 Go와 똑같이 고르고, 공용 테스트 벡터로 확인), advisory lock을 쓰는 `ensureSchema`, `internal/schema/avsc/`에서 읽는 `gameEventSchema(v)`(스키마는 한 벌), JSON `GameEvent` record |
+| Avro | reader 스키마를 명시한 `GenericRecord`(Confluent deserializer가 받을 수 있다). 모든 버전 이름이 `studio.GameEvent`라 생성 클래스는 충돌한다 |
+| Share Group | `KafkaShareConsumer`와 명시적 확인(`ACCEPT`, `RELEASE`, `REJECT`) |
+| 메모리 | 인스턴스마다 `-Xmx128m`과 작은 GC(약 200 MB). L8-3의 인스턴스 12개가 16 GB Codespace 중 약 2.4 GB |
+| CI | `actions/setup-java`(Temurin 25)와 Gradle 캐시. 레벨 매트릭스와 `solutions/<레벨>/expect.txt`는 그대로, 변형만 Java로 |
+
+### 전환 순서
+
+단계마다 PR 하나, 레벨 변경과 똑같이 CI로 검증한다(시작 코드는 실패, 정답과 오답 변형은 `expect.txt`대로):
+
+1. 이 설계.
+2. 기반: Gradle 빌드, `java/studio`, dev container, CI, `quest`의 Java 빌드와 실행, stdin 게임 서버. **L2**를 옮겨 프로듀서 경로를 처음부터 끝까지 증명한다.
+3. L3, 이어서 L5, L6, L7, L8: 시작 코드, 정답, 오답 변형, 힌트, 가이드의 코드 조각을 Java로. 레벨을 옮길 때 그 레벨의 Go 시작 코드와 정답은 지우고, `pkg/studio`는 마지막 레벨과 함께 지운다.
+
+Go로 찾은 교훈은 Java에서 다시 확인한다. 사라지는 것(L5의 느린 트랜잭션 시작), 남는 것(L3의 deadlock 재시도, L6의 스키마 캐시), 새로 생기는 것도 있을 수 있다.
 
 ## 기술 기준 (2026-12)
 
@@ -201,7 +243,8 @@ devcontainer가 `chat.disableAIFeatures`를 켜고 Copilot을 설치하지 않�
 | 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL은 이미 `wal_level=logical`로 실행 중 |
 | 조회 | Iceberg REST 카탈로그에 붙인 DuckDB | 확장이 experimental이라 버전 고정 |
-| 도구와 시작 코드의 클라이언트 | franz-go | 순수 Go, 기본 멱등, 트랜잭션, Schema Registry(`pkg/sr`) |
+| 도구의 클라이언트 | franz-go | 순수 Go, 기본 멱등, 트랜잭션, Schema Registry(`pkg/sr`), Share Group |
+| 학습자 코드 | Java 25 (LTS), Gradle, `kafka-clients` 4.3.2, Confluent `kafka-avro-serializer` | `kafka-clients`는 브로커를 따른다(4.4.0이 나와 있고, Kafka 4.4 / Strimzi 1.4와 함께) |
 
 ### 출처
 

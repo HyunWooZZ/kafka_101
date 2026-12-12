@@ -182,10 +182,52 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 | Cluster | k3s (k3d) + Strimzi | Docker Compose (port-proxy behavior made failures unfair; not how Kafka runs in production) / kind (similar; k3d is lighter) |
 | Guide | Markdown in `docs/` published with MkDocs Material, plus the `quest` CLI | Markdown in the repo only (no progress, no checks) / a VS Code extension or CodeTour (costly to build, not readable on the web) / notebooks (poor fit for long-running Kafka processes) |
 | Tool language | Go (franz-go) | Python (easier to read, but the generator could become the bottleneck) / Java (the ecosystem's standard, but harder to ship as one binary) |
-| Learner language | Go first | Python and Java starters later. Share groups no longer need Java: franz-go supports them (`kgo.ShareGroup`) |
+| Learner language | Java (from 2026-12; see section 9) | Go (Acts 1-2 were built with it: one binary and fast, but learners translate the book's Java configs and learn one client's quirks) / both (two starters and two sets of CI variants per level) / Java only where it matters (learners would switch languages between levels) |
 | Schema Registry | Confluent Schema Registry | Apicurio Registry 3 (Apache 2.0, can store in PostgreSQL, but defaults such as compatibility rules differ from the API the guides teach) / Karapace (Apache 2.0 and lightest, smallest ecosystem). All three implement the Confluent REST API and wire format, which is all learners touch, so levels would not change if we switched |
 | Consumer grading store | PostgreSQL | An output topic (would hide the idempotent-sink lesson) / SQLite (not shared across processes) |
 | Practice style | Fading scaffolding, hint ladder, AI off | An empty repository (early drop-off) / reading finished code (illusion of understanding) / AI allowed (quests pass, concepts do not stick) |
+
+## 9. Learner code in Java (decided 2026-12)
+
+Acts 1 and 2 were built with Go starters. Before anyone plays them, the code learners write moves to Java; the tools stay in Go.
+
+### Why
+
+- **The book and the field are JVM.** *Kafka: The Definitive Guide* shows Java, and its config names (`acks`, `enable.idempotence`, `isolation.level`) are the Java client's. With Go, learners translate every setting into another client's options.
+- **Learners should meet Kafka, not one client's quirks.** L5 taught franz-go's lazy registration of transactional IDs; Java's `initTransactions()` does it at startup. A Go client is a fine tool but a detour for learning.
+- **Later Acts are JVM anyway.** Kafka Connect plugins (Act 3), Kafka Streams and Flink (Act 4) are Java. One language from L1 to the final raid.
+- **Now is the cheapest moment.** Eight small programs, no learners yet; every Act built in Go would add to the bill.
+
+One language for every level, not Java "where it matters": switching languages between levels doubles the setup and the client APIs learners have to hold in their heads, and nearly every level has a Java-specific API worth learning (producer configs, transactions, serializers, share consumers).
+
+### What stays in Go
+
+`quest`, `loggen`, the simulator, the ledger, and the referee. Learners never edit them, and a single binary keeps Codespaces and CI lean. The game servers stay in Go too, so there is one simulation and one ledger.
+
+### How a Java program plugs in
+
+| Piece | Choice |
+|---|---|
+| JDK | 25 (LTS), Temurin, from the dev container's Java feature |
+| Build | Gradle (wrapper in the repository), one multi-project build: each level program is a subproject (`levels/<level>/<program>/build.gradle.kts`), plus the shared `java/studio` library |
+| Clients | `kafka-clients` matching the brokers (4.3.2 now), Confluent `kafka-avro-serializer` for L6-L8, PostgreSQL JDBC |
+| Running | `quest` runs `./gradlew installDist` for the program, then starts `build/install/<program>/bin/<program>` with the same flags as today (`-brokers`, `-topic`, `-group`, `-instance`, ...) |
+| Producer quests | The Go game server runs as its own process and writes events to the program's **stdin**, one `key<TAB>json` line each, and keeps the ledger. The program ships what it reads and exits when stdin closes. No simulation in Java to keep in step |
+| `studio` for Java | Small: lab addresses (`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud` (same deterministic choice of failing events as Go, checked with shared test vectors), `ensureSchema` with the advisory lock, `gameEventSchema(v)` read from `internal/schema/avsc/` (one copy of the schemas), and a JSON `GameEvent` record |
+| Avro | `GenericRecord` with explicit reader schemas (Confluent's deserializer can take one), since every version is named `studio.GameEvent` and generated classes would clash |
+| Share groups | `KafkaShareConsumer` with explicit acknowledgement (`ACCEPT`, `RELEASE`, `REJECT`) |
+| Memory | Instances get `-Xmx128m` and a small GC (about 200 MB each): L8-3's twelve instances fit in about 2.4 GB of the 16 GB Codespace |
+| CI | `actions/setup-java` (Temurin 25) and Gradle's cache; the level matrix and `solutions/<level>/expect.txt` stay as they are, with Java variants |
+
+### Migration
+
+One pull request per step, each verified in CI like any level change (starter fails, reference and wrong variants behave as `expect.txt` says):
+
+1. This design.
+2. Foundation: Gradle build, `java/studio`, the dev container, CI, `quest` building and running Java programs, the stdin game server. Converts **L2** to prove the producer path end to end.
+3. L3, then L5, L6, L7, L8: starter, reference solution, wrong variants, hints, and guide snippets in Java. The Go starters and solutions of a level are removed when it converts; `pkg/studio` goes with the last one.
+
+Lessons found with Go are checked again in Java. Some disappear (L5's slow transactional start), some stay (L3's deadlock retry, L6's schema cache), and some may be new.
 
 ## Technology baseline (2026-12)
 
@@ -201,13 +243,15 @@ The dev container sets `chat.disableAIFeatures` and does not install Copilot. Le
 | Stream processing | Apache Flink 2.3, mostly Flink SQL | Iceberg 1.12 supports Flink 2.2 and 2.3 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL already runs with `wal_level=logical` |
 | Query | DuckDB attached to the Iceberg REST catalog | The extension is experimental; versions pinned |
-| Client for tools and starters | franz-go | Pure Go; idempotent by default; transactions; Schema Registry (`pkg/sr`) |
+| Client for tools | franz-go | Pure Go; idempotent by default; transactions; Schema Registry (`pkg/sr`); share groups |
+| Learner code | Java 25 (LTS), Gradle, `kafka-clients` 4.3.2, Confluent `kafka-avro-serializer` | `kafka-clients` follows the brokers (4.4.0 is out, with Kafka 4.4 / Strimzi 1.4) |
 
 ### Sources
 
 - Kafka 4.4.0: <https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/>
 - Kafka 4.2 and share groups: <https://kafka.apache.org/42/getting-started/upgrade/>, <https://www.confluent.io/blog/apache-kafka-4-2-release/>
 - Share groups in franz-go: <https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo>, <https://github.com/twmb/franz-go/blob/master/README.md>
+- Java: <https://adoptium.net/temurin/releases/>, <https://kafka.apache.org/documentation/#api>, <https://docs.gradle.org/current/userguide/multi_project_builds.html>
 - Schema registries: <https://docs.confluent.io/platform/current/installation/docker/image-reference.html>, <https://github.com/Apicurio/apicurio-registry>, <https://github.com/Aiven-Open/karapace>
 - Strimzi releases: <https://github.com/strimzi/strimzi-kafka-operator/releases>
 - KIP-1150: <https://aiven.io/blog/kip-1150-accepted-and-the-road-ahead>
