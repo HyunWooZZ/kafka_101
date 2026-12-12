@@ -75,7 +75,7 @@
 - **실행 환경은 k3s 하나.** k3d가 k3s를 띄우고, Strimzi Operator가 Kafka를 운영하고, PostgreSQL이 함께 돈다. Codespaces, GitHub Actions, Linux에서 모두 같은 `make up`.
 - **Mac 로컬은 개발 전용.** RAM 8GB Mac의 Docker VM으로는 클러스터를 못 띄운다. 로컬에서는 Go 코드와 `loggen -sink stdout`만 돌리고, 플레이는 Codespaces에서 한다.
 - **기록은 학습자의 것.** `quest check`는 로컬에서 채점하고, 결과는 `record/`에 남는다(퀘스트별 최고 결과 + check·힌트·서약을 모두 쌓는 history). git에서 제외되어 원본 저장소에는 절대 섞이지 않고, `quest save`로 일부러 커밋해 학습자가 자기 fork에 push한다. 캐시(빌드, 실행 로그, 백업)는 `.quest/`에 남는다.
-- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`). 변경이 영향을 줄 수 있는 레벨만 플레이한다. `levels/<L>/`이나 `docs/levels/<L>.md`가 바뀌면 레벨 L, 그 밖의 문서만 바뀌면 플레이하지 않고, 공유되는 것(Go 코드, 클러스터, 스크립트)이 바뀌면 모든 레벨을 플레이한다. `solutions`에 push하면 참고 구현이 바뀐 레벨을 실행한다.
+- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`). 변경이 영향을 줄 수 있는 레벨만 플레이한다. `levels/<L>/`이나 `docs/levels/<L>.md`가 바뀌면 레벨 L, 그 밖의 문서만 바뀌면 플레이하지 않고, 공유되는 것(Go 코드, 클러스터, 스크립트)이 바뀌면 모든 레벨을 플레이한다. `solutions`는 항상 `main`과 맞는다. 레벨과 참고 구현을 함께 바꾸는 PR은 참고 구현을 `solutions-pr/<브랜치>`에 push하고, CI는 그 PR에서만 이를 쓴다. PR이 머지되면 `solutions`로 합쳐진다.
 
 | Act | 추가 구성 요소 |
 |---|---|

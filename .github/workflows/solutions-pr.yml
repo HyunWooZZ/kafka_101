@@ -1,0 +1,42 @@
+# When a pull request merges, its level changes reach main, so its reference
+# solutions on solutions-pr/<branch> must reach `solutions` too. This merges
+# them and deletes the per-PR branch. See CONTRIBUTING.md.
+name: solutions-pr
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: solutions
+          fetch-depth: 0
+      - name: Merge solutions-pr/<branch> into solutions
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          src="solutions-pr/$BRANCH"
+          if ! git ls-remote --exit-code --heads origin "$src" >/dev/null; then
+            echo "No $src: this pull request did not change reference solutions."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$src"
+          if ! git merge --no-edit -m "chore(solutions): merge solutions for #$PR ($TITLE)" FETCH_HEAD; then
+            echo "::error::$src conflicts with solutions. Merge it by hand: git switch solutions && git merge origin/$src"
+            exit 1
+          fi
+          git push origin solutions
+          git push origin --delete "$src"
+          echo "Merged $src into solutions for #$PR" >> "$GITHUB_STEP_SUMMARY"

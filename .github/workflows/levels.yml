@@ -72,9 +72,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # `solutions` matches main. A pull request that changes a level and its
+      # solution together pushes the solution to solutions-pr/<its branch>,
+      # so other pull requests keep testing against main's solutions.
       - name: Fetch reference solutions
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          git fetch --depth=1 origin solutions
+          ref=solutions
+          if git ls-remote --exit-code --heads origin "solutions-pr/$BRANCH" >/dev/null; then
+            ref="solutions-pr/$BRANCH"
+          fi
+          echo "Using reference solutions from $ref"
+          echo "Reference solutions: \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+          git fetch --depth=1 origin "$ref"
           git checkout FETCH_HEAD -- solutions
           git reset -q solutions
 
