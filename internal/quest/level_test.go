@@ -10,6 +10,7 @@ import (
 
 	"kafka101/internal/act3"
 	"kafka101/internal/act4"
+	"kafka101/internal/act5"
 	"kafka101/internal/chaos"
 	"kafka101/internal/referee"
 )
@@ -29,7 +30,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
@@ -73,7 +74,9 @@ func TestLevelFiles(t *testing.T) {
 				}
 				// A compatibility gate's chaos is another team's release.
 				gate := q.Inspect != nil && q.Inspect.Kind == "compatibility_gate"
-				if q.Type == "boss" && len(q.Chaos) == 0 && !gate {
+				// An incident run's incidents are its chaos.
+				incidents := q.Run != nil && len(q.Run.Incidents) > 0
+				if q.Type == "boss" && len(q.Chaos) == 0 && !gate && !incidents {
 					t.Errorf("%s: a boss fight needs chaos", q.ID)
 				}
 				for _, c := range q.Chaos {
@@ -115,6 +118,22 @@ func TestLevelFiles(t *testing.T) {
 				}
 				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
 					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
+				}
+				if q.Run != nil && q.Run.Kind == "incidents" {
+					if _, err := os.Stat(filepath.Join(root, q.Run.Rules)); err != nil {
+						t.Errorf("%s: rules: %v", q.ID, err)
+					}
+					if len(q.Run.Incidents) == 0 || q.Run.Grace.Duration <= 0 || !slices.Contains(l.Needs, "monitoring") {
+						t.Errorf("%s: an incidents run needs incidents, grace, and monitoring in needs", q.ID)
+					}
+					for _, in := range q.Run.Incidents {
+						if in.At.Duration <= incidentWarmup {
+							t.Errorf("%s: incident %s starts during the %s warmup", q.ID, in.Name, incidentWarmup)
+						}
+						if !slices.Contains(incidentNames, in.Name) || in.For.Duration <= 0 {
+							t.Errorf("%s: incident %q: want one of %v with a for", q.ID, in.Name, incidentNames)
+						}
+					}
 				}
 				if q.Run != nil && q.Run.Kind == "flink" {
 					if _, err := os.Stat(filepath.Join(root, q.Run.SQL)); err != nil {
@@ -197,7 +216,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)
