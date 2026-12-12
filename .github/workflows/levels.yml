@@ -54,11 +54,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v5
       - name: Vet and unit tests
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::run gofmt"; exit 1; }
           go vet ./...
           go test ./...
+          ./gradlew --console=plain build
       - name: Level selection rules
         run: scripts/ci-levels_test.sh
 
@@ -94,6 +100,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Build
         run: make build

@@ -3,6 +3,11 @@
   "image": "mcr.microsoft.com/devcontainers/go:2-1.26-bookworm",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "25",
+      "jdkDistro": "tem",
+      "installGradle": "false"
+    },
     "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
       "helm": "none",
       "minikube": "none"
@@ -19,7 +24,7 @@
   "postStartCommand": "make up",
   "customizations": {
     "vscode": {
-      "extensions": ["golang.go"],
+      "extensions": ["golang.go", "redhat.java", "vscjava.vscode-gradle"],
       "settings": {
         "chat.disableAIFeatures": true,
         "github.copilot.enable": { "*": false }

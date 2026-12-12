@@ -12,15 +12,15 @@ Your job: prove that losing events is *not* unavoidable.
 
 ## Core ideas
 
-### 1. `Produce` means "queued", not "sent"
+### 1. `send` means "queued", not "sent"
 
 ```
-your code ──Produce()──▶ client buffer ──(batch per partition)──▶ sender ──▶ leader broker
+your code ───send()────▶ client buffer ──(batch per partition)──▶ sender ──▶ leader broker
                 │                                                              │
                 └──────────── callback(err) ◀──────── ack ◀─── (followers replicate, depending on acks)
 ```
 
-`Produce` puts the record in a buffer and returns at once. The client groups records into **batches per partition**, sends them, and calls your callback when the broker answers. Until the callback fires, nothing is guaranteed. If your program exits first, the records still in the buffer are gone.
+`send` puts the record in a buffer and returns at once. The client groups records into **batches per partition**, sends them, and calls your callback when the broker answers. Until the callback fires, nothing is guaranteed. If your program exits first, or closes the producer without waiting, the records still in the buffer are gone.
 
 ### 2. `acks`: when does a write count as successful?
 
@@ -63,12 +63,14 @@ Repeat with `linger.ms` = 0, 5, 50 and `compression.type` = none, lz4, zstd. Put
 
 ### 🔵 L2-2 Fix the inherited shipper
 
-Open `levels/L2-event-night/shipper/main.go`. Fill in the `TODO(L2-2)` items. Normal traffic, no failures: if events go missing here, it is not the network's fault.
+Open `levels/L2-event-night/shipper/src/main/java/shipper/Shipper.java`. Fill in the `TODO(L2-2)` items. Normal traffic, no failures: if events go missing here, it is not the network's fault.
 
 ```bash
 quest show L2-2      # SLA and SLOs
 quest check L2-2     # builds, runs, and grades your shipper
 ```
+
+`quest` builds the shipper with Gradle and plays the game servers: they write events to the shipper's standard input, one `key<TAB>json` line each, and `GameServer.events()` reads them. Use `System.err` or the logger for your own messages.
 
 ### 💀 L2-3 Blackout on Event Night
 
@@ -101,5 +103,5 @@ Answer the three quiz questions in `NOTES.md` in your own words, then compare wi
 ## Official docs
 
 - [Apache Kafka producer configs](https://kafka.apache.org/documentation/#producerconfigs)
-- [franz-go `kgo` producer options](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ProducerOpt)
+- [`KafkaProducer` Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html): `send`, `flush`, `close`
 - [Strimzi: configuring Kafka](https://strimzi.io/docs/operators/latest/deploying)

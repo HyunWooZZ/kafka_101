@@ -68,3 +68,5 @@ The `levels` workflow plays only the levels a change can affect; `scripts/ci-lev
 ## Levels
 
 A level is done when CI proves it is fair: the starter code fails, wrong variants fail, and the reference solution on the `solutions` branch passes (`solutions/<level>/expect.txt`). See [the design](docs/design.md) for how levels are built and graded.
+
+**Learner programs are Java** ([design, section 9](docs/design.md#9-learner-code-in-java-decided-2026-12)). Each program is a Gradle subproject at `levels/<level>/<program>/` with its own `build.gradle.kts`, found by `settings.gradle.kts`; shared code for programs is in `java/studio`. `./gradlew build` compiles every program and runs the studio tests. Producer programs read the game servers' events with `studio.GameServer.events()`. A variant under `solutions/<level>/<variant>/` mirrors the level's layout, for example `final/shipper/src/main/java/shipper/Shipper.java`.

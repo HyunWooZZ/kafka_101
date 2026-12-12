@@ -30,7 +30,7 @@ quests:
     title: Fix the inherited shipper
     points: 30
     goal: |
-      Fill in the TODO(L2-2) items in levels/L2-event-night/shipper/main.go.
+      Fill in the TODO(L2-2) items in levels/L2-event-night/shipper/src/main/java/shipper/Shipper.java.
       Meet the SLOs under normal traffic with no failures.
     predict: ["L2-2 Prediction"]
     run:
@@ -63,11 +63,11 @@ quests:
         unit: ms
         why: On a normal day we must be far faster than the 30 s SLA, so there is error budget left for bad days.
     hints:
-      - "Produce puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the program exits?"
-      - "Compare the docs for Flush and Close on kgo.Client: https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Client.Flush"
-      - "Pseudocode: in the callback, if err != nil, increment a failure counter and log it -> after the loop, Flush -> exit non-zero if anything failed."
+      - "send puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the producer closes with a zero timeout?"
+      - "Compare flush(), close(), and close(Duration) on KafkaProducer: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
+      - "Pseudocode: in the callback, if exception != null, increment a failure counter (it runs on another thread) and log it -> after the loop, flush and close -> System.exit(1) if anything failed."
     review: |
-      Produce means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
+      send means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
       instead of hiding them. The exit code is the only way a scheduler (Airflow, cron, Kubernetes Jobs) learns that a run failed.
 
   - id: L2-3
@@ -115,8 +115,8 @@ quests:
         why: The SLA's "within 30 seconds", including leader election and retries.
     hints:
       - "How long does it take for a new leader to be elected after a broker dies? What happens to a record with a 2-second delivery timeout during that window?"
-      - "Chapter 3: acks, and the section on the idempotent producer. What are franz-go's defaults? https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#RequiredAcks"
-      - "Pseudocode: acks from leader-only to all ISR, turn idempotence back on, delivery timeout longer than an outage (or the default). Write down which of loss / duplication / giving up each one prevents."
+      - "Chapter 3: acks, and the section on the idempotent producer. What are the producer's defaults today? https://kafka.apache.org/documentation/#producerconfigs"
+      - "Pseudocode: acks from 1 to all, enable.idempotence back on, delivery.timeout.ms longer than an outage (or the default). Write down which of loss / duplication / giving up each one prevents."
     review: |
       acks=1 counts a write as successful once the leader has it. If the leader dies before followers copy it, the record is gone.
       With acks=all and min.insync.replicas=2, an acknowledged record survives one broker failure.

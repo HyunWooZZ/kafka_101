@@ -99,14 +99,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return false, nil, err
 	}
-	bin := filepath.Join(r.Root, ".quest", "bin", q.ID)
-
+	var bin string
 	if run.Program != "" {
-		r.printf("🔨 Building %s\n", run.Program)
-		build := exec.CommandContext(ctx, "go", "build", "-o", bin, run.Program)
-		build.Dir, build.Stdout, build.Stderr = r.Root, r.Out, r.Out
-		if err := build.Run(); err != nil {
-			r.printf("❌ Build failed. Fix the compile errors first.\n")
+		var ok bool
+		if bin, ok = r.build(ctx, q); !ok {
 			return false, nil, nil
 		}
 	}
@@ -224,23 +220,57 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
+	// A Java program reads the game servers' events on stdin; a Go program
+	// runs them itself through pkg/studio.
+	java := isJava(r.Root, run.Program)
 	args := []string{
 		"-brokers", strings.Join(r.Cluster.Brokers, ","),
 		"-topic", run.Topic.Name,
-		"-events", strconv.FormatInt(run.Events, 10),
-		"-rate", strconv.FormatFloat(run.Rate, 'f', -1, 64),
-		"-seed", strconv.FormatInt(run.Seed, 10),
-		"-ledger", ledgerPath,
+	}
+	if !java {
+		args = append(args,
+			"-events", strconv.FormatInt(run.Events, 10),
+			"-rate", strconv.FormatFloat(run.Rate, 'f', -1, 64),
+			"-seed", strconv.FormatInt(run.Seed, 10),
+			"-ledger", ledgerPath,
+		)
 	}
 	if run.avro() {
 		args = append(args, "-registry", RegistryURL)
 	}
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out
+	var stdin io.WriteCloser
+	ready := make(chan struct{})
+	if java {
+		var err error
+		if stdin, err = cmd.StdinPipe(); err != nil {
+			return false, nil, err
+		}
+		cmd.Stdout = &readyWatcher{out: r.Out, ready: ready}
+	} else {
+		close(ready)
+	}
 	r.printf("🎮 Running: %d events at %.0f/s (time limit %s)\n", run.Events, run.Rate, run.Timeout.Duration)
-	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return false, nil, err
+	}
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+
+	// The clock and the chaos start with the game, not while a JVM starts.
+	select {
+	case <-ready:
+	case err := <-waited:
+		waited <- err
+	case <-runCtx.Done():
+	}
+	start := time.Now()
+	served := make(chan error, 1)
+	if java {
+		go func() { served <- serveGame(runCtx, run, stdin, ledgerPath) }()
+	} else {
+		served <- nil
 	}
 
 	chaosDone := make(chan struct{})
@@ -256,10 +286,13 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 		}
 	}()
 
-	waitErr := cmd.Wait()
+	waitErr := <-waited
 	elapsed := time.Since(start)
 	cancel()
 	<-chaosDone
+	if err := <-served; err != nil {
+		return false, nil, err
+	}
 
 	completed := 1.0
 	switch {
