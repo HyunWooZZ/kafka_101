@@ -91,11 +91,12 @@ loggen -brokers localhost:30093,localhost:30094,localhost:30095 -topic game.even
   -dials '{"rate":200,"schema_version":1}'
 ```
 
-In other terminals, start consumers with different instance numbers:
+Build the consumer once, then start it in other terminals with different instance numbers:
 
 ```bash
-go run ./levels/L3-the-dashboard-lies/consumer -instance 0
-go run ./levels/L3-the-dashboard-lies/consumer -instance 1   # and so on
+./gradlew :levels:L3-the-dashboard-lies:consumer:installDist
+levels/L3-the-dashboard-lies/consumer/build/install/consumer/bin/consumer -instance 0
+levels/L3-the-dashboard-lies/consumer/build/install/consumer/bin/consumer -instance 1   # and so on
 ```
 
 After each change, look at the assignment:
@@ -109,7 +110,7 @@ Try 1, 3, and 7 instances, and record what you see under **L3-1 Observation**.
 
 ### 🔵 L3-2 Make the dashboard honest
 
-Two instances, Event Night traffic, about 2% of events delivered twice by the game servers. Fill in the `TODO(L3-2)` items in `levels/L3-the-dashboard-lies/consumer/main.go`.
+Two instances, Event Night traffic, about 2% of events delivered twice by the game servers. Fill in the `TODO(L3-2)` items in `levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java`.
 
 ### 💀 L3-3 Rolling restart at peak
 
@@ -121,9 +122,9 @@ Three instances, then six. Midway, the consumers stall for a few seconds (so the
 
 ### 🗺️ L3-5 The new group protocol
 
-The same scenario, played twice: with the classic protocol and with the new consumer protocol (KIP-848). quest runs your consumer with `-group-protocol classic` and then `-group-protocol consumer`; make `consumer` turn on `kgo.ServerSideBalancer()` (`TODO(L3-5)`). Both plays must keep the SLOs. quest prints `max_partition_stall_seconds` (the longest time any partition had unread records while its committed offset did not move) and `drain_seconds` side by side; explain the difference in your notes.
+The same scenario, played twice: with the classic protocol and with the new consumer protocol (KIP-848). quest runs your consumer with `-group-protocol classic` and then `-group-protocol consumer`; make `consumer` set `group.protocol=consumer` (`TODO(L3-5)`). Both plays must keep the SLOs. quest prints `max_partition_stall_seconds` (the longest time any partition had unread records while its committed offset did not move) and `drain_seconds` side by side; explain the difference in your notes.
 
-Watch out: with KIP-848 the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default). Your client's `SessionTimeout` does not apply, so an instance that dies keeps its partitions for 45 s.
+Watch out: with KIP-848 the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default). The client's `session.timeout.ms` is not allowed with this protocol (the consumer refuses to start), so an instance that dies keeps its partitions for 45 s.
 
 ### 🧠 L3-6 Interview prep
 
@@ -131,9 +132,9 @@ Three questions in `NOTES.md`.
 
 ## Why this way? / Other options
 
-**What we chose:** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing, rebalances blocked while a poll is processed, and static membership.
+**What we chose:** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing (rebalances happen only inside `poll()`, so partitions cannot move away while a poll's records are being processed), and static membership.
 
-Several instances start at the same moment, and PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements. Create your own tables with `studio.EnsureSchema`, which runs them one instance at a time.
+Several instances start at the same moment, and PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements. Create your own tables with `Database.ensureSchema`, which runs them one instance at a time.
 
 | Option | What you get | What it costs | When it is the right choice |
 |---|---|---|---|
@@ -156,14 +157,14 @@ Several instances start at the same moment, and PostgreSQL can fail concurrent `
 
 ## What changed since the book
 
-- **New consumer group protocol (KIP-848):** generally available since Kafka 4.0. The group coordinator on the broker computes assignments and moves only the partitions that need to move, instead of every member stopping to rejoin. In franz-go it is `kgo.ServerSideBalancer()`; the Java client uses `group.protocol=consumer`. Session timeout, heartbeat interval, and the assignor become broker or group settings (`group.consumer.*`). Try it in L3-5.
-- **Cooperative rebalancing** (KIP-429) became the common default for the classic protocol; franz-go uses the cooperative-sticky balancer by default.
+- **New consumer group protocol (KIP-848):** generally available since Kafka 4.0. The group coordinator on the broker computes assignments and moves only the partitions that need to move, instead of every member stopping to rejoin. The Java client opts in with `group.protocol=consumer`. Session timeout, heartbeat interval, and the assignor become broker or group settings (`group.consumer.*`). Try it in L3-5.
+- **Cooperative rebalancing** (KIP-429) is available for the classic protocol. The Java client's default `partition.assignment.strategy` is `RangeAssignor, CooperativeStickyAssignor`, so a group rebalances eagerly until every member lists only `CooperativeStickyAssignor`.
 - **Share groups (KIP-932):** Kafka 4.2 added queue-style consumption where several consumers share one partition. That is Act 2; the dashboard needs per-player order, so it stays a consumer group.
 
 ## Official docs
 
 - [Apache Kafka consumer configs](https://kafka.apache.org/documentation/#consumerconfigs)
-- [franz-go group options](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#GroupOpt)
+- [`KafkaConsumer` Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html): offsets and commits, static membership, multi-threaded processing
 - [KIP-345: static membership](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)
 - [KIP-848: the next generation of the consumer rebalance protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)
 - [PostgreSQL INSERT ... ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT)
