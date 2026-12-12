@@ -82,6 +82,10 @@ public class DashboardConsumer {
             // often all from one partition, and partitions in the same poll are
             // what run in parallel. Take everything the client has buffered.
             props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10_000);
+            // But keep each partition's share of a poll small (about 400 records):
+            // the poll takes as long as its biggest partition, the other workers
+            // wait for it, and so does a rebalance.
+            props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, 128 * 1024);
             // Static membership: a restarted pod with the same ID gets its
             // partitions back without a rebalance.
             props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, group + "-" + instance);
