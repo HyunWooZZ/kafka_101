@@ -144,7 +144,10 @@ func (r *Runner) removeConnector(ctx context.Context, name string) error {
 	}); err != nil {
 		return fmt.Errorf("connector %s is still on the worker: %w", name, err)
 	}
-	return nil
+	// A source connector's offsets outlive it in the worker's offsets
+	// topic: a new connector of the same name would resume from them, for
+	// Debezium at an LSN whose replication slot quest has just dropped.
+	return r.Cluster.ClearSourceOffsets(ctx, name)
 }
 
 // applyConnector applies a connector file and waits until it runs; ok is
