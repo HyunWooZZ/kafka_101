@@ -116,7 +116,7 @@ Kafka와 PostgreSQL은 항상 돈다. Act 1 이후에 추가되는 것은 필요
 ## 5. 이벤트 원천
 
 - **`java/studio`**: 학습자 프로그램이 import하는 라이브러리(Java, 9절). `GameServer.events()`는 quest의 게임 서버가 프로듀서의 stdin으로 넘기는 이벤트를 읽는다(ledger는 quest가 남긴다). `GameEvent`, `Database`(`open`, `ensureSchema`), `Schemas`, `Fraud`(이벤트마다 약 1ms 비용인 `fraudCheck`, 일부 이벤트에서 일시적으로 실패하는 `checkFraud`)는 컨슈머 퀘스트용.
-- **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger. `-format avro`는 Confluent wire format으로 쓰고, 스키마 버전마다 처음 쓸 때 `<토픽>-value`에 등록한다(`internal/schema`, 스키마는 `internal/schema/avsc/`).
+- **`loggen`**: 튜토리얼과 이후 Act용 독립 생성기. seed 기반 플레이어 상태 머신(접속 → 로비 → 매치 → 구매 → 로그아웃), HTTP로 바꾸는 다이얼(`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), 확인받은 레코드의 ledger. `-format avro`는 Confluent wire format으로 쓰고, 스키마 버전마다 처음 쓸 때 `<토픽>-value`에 등록한다(`internal/act2/schema`, 스키마는 `internal/act2/schema/avsc/`).
 
 | 버전 | 추가 | 대상 |
 |---|---|---|
@@ -214,7 +214,7 @@ Act 1과 2는 Go 시작 코드로 만들었다. 누군가 플레이하기 전에
 | 클라이언트 | 브로커에 맞춘 `kafka-clients`(지금 4.3.2), L6~L8에는 Confluent `kafka-avro-serializer`, PostgreSQL JDBC |
 | 실행 | `quest`가 프로그램을 `./gradlew installDist`로 빌드하고 `build/install/<프로그램>/bin/<프로그램>`을 지금과 같은 플래그(`-brokers`, `-topic`, `-group`, `-instance`, ...)로 실행 |
 | 프로듀서 퀘스트 | Go 게임 서버가 별도 프로세스로 돌면서 이벤트를 프로그램의 **stdin**에 `key<TAB>json` 한 줄씩 쓰고 ledger를 남긴다. 프로그램은 읽은 것을 보내고 stdin이 닫히면 끝난다. Java에 시뮬레이션을 따로 둘 필요가 없다 |
-| Java용 `studio` | 작다: 실습 환경 주소(`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud`(실패할 이벤트를 Go와 똑같이 고르고, 공용 테스트 벡터로 확인), advisory lock을 쓰는 `ensureSchema`, `internal/schema/avsc/`에서 읽는 `gameEventSchema(v)`(스키마는 한 벌), JSON `GameEvent` record |
+| Java용 `studio` | 작다: 실습 환경 주소(`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud`(실패할 이벤트를 Go와 똑같이 고르고, 공용 테스트 벡터로 확인), advisory lock을 쓰는 `ensureSchema`, `internal/act2/schema/avsc/`에서 읽는 `gameEventSchema(v)`(스키마는 한 벌), JSON `GameEvent` record |
 | Avro | reader 스키마를 명시한 `GenericRecord`(Confluent deserializer가 받을 수 있다). 모든 버전 이름이 `studio.GameEvent`라 생성 클래스는 충돌한다 |
 | Share Group | `KafkaShareConsumer`와 명시적 확인(`ACCEPT`, `RELEASE`, `REJECT`) |
 | 메모리 | 인스턴스마다 `-Xmx128m`과 작은 GC(약 200 MB). L8-3의 인스턴스 12개가 16 GB Codespace 중 약 2.4 GB |

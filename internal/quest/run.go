@@ -13,9 +13,9 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"kafka101/internal/act2/schema"
 	"kafka101/internal/chaos"
 	"kafka101/internal/referee"
-	"kafka101/internal/schema"
 )
 
 type Runner struct {

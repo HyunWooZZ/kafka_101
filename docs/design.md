@@ -116,7 +116,7 @@ Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard,
 ## 5. Event sources
 
 - **`java/studio`**: what learner programs import (Java, see section 9). `GameServer.events()` reads the events quest's game servers write to a producer's stdin (quest keeps the ledger); `GameEvent`, `Database` (`open`, `ensureSchema`), `Schemas`, and `Fraud` (`fraudCheck`, a ~1 ms per-event cost, and `checkFraud`, which fails transiently for some events) serve consumer quests.
-- **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records. `-format avro` writes the Confluent wire format and registers each schema version under `<topic>-value` on first use (`internal/schema`, schemas in `internal/schema/avsc/`).
+- **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records. `-format avro` writes the Confluent wire format and registers each schema version under `<topic>-value` on first use (`internal/act2/schema`, schemas in `internal/act2/schema/avsc/`).
 
 | Version | Adds | For |
 |---|---|---|
@@ -214,7 +214,7 @@ One language for every level, not Java "where it matters": switching languages b
 | Clients | `kafka-clients` matching the brokers (4.3.2 now), Confluent `kafka-avro-serializer` for L6-L8, PostgreSQL JDBC |
 | Running | `quest` runs `./gradlew installDist` for the program, then starts `build/install/<program>/bin/<program>` with the same flags as today (`-brokers`, `-topic`, `-group`, `-instance`, ...) |
 | Producer quests | The Go game server runs as its own process and writes events to the program's **stdin**, one `key<TAB>json` line each, and keeps the ledger. The program ships what it reads and exits when stdin closes. No simulation in Java to keep in step |
-| `studio` for Java | Small: lab addresses (`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud` (same deterministic choice of failing events as Go, checked with shared test vectors), `ensureSchema` with the advisory lock, `gameEventSchema(v)` read from `internal/schema/avsc/` (one copy of the schemas), and a JSON `GameEvent` record |
+| `studio` for Java | Small: lab addresses (`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud` (same deterministic choice of failing events as Go, checked with shared test vectors), `ensureSchema` with the advisory lock, `gameEventSchema(v)` read from `internal/act2/schema/avsc/` (one copy of the schemas), and a JSON `GameEvent` record |
 | Avro | `GenericRecord` with explicit reader schemas (Confluent's deserializer can take one), since every version is named `studio.GameEvent` and generated classes would clash |
 | Share groups | `KafkaShareConsumer` with explicit acknowledgement (`ACCEPT`, `RELEASE`, `REJECT`) |
 | Memory | Instances get `-Xmx128m` and a small GC (about 200 MB each): L8-3's twelve instances fit in about 2.4 GB of the 16 GB Codespace |

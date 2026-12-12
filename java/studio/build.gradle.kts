@@ -20,10 +20,10 @@ dependencies {
     testRuntimeOnly(libs.junit.launcher)
 }
 
-// One copy of the game event schemas: internal/schema/avsc, which the Go
+// One copy of the game event schemas: internal/act2/schema/avsc, which the Go
 // tools embed too.
 tasks.processResources {
-    from(rootDir.resolve("internal/schema/avsc")) {
+    from(rootDir.resolve("internal/act2/schema/avsc")) {
         into("studio/avsc")
     }
 }
