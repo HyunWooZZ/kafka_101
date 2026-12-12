@@ -1,7 +1,7 @@
 # L3 · The Dashboard Lies
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
-> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🧠
+> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠
 > 📜 SLA and SLOs: see `quest show L3-2` and [how grading works](../slo.md)
 
 ## The story
@@ -60,6 +60,22 @@ A member that stops heartbeating keeps its partitions until its **session timeou
 - **Static membership** (`group.instance.id`, KIP-345): a restarted member with the same instance ID gets its partitions back immediately, without a rebalance.
 - **Shorter session timeout**: dead members are detected sooner, at the risk of kicking out members that are only slow.
 
+### 5. Growing a topic moves keys
+
+A key's partition is `hash(key) mod partitions`. Grow `game.events` from 6 to 12 partitions and about half of the players move to a new partition. Their **older** events stay in the old partition; their **newer** events go to the new one, once the producers refresh metadata. The two partitions are consumed independently, so a player's events can now be applied out of order:
+
+```
+player p42 moves from partition 3 to partition 9
+  partition 3: [login, match_start]   ← still waiting behind a backlog
+  partition 9: [match_end, logout]    ← consumed first
+  last write wins → player_status says in_match, but p42 logged out
+```
+
+Counting (`player_stats`) does not care about order; a "latest state" table (`player_status`) does. Two more things change when a topic grows:
+
+- **Discovery.** Clients learn about new partitions only when they refresh metadata (`metadata.max.age.ms`, 5 minutes by default). Until then, a classic consumer group does not read them at all.
+- **Contention.** A moved player's rows are now updated from two partitions at once, so two transactions can lock the same rows in opposite orders and deadlock (PostgreSQL error 40P01). Retry the transaction, or lock rows in a fixed order.
+
 ## Quests
 
 ### 🟢 L3-1 Who reads which partition
@@ -99,7 +115,17 @@ Two instances, Event Night traffic, about 2% of events delivered twice by the ga
 
 Three instances. One is killed, comes back with a backlog, and is killed again while it is still catching up, like a pod in a crash loop; then another one is killed. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
 
-### 🧠 L3-4 Interview prep
+### 🔵 L3-4 More partitions, please
+
+Three instances, then six. Midway, the consumers stall for a few seconds (so the old partitions hold a backlog), operations grows `game.events` to 12 partitions, and three more instances start. Every player's `player_status` must match their latest event, and the group must catch up within the SLA. This is about the `TODO(L3-4)` items.
+
+### 🗺️ L3-5 The new group protocol
+
+The same scenario, played twice: with the classic protocol and with the new consumer protocol (KIP-848). quest runs your consumer with `-group-protocol classic` and then `-group-protocol consumer`; make `consumer` turn on `kgo.ServerSideBalancer()` (`TODO(L3-5)`). Both plays must keep the SLOs. quest prints `max_partition_stall_seconds` (the longest time any partition had unread records while its committed offset did not move) and `drain_seconds` side by side; explain the difference in your notes.
+
+Watch out: with KIP-848 the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default). Your client's `SessionTimeout` does not apply, so an instance that dies keeps its partitions for 45 s.
+
+### 🧠 L3-6 Interview prep
 
 Three questions in `NOTES.md`.
 
@@ -117,11 +143,20 @@ Several instances start at the same moment, and PostgreSQL can fail concurrent `
 | Autocommit with synchronous processing | Least code | Correct only if every record finishes before the next poll | Simple, idempotent, low-stakes consumers |
 | More partitions | More parallelism across instances | Changes which partition a key goes to; more overhead | Planned capacity growth, not a quick fix |
 
+**Growing a keyed topic (L3-4):**
+
+| Option | Per-key order | Cost | When it is the right choice |
+|---|---|---|---|
+| Order-safe writes: apply only events newer than the stored one (our choice) | Kept in the result, whatever order events arrive in | A version or timestamp column; every write compares | State tables; also fixes late and replayed events |
+| Create the topic with enough partitions from the start | Never broken | Guessing future load; idle partitions cost a little | New topics: size for 2-3 years of growth |
+| Drain, then cut over to a new topic with more partitions | Kept in the topic | Coordinated switch of producers and consumers | When downstream consumers you do not control need per-key order |
+| Grow the topic and hope | Broken for moved keys until the old backlog drains | Nothing up front | Only when order truly does not matter |
+
 **In production today:** at-least-once with idempotent sinks is the norm, lag is alerted on in **time** rather than records, and static membership plus the new consumer protocol (KIP-848) keep rolling deploys from stalling the group.
 
 ## What changed since the book
 
-- **New consumer group protocol (KIP-848):** generally available since Kafka 4.0. The group coordinator on the broker computes assignments and moves only the partitions that need to move, instead of every member stopping to rejoin. In franz-go it is `kgo.ServerSideBalancer()`; the Java client uses `group.protocol=consumer`.
+- **New consumer group protocol (KIP-848):** generally available since Kafka 4.0. The group coordinator on the broker computes assignments and moves only the partitions that need to move, instead of every member stopping to rejoin. In franz-go it is `kgo.ServerSideBalancer()`; the Java client uses `group.protocol=consumer`. Session timeout, heartbeat interval, and the assignor become broker or group settings (`group.consumer.*`). Try it in L3-5.
 - **Cooperative rebalancing** (KIP-429) became the common default for the classic protocol; franz-go uses the cooperative-sticky balancer by default.
 - **Share groups (KIP-932):** Kafka 4.2 added queue-style consumption where several consumers share one partition. That is Act 2; the dashboard needs per-player order, so it stays a consumer group.
 
