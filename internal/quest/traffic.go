@@ -3,6 +3,7 @@ package quest
 import (
 	"context"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -46,11 +47,29 @@ func produceTraffic(ctx context.Context, brokers []string, topic string, run *Ru
 }
 
 // lagSampler tracks a consumer group's lag: the records in the topic that the
-// group has not committed yet.
+// group has not committed yet. It also measures stalls: how long a partition
+// had unread records while its committed offset did not move, for example
+// because its owner crashed or nobody was assigned to it yet.
 type lagSampler struct {
 	adm   *kadm.Client
 	topic string
 	group string
+
+	mu      sync.Mutex
+	parts   map[int32]partitionProgress
+	longest time.Duration
+}
+
+type partitionProgress struct {
+	committed int64
+	since     time.Time // when the partition last made progress or had no lag
+}
+
+// maxStall returns the longest stall seen so far.
+func (s *lagSampler) maxStall() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.longest
 }
 
 func (s *lagSampler) lag(ctx context.Context) (int64, error) {
@@ -62,6 +81,12 @@ func (s *lagSampler) lag(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.parts == nil {
+		s.parts = map[int32]partitionProgress{}
+	}
 	var total int64
 	ends.Each(func(o kadm.ListedOffset) {
 		c, ok := committed.Lookup(s.topic, o.Partition)
@@ -69,7 +94,14 @@ func (s *lagSampler) lag(ctx context.Context) (int64, error) {
 		if ok && c.Err == nil && c.At >= 0 {
 			start = c.At
 		}
-		total += max(o.Offset-start, 0)
+		lag := max(o.Offset-start, 0)
+		total += lag
+		p, seen := s.parts[o.Partition]
+		if !seen || lag == 0 || start != p.committed {
+			p = partitionProgress{committed: start, since: now}
+		}
+		s.parts[o.Partition] = p
+		s.longest = max(s.longest, now.Sub(p.since))
 	})
 	return total, nil
 }

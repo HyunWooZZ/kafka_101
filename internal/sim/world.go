@@ -20,6 +20,24 @@ const (
 	Logout     EventType = "logout"
 )
 
+// Player statuses, as the live-ops dashboard shows them.
+const (
+	StatusOffline = "offline"
+	StatusLobby   = "lobby"
+	StatusInMatch = "in_match"
+)
+
+// StatusAfter is a player's status right after an event of type t.
+func StatusAfter(t EventType) string {
+	switch t {
+	case Logout:
+		return StatusOffline
+	case MatchStart:
+		return StatusInMatch
+	}
+	return StatusLobby // login, match_end, purchase
+}
+
 // Event is the record value sent to Kafka. Schema v2 adds Platform.
 type Event struct {
 	EventID       string    `json:"event_id"`

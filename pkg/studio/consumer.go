@@ -26,6 +26,17 @@ const (
 	Logout     = sim.Logout
 )
 
+// Player statuses for the player_status table.
+const (
+	StatusOffline = sim.StatusOffline
+	StatusLobby   = sim.StatusLobby
+	StatusInMatch = sim.StatusInMatch
+)
+
+// StatusAfter is a player's status right after an event of type t: offline
+// after logout, in_match after match_start, lobby after anything else.
+func StatusAfter(t sim.EventType) string { return sim.StatusAfter(t) }
+
 // Decode parses a record value from game.events.
 func Decode(value []byte) (GameEvent, error) {
 	var ev GameEvent

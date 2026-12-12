@@ -33,6 +33,7 @@ func resetDatabase(ctx context.Context) error {
 		"DROP SCHEMA public CASCADE",
 		"CREATE SCHEMA public",
 		referee.PlayerStatsSchema,
+		referee.PlayerStatusSchema,
 	} {
 		if _, err := conn.Exec(ctx, stmt); err != nil {
 			return fmt.Errorf("%s: %w", stmt, err)
@@ -43,8 +44,9 @@ func resetDatabase(ctx context.Context) error {
 
 // runGroup runs a consumer or processor quest: quest produces the traffic,
 // runs the learner's instances as one consumer group, waits for the group to
-// catch up, and grades the results.
-func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir string) (bool, map[string]float64, error) {
+// catch up, and grades the results. A non-empty protocol is passed to every
+// instance as -group-protocol.
+func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol string) (bool, map[string]float64, error) {
 	run := q.Run
 	ledgerPath := filepath.Join(runDir, "ledger.csv")
 	os.Remove(ledgerPath)
@@ -68,6 +70,9 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir string) (bo
 			"-topic", run.Topic.Name,
 			"-group", run.Group,
 			"-instance", strconv.Itoa(i),
+		}
+		if protocol != "" {
+			args = append(args, "-group-protocol", protocol)
 		}
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
@@ -144,22 +149,24 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir string) (bo
 	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer refCancel()
 	sli := map[string]float64{
-		"completed":       completed,
-		"max_lag_records": float64(maxLag.Load()),
-		"drain_seconds":   drainSeconds,
+		"completed":                   completed,
+		"max_lag_records":             float64(maxLag.Load()),
+		"drain_seconds":               drainSeconds,
+		"max_partition_stall_seconds": sampler.maxStall().Seconds(),
 	}
 	if run.Kind == "processor" {
 		if err := r.gradeOutput(refCtx, run, ledgerPath, sli); err != nil {
 			return false, nil, err
 		}
-	} else if err := r.gradeEffects(refCtx, run, ledgerPath, sli); err != nil {
+	} else if err := r.gradeEffects(refCtx, run, ledgerPath, sliOf(q.SLOs), sli); err != nil {
 		return false, nil, err
 	}
-	r.printf("   max lag %d records\n", maxLag.Load())
+	r.printf("   max lag %d records · longest a partition waited with unread records: %.0fs\n",
+		maxLag.Load(), sampler.maxStall().Seconds())
 	return r.printSLOs(q, sli), sli, nil
 }
 
-func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, sli map[string]float64) error {
+func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, slis map[string]bool, sli map[string]float64) error {
 	r.printf("⚖️  Grading: comparing player_stats with the events in the topic\n")
 	conn, err := pgx.Connect(ctx, studio.DSN)
 	if err != nil {
@@ -176,6 +183,18 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 	}
 	sli["missing_effects"] = float64(rep.MissingEffects)
 	sli["duplicate_effects"] = float64(rep.DuplicateEffects)
+	if !slis["wrong_player_status"] {
+		return nil
+	}
+	st, err := referee.CheckStatus(ctx, ledgerPath, conn)
+	if err != nil {
+		return err
+	}
+	r.printf("   players %d · players with a wrong status %d\n", st.Players, st.Wrong)
+	for _, s := range st.Sample {
+		r.printf("   e.g. %s\n", s)
+	}
+	sli["wrong_player_status"] = float64(st.Wrong)
 	return nil
 }
 

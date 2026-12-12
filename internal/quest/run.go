@@ -78,44 +78,84 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		}
 	}
 
-	r.printf("🧹 Checking the cluster\n")
-	if err := r.Cluster.WaitHealthy(ctx, "", 3*time.Minute); err != nil {
+	if len(run.GroupProtocols) > 0 {
+		return r.runProtocols(ctx, q, bin, runDir)
+	}
+	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
 		return false, nil, err
-	}
-	if err := r.Cluster.WaitWarm(ctx, 3*time.Minute); err != nil {
-		return false, nil, err
-	}
-	if run.KeepTopic {
-		ts, err := r.Cluster.DescribeTopic(ctx, run.Topic.Name)
-		if err != nil {
-			return false, nil, err
-		}
-		if !ts.Exists {
-			r.printf("✋ Topic %s does not exist. Finish the previous quest of this level first.\n", run.Topic.Name)
-			return false, nil, nil
-		}
-	} else {
-		r.printf("🧹 Resetting topic %s\n", run.Topic.Name)
-		if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
-			return false, nil, err
-		}
-	}
-	if run.Output.Name != "" {
-		r.printf("🧹 Resetting topic %s\n", run.Output.Name)
-		if err := r.Cluster.ResetTopic(ctx, run.Output); err != nil {
-			return false, nil, err
-		}
 	}
 	// Whatever happens, do not leave brokers frozen for the next quest.
 	defer r.Cluster.SignalBrokers(context.WithoutCancel(ctx), "CONT", r.Cluster.nodes())
 
 	switch run.Kind {
 	case "consumer", "processor":
-		return r.runGroup(ctx, q, bin, runDir)
+		return r.runGroup(ctx, q, bin, runDir, "")
 	case "traffic":
 		return r.runTraffic(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
+}
+
+// prepareTopics waits for a healthy, warm cluster and recreates the quest's
+// topics. ok is false when the quest cannot run yet (the learner has not
+// created a topic it keeps).
+func (r *Runner) prepareTopics(ctx context.Context, run *Run) (ok bool, err error) {
+	r.printf("🧹 Checking the cluster\n")
+	if err := r.Cluster.WaitHealthy(ctx, "", 3*time.Minute); err != nil {
+		return false, err
+	}
+	if err := r.Cluster.WaitWarm(ctx, 3*time.Minute); err != nil {
+		return false, err
+	}
+	if run.KeepTopic {
+		ts, err := r.Cluster.DescribeTopic(ctx, run.Topic.Name)
+		if err != nil {
+			return false, err
+		}
+		if !ts.Exists {
+			r.printf("✋ Topic %s does not exist. Finish the previous quest of this level first.\n", run.Topic.Name)
+			return false, nil
+		}
+	} else {
+		r.printf("🧹 Resetting topic %s\n", run.Topic.Name)
+		if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
+			return false, err
+		}
+	}
+	if run.Output.Name != "" {
+		r.printf("🧹 Resetting topic %s\n", run.Output.Name)
+		if err := r.Cluster.ResetTopic(ctx, run.Output); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// runProtocols plays a consumer quest once per group protocol on fresh
+// topics and shows the SLIs side by side. It passes only if every play does.
+// The returned SLIs carry a "@<protocol>" suffix.
+func (r *Runner) runProtocols(ctx context.Context, q *Quest, bin, runDir string) (bool, map[string]float64, error) {
+	defer r.Cluster.SignalBrokers(context.WithoutCancel(ctx), "CONT", r.Cluster.nodes())
+	all := map[string]float64{}
+	results := make([]map[string]float64, len(q.Run.GroupProtocols))
+	passed := true
+	for i, p := range q.Run.GroupProtocols {
+		r.printf("\n━━━ Play %d/%d: group.protocol=%s ━━━\n", i+1, len(q.Run.GroupProtocols), p)
+		if ok, err := r.prepareTopics(ctx, q.Run); !ok || err != nil {
+			return false, nil, err
+		}
+		ok, sli, err := r.runGroup(ctx, q, bin, runDir, p)
+		if err != nil {
+			return false, nil, err
+		}
+		passed = passed && ok
+		results[i] = sli
+		for k, v := range sli {
+			all[k+"@"+p] = v
+		}
+	}
+	r.printComparison(q, results)
+	return passed, all, nil
 }
 
 // runProducer runs a learner's producer once and compares what the game
@@ -206,6 +246,8 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 		msg, err = r.Cluster.KillLeader(ctx, topic)
 	case "freeze_brokers":
 		msg, err = fmt.Sprintf("brokers %v frozen (SIGSTOP): alive, but answering nobody", step.Brokers), r.Cluster.SignalBrokers(ctx, "STOP", step.Brokers)
+	case "add_partitions":
+		msg, err = fmt.Sprintf("operations grew %s to %d partitions", topic, step.Partitions), r.Cluster.AddPartitions(ctx, topic, step.Partitions)
 	case "kill_brokers":
 		for _, n := range step.Brokers {
 			if err = r.Cluster.KillBroker(ctx, n); err != nil {
@@ -256,6 +298,21 @@ func (r *Runner) printPartitions(rep referee.Report, slis map[string]bool) {
 	fmt.Fprintln(tw, "   partition\tleader now\trecords\tp99\tmax")
 	for _, p := range rep.Partitions {
 		fmt.Fprintf(tw, "   %d\tbroker %d\t%d\t%s\t%s\n", p.Partition, p.Leader, p.Records, fmtNum(p.P99Ms, "ms"), fmtNum(p.MaxMs, "ms"))
+	}
+	tw.Flush()
+}
+
+// printComparison shows the SLIs of each play of a runProtocols quest in
+// one table, one column per protocol.
+func (r *Runner) printComparison(q *Quest, results []map[string]float64) {
+	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
+	fmt.Fprintf(tw, "\n📊 Side by side\n   SLI\t%s\n", strings.Join(q.Run.GroupProtocols, "\t"))
+	for _, s := range q.SLOs {
+		row := []string{s.SLI}
+		for _, sli := range results {
+			row = append(row, fmtNum(sli[s.SLI], s.Unit))
+		}
+		fmt.Fprintf(tw, "   %s\n", strings.Join(row, "\t"))
 	}
 	tw.Flush()
 }

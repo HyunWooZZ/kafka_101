@@ -22,14 +22,30 @@
 
 > What did you change, and what did each change prevent? Which other options did you consider?
 
-## L3-4 Quiz 1
+## L3-4 Prediction
+
+> Operations grows game.events from 6 to 12 partitions while the consumers are behind. Which players move to a new partition, and what can their status show afterwards? When will your consumers start reading the new partitions?
+
+## L3-4 Retrospective
+
+> What did you change, and what did each change prevent? Which other options did you consider (more partitions from the start, a new topic)?
+
+## L3-5 Prediction
+
+> Which protocol will start reading the new partitions sooner, and why?
+
+## L3-5 Comparison
+
+> Write both plays' max_partition_stall_seconds and drain_seconds. Explain the difference, and when it matters in production.
+
+## L3-6 Quiz 1
 
 > Your consumer group lags behind. Will adding more consumer instances always help?
 
-## L3-4 Quiz 2
+## L3-6 Quiz 2
 
 > Should you alert on consumer lag in records or in time? Why?
 
-## L3-4 Quiz 3
+## L3-6 Quiz 3
 
 > Explain at-most-once, at-least-once, and exactly-once in terms of when offsets are committed.
