@@ -197,6 +197,13 @@ type Run struct {
 	Users  []string      `yaml:"users"`
 	Access []AccessCheck `yaml:"access"`
 	Flood  *Flood        `yaml:"flood"`
+
+	// Rebalance runs only (Act 5): the cluster goes to Brokers brokers (4
+	// adds broker 4, 3 removes it) while traffic runs, and Rebalance is the
+	// learner's KafkaRebalance, given RebalanceTimeout to finish.
+	Rebalance        string   `yaml:"rebalance"`
+	Brokers          int      `yaml:"brokers"`
+	RebalanceTimeout Duration `yaml:"rebalance_timeout"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

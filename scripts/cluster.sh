@@ -96,7 +96,8 @@ start() {
     flink) start_flink ;;
     monitoring) start_monitoring ;;
     security) start_security ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security)" >&2; return 2 ;;
+    cruise-control) start_cruise_control ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control)" >&2; return 2 ;;
   esac
 }
 
@@ -235,6 +236,29 @@ start_security() {
   done
   kubectl -n "$NS" rollout status deployment/studio-entity-operator --timeout=300s
   echo "Security is ready: SCRAM bootstrap localhost:30096 (KafkaUser resources, label strimzi.io/cluster: studio)"
+}
+
+# start_cruise_control adds Cruise Control to the cluster (Act 5), sampling
+# load every 15 s so that proposals come within minutes, and gets broker 4
+# ready to join: a node ID for the broker pool and an external NodePort
+# (30089). Brokers restart once, the first time, for its metrics reporter.
+start_cruise_control() {
+  if [[ -z "$(kubectl -n "$NS" get kafka studio -o jsonpath='{.spec.cruiseControl}')" ]]; then
+    kubectl -n "$NS" annotate kafkanodepool broker strimzi.io/next-node-ids="[0-2,4]" --overwrite >/dev/null
+    kubectl -n "$NS" patch kafka studio --type=json -p "$(cat "$ROOT/k8s/cruise-control-patch.json")" >/dev/null
+    echo "Restarting the brokers for Cruise Control's metrics reporter (a few minutes)..."
+  fi
+  local gen
+  gen=$(kubectl -n "$NS" get kafka studio -o jsonpath='{.metadata.generation}')
+  kubectl -n "$NS" wait kafka/studio --for=jsonpath='{.status.observedGeneration}'="$gen" --timeout=900s
+  kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
+  local deadline=$((SECONDS + 300))
+  until kubectl -n "$NS" get deployment studio-cruise-control >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || { echo "Strimzi did not create Cruise Control" >&2; return 1; }
+    sleep 2
+  done
+  kubectl -n "$NS" rollout status deployment/studio-cruise-control --timeout=300s
+  echo "Cruise Control is ready (KafkaRebalance resources; broker 4 joins on localhost:30089)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

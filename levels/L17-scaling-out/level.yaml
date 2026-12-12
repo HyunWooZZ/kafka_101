@@ -1,0 +1,170 @@
+id: L17
+act: 5
+title: Scaling Out
+book: "Ch. 12 Administering Kafka (partition reassignment), with Strimzi and Cruise Control"
+guide: docs/levels/L17-scaling-out.md
+notes: NOTES.md
+needs: [cruise-control]
+
+sla: |
+  Our promise while the cluster changes under the game:
+  - No event is lost or duplicated while replicas move.
+  - A new broker takes its share of the load: at least 15% of all replicas.
+  - A broker the studio no longer needs can be removed the same day: the move finishes
+    within 10 minutes and the broker leaves the cluster.
+
+quests:
+  - id: L17-1
+    type: tutorial
+    title: Where do the replicas live?
+    points: 10
+    goal: |
+      Start Cruise Control (make cruise-control), describe a topic to see its replicas and
+      leaders, and ask Cruise Control for a dry-run proposal. Commands are in the guide.
+    predict: ["L17-1 Prediction"]
+    answer: ["L17-1 Observation"]
+    review: |
+      A partition's replicas stay on the brokers they were created on. A new broker gets only
+      partitions created after it joins. Moving existing replicas is a reassignment: the new
+      replica copies the log, joins the ISR, and the old one is deleted. Cruise Control plans
+      reassignments from measured load and a list of goals, and Strimzi drives it through
+      KafkaRebalance resources: proposal, approval, execution.
+
+  - id: L17-2
+    type: mission
+    title: The empty broker
+    points: 30
+    goal: |
+      Fix TODO(L17-2) in levels/L17-scaling-out/rebalance/add-broker.yaml: when quest adds broker 4,
+      your rebalance must give it its share of the replicas while the game keeps running.
+    predict: ["L17-2 Prediction"]
+    run:
+      kind: rebalance
+      rebalance: levels/L17-scaling-out/rebalance/add-broker.yaml
+      brokers: 4
+      rebalance_timeout: 600s
+      topic:
+        name: game.events
+        partitions: 12
+        replication_factor: 3
+        configs:
+          message.timestamp.type: LogAppendTime
+      events: 1
+      rate: 300
+      seed: 171
+      timeout: 1200s
+    slos:
+      - sli: new_broker_share
+        op: ">="
+        target: 0.15
+        unit: ""
+        why: A broker that holds nothing is a cost without capacity.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Moving replicas must never lose an acknowledged event.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Nor write one twice.
+      - sli: rebalance_seconds
+        op: "<="
+        target: 600
+        unit: s
+        why: The move must finish the same day, here within 10 minutes.
+    hints:
+      - "Describe a few topics after the run: which brokers hold replicas? Goals decide what Cruise Control optimizes, and leadership can only move between existing replicas."
+      - "KafkaRebalance has modes: full (rebalance everything), add-brokers (move replicas onto new brokers only), remove-brokers (move them off). https://strimzi.io/docs/operators/latest/deploying#con-optimization-proposals-modes-str"
+      - "Pseudocode: mode add-brokers, brokers [4], default goals (drop the custom goal list and skipHardGoalCheck)."
+    review: |
+      add-brokers moves only what the new broker needs, which is the least data movement. A full
+      rebalance would also shuffle replicas among the old brokers. Moving replicas copies whole
+      logs over the network. replicationThrottle and concurrentPartitionMovementsPerBroker bound
+      how much of the brokers' bandwidth the move may take while producers keep writing.
+
+  - id: L17-3
+    type: exploration
+    title: What changes without a restart
+    points: 20
+    goal: |
+      Change a broker setting dynamically (kafka-configs.sh, commands in the guide), and find out
+      which settings need a restart. Write the comparison in NOTES.md.
+    answer: ["L17-3 Comparison"]
+    review: |
+      Many broker settings are dynamic, per broker or cluster-wide: log retention defaults,
+      thread pool sizes, replication throttles, listener certificates. Others (process roles,
+      listeners, log dirs, node ID) need a restart. Strimzi applies dynamic changes without
+      rolling the brokers, and rolls them for the rest.
+
+  - id: L17-4
+    type: boss
+    title: Scaling in
+    points: 50
+    goal: |
+      The event is over and broker 4 has to go, with the game still running. Fix TODO(L17-4):
+      empty broker 4 so that quest can remove it from the cluster, and lose nothing.
+    predict: ["L17-4 Prediction"]
+    answer: ["L17-4 Retrospective"]
+    run:
+      kind: rebalance
+      rebalance: levels/L17-scaling-out/rebalance/remove-broker.yaml
+      brokers: 3
+      rebalance_timeout: 600s
+      topic:
+        name: game.events
+        partitions: 12
+        replication_factor: 3
+        configs:
+          message.timestamp.type: LogAppendTime
+      events: 1
+      rate: 300
+      seed: 174
+      timeout: 1200s
+    slos:
+      - sli: broker_removed
+        op: ">="
+        target: 1
+        unit: ""
+        why: A broker that cannot leave keeps costing money.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Moving replicas must never lose an acknowledged event.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Nor write one twice.
+      - sli: rebalance_seconds
+        op: "<="
+        target: 600
+        unit: s
+        why: The move must finish within 10 minutes.
+    hints:
+      - "Read the Kafka resource's status after the scale-down fails: Strimzi says why it kept the broker."
+      - "Strimzi refuses to scale down a broker that still has partition replicas. Cruise Control has a mode that moves every replica off the brokers you name."
+      - "Pseudocode: mode remove-brokers, brokers [4]."
+    review: |
+      Scaling in is a rebalance first and a scale-down second: empty the broker, then remove it.
+      Strimzi checks before it deletes a broker, because a broker removed with replicas takes
+      them with it, leaving under-replicated or offline partitions. remove-brokers also moves
+      leadership off the brokers first, so clients notice nothing.
+
+  - id: L17-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L17-5 Quiz 1", "L17-5 Quiz 2", "L17-5 Quiz 3"]
+    review: |
+      1. New brokers get only new partitions; existing replicas stay until reassigned. Adding
+         partitions changes key-to-partition mapping instead (L4), which is a different tool.
+      2. Unthrottled, the copy competes with producers and followers for network and disk:
+         latency rises and ISRs can shrink. Too low a throttle and the move never finishes.
+         Throttle to the spare capacity, and watch under-replicated partitions.
+      3. Leadership drifts after restarts and moves; preferred leader election (automatic every
+         5 minutes with auto.leader.rebalance.enable, or kafka-leader-election.sh) moves it back to
+         the first replica, spreading the load.

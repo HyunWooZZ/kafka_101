@@ -1,0 +1,16 @@
+[
+  {"op": "add", "path": "/spec/cruiseControl", "value": {
+    "config": {
+      "metric.sampling.interval.ms": 15000,
+      "partition.metrics.window.ms": 60000,
+      "num.partition.metrics.windows": 1,
+      "min.samples.per.partition.metrics.window": 1,
+      "broker.metrics.window.ms": 60000,
+      "num.broker.metrics.windows": 1,
+      "min.samples.per.broker.metrics.window": 1
+    },
+    "resources": {"requests": {"memory": "512Mi", "cpu": "100m"}, "limits": {"memory": "768Mi"}}
+  }},
+  {"op": "add", "path": "/spec/kafka/listeners/1/configuration/brokers/-", "value":
+    {"broker": 4, "nodePort": 30089, "advertisedHost": "localhost", "advertisedPort": 30089}}
+]
