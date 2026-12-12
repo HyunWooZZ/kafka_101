@@ -28,7 +28,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -78,6 +78,12 @@ func TestLevelFiles(t *testing.T) {
 					}
 					if c.Action == "schema_version" && (q.Run == nil || !q.Run.avro() || !slices.Contains(q.Run.versions(), c.Version)) {
 						t.Errorf("%s: schema_version %d needs an avro run that registers it in schema_versions", q.ID, c.Version)
+					}
+					if strings.HasSuffix(c.Action, "_connector") && c.Connector == "" {
+						t.Errorf("%s: %s needs a connector", q.ID, c.Action)
+					}
+					if (c.Action == "kill_connect" || strings.HasSuffix(c.Action, "_connector")) && !slices.Contains(l.Needs, "connect") {
+						t.Errorf("%s: %s needs `needs: [connect]`", q.ID, c.Action)
 					}
 				}
 				for _, s := range q.SLOs {

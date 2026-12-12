@@ -73,8 +73,73 @@ start() {
       wait_for_url http://localhost:30081/subjects
       echo "Schema Registry is ready: http://localhost:30081"
       ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry)" >&2; return 2 ;;
+    lakehouse) start_lakehouse ;;
+    connect) start_connect ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect)" >&2; return 2 ;;
   esac
+}
+
+# Lab-only keys of RustFS (k8s/rustfs.yaml).
+S3_KEY=quest
+S3_SECRET=questquest
+
+# start_lakehouse starts RustFS and Lakekeeper, then makes sure the bucket
+# "lake", Lakekeeper's bootstrap, and the warehouse "lake" exist.
+start_lakehouse() {
+  kubectl -n "$NS" apply -f "$ROOT/k8s/rustfs.yaml" >/dev/null
+  kubectl -n "$NS" rollout status deployment/rustfs --timeout=300s
+  wait_for_url http://localhost:30900/health
+  # PUT creates the bucket; RustFS answers 409 if it is already there.
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
+    --aws-sigv4 "aws:amz:us-east-1:s3" --user "$S3_KEY:$S3_SECRET" http://localhost:30900/lake)
+  [[ "$code" == 200 || "$code" == 409 ]] || { echo "creating bucket lake: HTTP $code" >&2; return 1; }
+  echo "RustFS is ready: http://localhost:30900 (console http://localhost:30901, $S3_KEY / $S3_SECRET)"
+
+  kubectl -n "$NS" apply -f "$ROOT/k8s/lakekeeper.yaml" >/dev/null
+  kubectl -n "$NS" rollout status deployment/lakekeeper --timeout=300s
+  wait_for_url http://localhost:30181/health
+  local api=http://localhost:30181/management/v1
+  if ! curl -sSf "$api/info" | grep -q '"bootstrapped":true'; then
+    curl -sSf -X POST "$api/bootstrap" -H 'content-type: application/json' \
+      -d '{"accept-terms-of-use": true}' >/dev/null
+  fi
+  # Lakekeeper hands the endpoint to clients in the cluster (Kafka Connect).
+  # Clients on this machine (DuckDB, quest) use http://localhost:30900 with
+  # their own keys instead.
+  if ! curl -sSf "$api/warehouse" | grep -q '"name":"lake"'; then
+    curl -sSf -X POST "$api/warehouse" -H 'content-type: application/json' -d '{
+      "warehouse-name": "lake",
+      "storage-profile": {"type": "s3", "bucket": "lake", "region": "us-east-1",
+        "endpoint": "http://rustfs:9000", "path-style-access": true,
+        "flavor": "s3-compat", "sts-enabled": false},
+      "storage-credential": {"type": "s3", "credential-type": "access-key",
+        "aws-access-key-id": "'"$S3_KEY"'", "aws-secret-access-key": "'"$S3_SECRET"'"}
+    }' >/dev/null
+  fi
+  echo "Lakekeeper is ready: http://localhost:30181/catalog (warehouse lake, UI http://localhost:30181/ui)"
+}
+
+# start_connect builds the Connect image (k8s/connect), loads it into k3d,
+# and starts the KafkaConnect cluster "lake". The tag is a hash of the build
+# files, so an edited Dockerfile gets a new image and an unchanged one is
+# neither rebuilt nor loaded again.
+start_connect() {
+  local tag image
+  tag=$(cat "$ROOT/k8s/connect/Dockerfile" "$ROOT/k8s/connect/pom.xml" | sha256sum | cut -c1-12)
+  image="kafka-quest/connect:$tag"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "Building $image (the first build downloads about 300 MB)..."
+    docker build -q -t "$image" "$ROOT/k8s/connect" >/dev/null
+  fi
+  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
+    k3d image import "$image" -c "$CLUSTER"
+  fi
+  sed "s|IMAGE|$image|" "$ROOT/k8s/connect.yaml" | kubectl -n "$NS" apply -f - >/dev/null
+  echo "Waiting for Kafka Connect..."
+  kubectl -n "$NS" wait kafkaconnect/lake --for=condition=Ready --timeout=600s
+  wait_for_url http://localhost:30083/connector-plugins
+  echo "Kafka Connect is ready: http://localhost:30083"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its
@@ -101,7 +166,7 @@ down() {
 }
 
 status() {
-  kubectl -n "$NS" get kafka,kafkanodepool,deployment,pods -o wide
+  kubectl -n "$NS" get kafka,kafkanodepool,kafkaconnect,kafkaconnector,deployment,pods -o wide
 }
 
 case "${1:-}" in

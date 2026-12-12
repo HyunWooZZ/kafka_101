@@ -192,7 +192,8 @@ type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
-	// add_partitions, kill_registry, schema_version.
+	// add_partitions, kill_registry, schema_version, kill_connect,
+	// pause_connector, resume_connector.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
@@ -203,6 +204,8 @@ type ChaosStep struct {
 	// Version is the schema version game servers write from now on, for
 	// schema_version.
 	Version int `yaml:"version"`
+	// Connector is the KafkaConnector resource for *_connector actions.
+	Connector string `yaml:"connector"`
 }
 
 func (r *Run) avro() bool { return r.Format == "avro" }

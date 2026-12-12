@@ -53,7 +53,8 @@ expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.j
 expect "Act 2 and a level"    '["L3-the-dashboard-lies","L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]' \
   internal/quest/act2_registry.go levels/L3-the-dashboard-lies/level.yaml
 # No level is in Act 3 yet; the lab workflow smoke-tests its pieces.
-expect "Act 3 lab pieces"     '[]' k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go
+expect "Act 3 lab pieces"     '[]' k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go \
+  internal/quest/act3_cluster.go
 expect "act file beside shared" all internal/quest/act2_share.go internal/quest/run.go
 expect "no changes"           '[]'
 

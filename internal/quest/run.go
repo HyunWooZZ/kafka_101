@@ -349,6 +349,12 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 		}
 	case "kill_registry":
 		msg, err = "Schema Registry crashed (pod deleted); Kubernetes starts a new one, which takes a while", r.Cluster.KillRegistry(ctx)
+	case "kill_connect":
+		msg, err = "Kafka Connect crashed (worker pod deleted); Strimzi starts a new one", r.Cluster.KillConnect(ctx)
+	case "pause_connector":
+		msg, err = fmt.Sprintf("connector %s paused", step.Connector), r.Cluster.SetConnectorState(ctx, step.Connector, "paused")
+	case "resume_connector":
+		msg, err = fmt.Sprintf("connector %s resumed", step.Connector), r.Cluster.SetConnectorState(ctx, step.Connector, "running")
 	case "thaw_brokers":
 		msg, err = fmt.Sprintf("brokers %v resumed (SIGCONT)", step.Brokers), r.Cluster.SignalBrokers(ctx, "CONT", step.Brokers)
 	default:
