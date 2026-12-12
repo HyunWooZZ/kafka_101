@@ -47,6 +47,9 @@ func Expected(ledgerPath string) (map[string]bool, error) {
 func CheckTable(ctx context.Context, cat *rest.Catalog, name string, want map[string]bool) (TableReport, error) {
 	rep := TableReport{Expected: len(want)}
 	tbl, err := Load(ctx, cat, name)
+	if noTable(err) {
+		return rep, ErrNoTable
+	}
 	if err != nil {
 		return rep, err
 	}

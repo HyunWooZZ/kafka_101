@@ -1,8 +1,12 @@
 package act3
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/apache/iceberg-go/catalog"
 )
 
 func TestMissing(t *testing.T) {
@@ -19,6 +23,21 @@ func TestPartitionedBy(t *testing.T) {
 	}
 	if !(TableReport{}).PartitionedBy("") {
 		t.Fatal("no partitioning wanted means any table passes")
+	}
+}
+
+func TestNoTable(t *testing.T) {
+	for _, err := range []error{
+		catalog.ErrNoSuchTable,
+		fmt.Errorf("load: %w", catalog.ErrNoSuchTable),
+		errors.New("NoSuchTableException: Error getting tabular from catalog"),
+	} {
+		if !noTable(err) {
+			t.Errorf("noTable(%v) = false", err)
+		}
+	}
+	if noTable(nil) || noTable(errors.New("connection refused")) {
+		t.Error("noTable matched an unrelated error")
 	}
 }
 

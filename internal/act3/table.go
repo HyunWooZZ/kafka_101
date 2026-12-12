@@ -72,7 +72,7 @@ var ErrNoTable = errors.New("no such table")
 // Column reads one string column of every row of a table.
 func Column(ctx context.Context, cat *rest.Catalog, name, column string) ([]string, error) {
 	tbl, err := Load(ctx, cat, name)
-	if errors.Is(err, catalog.ErrNoSuchTable) {
+	if noTable(err) {
 		return nil, ErrNoTable
 	}
 	if err != nil {
@@ -122,8 +122,16 @@ func ResetTable(ctx context.Context, cat *rest.Catalog, name string) error {
 			return err
 		}
 	}
-	if err := cat.PurgeTable(ctx, id); err != nil && !errors.Is(err, catalog.ErrNoSuchTable) {
+	if err := cat.PurgeTable(ctx, id); err != nil && !noTable(err) {
 		return err
 	}
 	return nil
+}
+
+// noTable reports an error that means the table does not exist. Lakekeeper
+// answers a table it never had, or one just purged, with a
+// NoSuchTableException that iceberg-go does not always map to
+// catalog.ErrNoSuchTable.
+func noTable(err error) bool {
+	return err != nil && (errors.Is(err, catalog.ErrNoSuchTable) || strings.Contains(err.Error(), "NoSuchTable"))
 }
