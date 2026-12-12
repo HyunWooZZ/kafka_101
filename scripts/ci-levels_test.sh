@@ -40,12 +40,26 @@ expect "docs workflow"        '[]' .github/workflows/docs.yml
 expect "dev container"        '[]' .devcontainer/devcontainer.json
 expect "contribution checks"  '[]' .github/workflows/conventions.yml .github/pull_request_template.md \
   scripts/check-title.sh scripts/hooks/commit-msg scripts/hooks/pre-commit
-expect "level selection"      '[]' scripts/ci-levels.sh scripts/ci-levels_test.sh
+expect "level selection"      '[]' scripts/ci-levels.sh scripts/ci-levels_test.sh scripts/ci-plan.sh
+
+# Code one act owns plays that act's levels (L5 is Act 1).
+act1='["L1-first-events","L2-event-night","L3-the-dashboard-lies","L4-the-payment-topic","L5-exactly-once"]'
+act2='["L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]'
+expect "Act 1 Go file"        "$act1" internal/quest/act1_inspect.go
+expect "Act 1 referee test"   "$act1" internal/referee/act1_status_test.go
+expect "Act 2 package"        "$act2" internal/act2/schema/schema.go internal/act2/schema/avsc/game_event_v2.avsc
+expect "Act 2 Go files"       "$act2" internal/quest/act2_share.go internal/referee/act2_dlq.go
+expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.java java/studio/src/test/java/studio/FraudTest.java
+expect "Act 2 and a level"    '["L3-the-dashboard-lies","L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]' \
+  internal/quest/act2_registry.go levels/L3-the-dashboard-lies/level.yaml
+# No level is in Act 3 yet; the lab workflow smoke-tests its pieces.
+expect "Act 3 lab pieces"     '[]' k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go
+expect "act file beside shared" all internal/quest/act2_share.go internal/quest/run.go
 expect "no changes"           '[]'
 
 # Everything: anything shared by the levels.
 expect "Go code"              all internal/quest/run.go
-expect "studio library"       all java/studio/src/main/java/studio/Fraud.java
+expect "studio library"       all java/studio/src/main/java/studio/GameServer.java
 expect "cluster manifests"    all k8s/kafka.yaml
 expect "Makefile"             all Makefile
 expect "cluster script"       all scripts/cluster.sh

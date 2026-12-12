@@ -12,7 +12,7 @@ public final class Schemas {
     /**
      * The schema of game events at version v: 1, 2 (adds platform, default
      * "unknown"), or 3 (price replaces amount). The files are in
-     * internal/schema/avsc/.
+     * internal/act2/schema/avsc/.
      */
     public static Schema gameEvent(int v) {
         try (InputStream in = Schemas.class.getResourceAsStream("avsc/game_event_v" + v + ".avsc")) {

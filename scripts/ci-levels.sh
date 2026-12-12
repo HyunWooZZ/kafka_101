@@ -12,9 +12,12 @@
 #   other docs, *.md, mkdocs.yml, the docs   nothing (the docs workflow builds them)
 #   workflow, .devcontainer/, LICENSE,
 #   contribution checks and their hooks,
-#   this script and its test                  nothing (the plan job runs this
+#   this script, its test, ci-plan.sh         nothing (the plan job runs this
 #                                             script on every pull request, and
 #                                             the test job runs its test)
+#   code one act owns: a path under an       the levels of act N (`act: N` in
+#   actN/ directory or a file named actN_*,  level.yaml). Shared code calls into
+#   Act 2's Java helpers, Act 3's lab        it only for that act's quests
 #   anything else (internal/, cmd/, pkg/,    every level: shared code and the
 #   k8s/, scripts/, go.mod, Makefile, ...)   cluster can break any of them
 # An empty or unknown base (a new branch) also means every level.
@@ -44,11 +47,35 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
+# act_of prints the act that owns path, or nothing if it is shared.
+act_of() {
+  case "$1" in
+    */act[0-9]/* | act[0-9]/*) echo "$1" | sed -E 's#(^|.*/)act([0-9])/.*#\2#' ;;
+    */act[0-9]_* | act[0-9]_*) echo "$1" | sed -E 's#(^|.*/)act([0-9])_[^/]*$#\2#' ;;
+    java/studio/src/*/java/studio/Schemas*.java | java/studio/src/*/java/studio/Fraud*.java) echo 2 ;;
+    k8s/rustfs.yaml | k8s/lakekeeper.yaml | k8s/connect.yaml | k8s/connect/* | scripts/lake.sql | scripts/lab-smoke.sh | .github/workflows/lab.yml) echo 3 ;;
+  esac
+}
+
+# levels_of_act prints the levels whose level.yaml says `act: <n>`.
+levels_of_act() {
+  local l
+  for l in "${ALL[@]}"; do
+    grep -qE "^act: $1\s*$" "$ROOT/levels/$l/level.yaml" 2>/dev/null && echo "$l"
+  done
+  return 0
+}
+
 # classify reads changed paths on stdin and prints the levels to play.
 classify() {
-  local picked=() f l
+  local picked=() f l act
   while IFS= read -r f; do
     [ -n "$f" ] || continue
+    act=$(act_of "$f")
+    if [ -n "$act" ]; then
+      for l in $(levels_of_act "$act"); do picked+=("$l"); done
+      continue
+    fi
     case "$f" in
       levels/*)
         l="${f#levels/}"; picked+=("${l%%/*}") ;;
@@ -58,7 +85,7 @@ classify() {
         ;;
       .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
         ;;
-      scripts/ci-levels.sh | scripts/ci-levels_test.sh)
+      scripts/ci-levels.sh | scripts/ci-levels_test.sh | scripts/ci-plan.sh)
         ;;
       *)
         echo "$f is shared: verifying every level" >&2

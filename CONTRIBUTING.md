@@ -63,7 +63,7 @@ To check a title by hand: `scripts/check-title.sh "feat(L3): ..."`. To remove th
 
 ## CI
 
-The `levels` workflow plays only the levels a change can affect; `scripts/ci-levels.sh` holds the rules (a level's files play that level, docs play nothing, shared code plays every level). When you change a rule, add a case to `scripts/ci-levels_test.sh`, which the `test` job runs. Changes to these two scripts alone play no level.
+The `levels` workflow plays only the levels a change can affect; `scripts/ci-levels.sh` holds the rules (a level's files play that level, docs play nothing, code one act owns plays that act's levels, other shared code plays every level). Code only one act uses goes in an `actN/` directory or an `actN_*.go` file, so changes to it skip the other acts. `scripts/ci-plan.sh` adds two shortcuts: a later push to a pull request plays only what changed since the previous push if that run passed, and a squash merge that already passed on its pull request plays nothing on `main`. When you change a rule, add a case to `scripts/ci-levels_test.sh`, which the `test` job runs. Changes to these two scripts alone play no level.
 
 ## Levels
 

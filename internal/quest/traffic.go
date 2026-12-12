@@ -9,10 +9,10 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kadm"
 
+	"kafka101/internal/act2/schema"
 	"kafka101/internal/chaos"
 	"kafka101/internal/gen"
 	"kafka101/internal/ledger"
-	"kafka101/internal/schema"
 	"kafka101/internal/sim"
 	"kafka101/internal/sink"
 )

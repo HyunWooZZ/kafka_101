@@ -11,8 +11,8 @@ import (
 
 	"github.com/twmb/franz-go/pkg/sr"
 
+	"kafka101/internal/act2/schema"
 	"kafka101/internal/referee"
-	"kafka101/internal/schema"
 	"kafka101/internal/sim"
 )
 
@@ -101,4 +101,37 @@ func avroDecode(ctx context.Context, subject string) (referee.Decode, *atomic.In
 		return ev, err
 	}
 	return decode, &foreign, nil
+}
+
+// RegistryURL is Schema Registry's NodePort (k8s/schema-registry.yaml).
+const RegistryURL = "http://localhost:30081"
+
+// KillRegistry crashes Schema Registry: its pod is deleted without a grace
+// period, and the Deployment starts a new one. Until that one has read the
+// _schemas topic back, every registry call fails.
+// A forced delete only removes the pod object; the container lives on until
+// the kubelet stops it, so KillRegistry returns once the registry has stopped
+// answering.
+func (c *Cluster) KillRegistry(ctx context.Context) error {
+	if err := c.kubectl(ctx, "delete", "pod", "-l", "app=schema-registry", "--grace-period=0", "--force", "--wait=false"); err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 500 * time.Millisecond}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(RegistryURL + "/subjects")
+		if err != nil {
+			return nil
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return errors.New("Schema Registry still answers 20s after its pod was deleted")
 }
