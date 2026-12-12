@@ -2,6 +2,22 @@
 subprojects {
     repositories {
         mavenCentral()
+        // Confluent's serializers are not on Maven Central.
+        maven("https://packages.confluent.io/maven/") {
+            content { includeGroup("io.confluent") }
+        }
+    }
+
+    // Confluent's serializers depend on Confluent's own build of
+    // kafka-clients (8.x-ccs), which Gradle would pick as the newer version.
+    // Keep the Apache client that matches the brokers.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.apache.kafka" && requested.name == "kafka-clients") {
+                useVersion(rootProject.extensions.getByType<VersionCatalogsExtension>()
+                    .named("libs").findVersion("kafka").get().requiredVersion)
+            }
+        }
     }
 
     pluginManager.withPlugin("java") {

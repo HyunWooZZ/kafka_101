@@ -30,6 +30,11 @@ public final class Fraud {
      * keeps up with it in place.
      */
     public static void fraudCheck(GameEvent ev) {
+        fraudCheck(ev.eventId());
+    }
+
+    /** {@link #fraudCheck(GameEvent)} for programs that keep only the event ID. */
+    public static void fraudCheck(String eventId) {
         try {
             Thread.sleep(COST);
         } catch (InterruptedException e) {

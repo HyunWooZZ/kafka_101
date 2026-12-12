@@ -41,7 +41,7 @@ Levels use **Avro** (it maps to Iceberg most cleanly in Act 3); Protobuf and JSO
 ### L6 Signing the contract
 
 - 🟢 **Read the bytes**: register a schema with `curl`, produce one event, and read its bytes: magic byte `0`, a 4-byte schema ID, then the Avro body. Encode the same event with Protobuf and JSON Schema and compare size and evolution rules.
-- 🔵 **Ship Avro**: switch the game server to Avro with franz-go's `pkg/sr` serde under the TopicNameStrategy subject `game.events-value`. Graded like L2, plus `undecodable_records = 0`.
+- 🔵 **Ship Avro**: switch the shipper to Avro with Confluent's `KafkaAvroSerializer` under the TopicNameStrategy subject `game.events-value`. Graded like L2, plus `undecodable_records = 0`.
 - 💀 **The contract changes mid-match**: the generator moves from schema v1 to v2 (a `platform` field with a default) while `quest` kills the Schema Registry pod. The consumer must keep up and store `platform` when present. Passes only if schemas are cached by ID and v1 records resolve against the v2 reader schema.
 - 🧠 Under BACKWARD, FORWARD, and FULL, who deploys first: consumers or producers? Why do the TRANSITIVE modes exist?
 
@@ -57,7 +57,7 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 
 - 🟢 **One record stops a partition**: run the starter consumer and watch one partition's lag climb while the others are fine (`max_partition_stall_seconds`).
 - 💀 **Keep the line moving**: `FraudCheck` now fails transiently every so often. Retry transient errors through a retry topic, and send permanent ones to a dead-letter topic with the error in headers. SLOs: no poison in results, the DLQ holds exactly the ledger's poison records (none missing, none extra), every transient failure eventually applied, and no partition stalled.
-- 🗺️ **A queue instead of a log**: run the same work as a share group (KIP-932, `kgo.ShareGroup` in franz-go): twelve consumers on six partitions, per-record acknowledgement (accept, release, reject), and a delivery-count limit instead of your own retry code. Compare throughput, ordering, and poison handling side by side with your consumer group, like L3's protocol comparison. *Added later*: dead-letter topics for share groups (KIP-1191) arrive with Kafka 4.4, which needs Strimzi 1.4.
+- 🗺️ **A queue instead of a log**: run the same work as a share group (KIP-932, `KafkaShareConsumer`): twelve consumers on six partitions, per-record acknowledgement (accept, release, reject), and a delivery-count limit instead of your own retry code. Compare throughput, ordering, and poison handling side by side with your consumer group, like L3's protocol comparison. *Added later*: dead-letter topics for share groups (KIP-1191) arrive with Kafka 4.4, which needs Strimzi 1.4.
 - 🧠 When must you not use a share group? (Hint: L3's player status.)
 
 ### What Act 2 adds to the lab
