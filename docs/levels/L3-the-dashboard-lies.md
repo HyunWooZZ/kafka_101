@@ -67,7 +67,7 @@ A member that stops heartbeating keeps its partitions until its **session timeou
 Write **L3-1 Prediction** first. Then, in one terminal, create the topic and start some traffic:
 
 ```bash
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-topics.sh \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh \
   --bootstrap-server localhost:9092 --create --if-not-exists \
   --topic game.events --partitions 6 --replication-factor 3
 
@@ -85,7 +85,7 @@ go run ./levels/L3-the-dashboard-lies/consumer -instance 1   # and so on
 After each change, look at the assignment:
 
 ```bash
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-consumer-groups.sh \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh \
   --bootstrap-server localhost:9092 --describe --group dashboard --members --verbose
 ```
 

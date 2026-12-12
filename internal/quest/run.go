@@ -94,6 +94,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 			r.printf("✋ Topic %s does not exist. Finish the previous quest of this level first.\n", run.Topic.Name)
 			return false, nil, nil
 		}
+		r.printf("🧹 Emptying topic %s (your configuration stays as it is)\n", run.Topic.Name)
+		if err := r.Cluster.EmptyTopic(ctx, run.Topic.Name); err != nil {
+			return false, nil, err
+		}
 	} else {
 		r.printf("🧹 Resetting topic %s\n", run.Topic.Name)
 		if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {

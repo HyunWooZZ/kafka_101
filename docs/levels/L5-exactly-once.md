@@ -51,12 +51,12 @@ go run ./levels/L5-exactly-once/processor -brokers localhost:30093,localhost:300
 Look at the transactions and compare the two isolation levels:
 
 ```bash
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-transactions.sh \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh \
   --bootstrap-server localhost:9092 list
 
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level read_uncommitted | wc -l
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level read_committed | wc -l
 ```
 

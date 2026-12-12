@@ -78,7 +78,7 @@
 
 | Act | 추가 구성 요소 |
 |---|---|
-| 1 | Kafka (dual-role KRaft 노드 3대), PostgreSQL |
+| 1 | Kafka (브로커 3대, 전용 KRaft 컨트롤러 1대), PostgreSQL |
 | 2 | Schema Registry |
 | 3 | MinIO, Lakekeeper (Iceberg REST 카탈로그), Kafka Connect (Iceberg Sink, Debezium) |
 | 4 | Flink (Flink Kubernetes Operator) |
@@ -95,6 +95,7 @@
 | 재시작한 브로커는 처음에 느림 | 메타데이터를 따라잡는 중인 브로커가 새 토픽의 리더가 되어 다음 퀘스트 p99가 6~10초 | 매 퀘스트 전에 probe 토픽을 새로 만들어(모든 브로커가 리더를 맡게) `acks=all`이 빨라질 때까지 대기. 토픽 생성 후 모든 복제본이 디스크에 생길 때까지 대기 |
 | 동시 스키마 생성 | 여러 인스턴스가 동시에 `CREATE TABLE IF NOT EXISTS`를 하면 PostgreSQL이 실패 | `studio.EnsureSchema`가 advisory lock으로 직렬화 |
 | 트랜잭션 마커 | 트랜잭션 토픽의 마지막 오프셋은 마커라서, 그것을 기다리는 리더가 영원히 대기 | 끝 오프셋에 닿거나 몇 초간 새 레코드가 없으면 멈춤 |
+| dual-role 노드 | 브로커 3대 중 2대를 얼리면 KRaft 컨트롤러 3대 중 2대도 얼어 메타데이터 쿼럼이 멈춤. ISR 변경도 리더 선출도 없으니 약한 복제 설정도 유실이 나지 않음 | 보스전이 건드리지 않는 전용 컨트롤러 1대 + 브로커 전용 노드 3대 |
 
 ### Codespaces 제약 (2026-12 확인)
 

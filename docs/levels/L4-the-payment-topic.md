@@ -52,18 +52,18 @@ Write **L4-1 Prediction** first. Then look around:
 
 ```bash
 # Who is in the controller quorum, and who leads it?
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-metadata-quorum.sh \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-metadata-quorum.sh \
   --bootstrap-server localhost:9092 describe --status
 
 # Leader, replicas, and ISR of every partition of a topic
-kubectl -n kafka exec studio-dual-role-0 -- bin/kafka-topics.sh \
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh \
   --bootstrap-server localhost:9092 --describe --topic game.events
 
 # The log segment files of one partition on this broker's disk
-kubectl -n kafka exec studio-dual-role-0 -- bash -c 'ls -l /var/lib/kafka/data-0/kafka-log*/game.events-0/'
+kubectl -n kafka exec studio-broker-0 -- bash -c 'ls -l /var/lib/kafka/data-0/kafka-log*/game.events-0/'
 
 # What is inside a segment
-kubectl -n kafka exec studio-dual-role-0 -- bash -c \
+kubectl -n kafka exec studio-broker-0 -- bash -c \
   'bin/kafka-dump-log.sh --print-data-log --files /var/lib/kafka/data-0/kafka-log*/game.events-0/00000000000000000000.log | head -20'
 ```
 
@@ -76,7 +76,7 @@ Write **L4-2 Prediction**, then run `quest check L4-2`. The first run creates `p
 The tools you need are `kafka-topics.sh --describe`, `kafka-configs.sh`, and `kafka-reassign-partitions.sh`. A reassignment plan is a JSON file; inside the broker pod you can write one with a heredoc:
 
 ```bash
-kubectl -n kafka exec -i studio-dual-role-0 -- bash -c 'cat > /tmp/plan.json' <<'EOF'
+kubectl -n kafka exec -i studio-broker-0 -- bash -c 'cat > /tmp/plan.json' <<'EOF'
 {"version": 1, "partitions": [ ... ]}
 EOF
 ```

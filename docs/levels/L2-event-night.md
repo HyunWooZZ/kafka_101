@@ -51,10 +51,10 @@ A **delivery timeout** is how long the client keeps retrying a record before fai
 Write your prediction in `NOTES.md` under **L2-1 Prediction** first. Then create a test topic and measure. These commands run the tools that ship inside the broker pod:
 
 ```bash
-kubectl -n kafka exec -it studio-dual-role-0 -- bin/kafka-topics.sh \
+kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-topics.sh \
   --bootstrap-server localhost:9092 --create --topic perf --partitions 6 --replication-factor 3
 
-kubectl -n kafka exec -it studio-dual-role-0 -- bin/kafka-producer-perf-test.sh \
+kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-producer-perf-test.sh \
   --topic perf --num-records 200000 --record-size 1024 --throughput -1 \
   --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=0 compression.type=none
 ```

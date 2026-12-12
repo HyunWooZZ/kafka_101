@@ -35,7 +35,7 @@ var brokers = []string{"localhost:30093", "localhost:30094", "localhost:30095"}
 
 func newCluster() *quest.Cluster {
 	return &quest.Cluster{
-		Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3,
+		Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "broker", Nodes: 3,
 		Logf: func(format string, a ...any) { fmt.Printf(format, a...) },
 	}
 }

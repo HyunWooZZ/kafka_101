@@ -365,6 +365,29 @@ type TopicState struct {
 }
 
 // DescribeTopic reports a topic's layout and effective configs.
+// EmptyTopic deletes every record in topic but keeps the topic, its
+// configuration, and its replica assignment, so a quest that grades the
+// learner's own topic starts from a clean log on every attempt.
+func (c *Cluster) EmptyTopic(ctx context.Context, topic string) error {
+	adm, done, err := c.admin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	ends, err := adm.ListEndOffsets(ctx, topic)
+	if err != nil {
+		return err
+	}
+	if err := ends.Error(); err != nil {
+		return err
+	}
+	res, err := adm.DeleteRecords(ctx, ends.Offsets())
+	if err != nil {
+		return err
+	}
+	return res.Error()
+}
+
 func (c *Cluster) DescribeTopic(ctx context.Context, topic string) (TopicState, error) {
 	adm, done, err := c.admin()
 	if err != nil {

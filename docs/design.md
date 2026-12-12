@@ -78,7 +78,7 @@ Scores: quest points minus 5 per hint (with a floor), best score kept.
 
 | Act | Adds |
 |---|---|
-| 1 | Kafka (3 dual-role KRaft nodes), PostgreSQL |
+| 1 | Kafka (3 brokers, 1 dedicated KRaft controller), PostgreSQL |
 | 2 | Schema Registry |
 | 3 | MinIO, Lakekeeper (Iceberg REST catalog), Kafka Connect (Iceberg sink, Debezium) |
 | 4 | Flink (Flink Kubernetes Operator) |
@@ -95,6 +95,7 @@ CI found each of these by playing levels with known-good and known-bad code. Eac
 | Restarted brokers are slow at first | The next quest saw p99 latency of 6-10 s from a broker still catching up on metadata as a new topic's leader | Before every quest, recreate a probe topic (so every broker leads a partition) and wait until `acks=all` writes are fast; after creating a topic, wait until every replica exists on disk |
 | Concurrent schema creation | Several instances running `CREATE TABLE IF NOT EXISTS` at once fail in PostgreSQL | `studio.EnsureSchema` serializes it with an advisory lock |
 | Transaction markers | A reader waiting for the last offset of a transactional topic waits forever (the last offset is a marker) | Stop at the end offsets or after a few idle seconds |
+| Dual-role nodes | Freezing two of three brokers also froze two of three KRaft controllers; with no metadata quorum, no ISR change or leader election happened, so a weak replication config never lost data | One dedicated controller that no boss fight touches, plus three broker-only nodes |
 
 ### Codespaces limits (checked 2026-12)
 
