@@ -121,6 +121,21 @@ func TestLateEventsKeepTheirEventTime(t *testing.T) {
 	}
 }
 
+func TestOfflineEventsAreDaysOld(t *testing.T) {
+	_, rows := generate(t, chaos.Dials{Rate: 2000, SchemaVersion: 1, OfflineRatio: 1, OfflineMaxDays: 3}, 200)
+	days := map[int]bool{}
+	for _, r := range rows {
+		age := time.Since(r.EventTime)
+		if r.Kind != ledger.Late || age < 23*time.Hour || age > 3*24*time.Hour+time.Minute {
+			t.Fatalf("kind %s, age %s: want late, between 23h and 3 days old", r.Kind, age)
+		}
+		days[int(age.Hours()/24)] = true
+	}
+	if len(days) < 2 {
+		t.Fatalf("events span %d day(s), want several", len(days))
+	}
+}
+
 func TestAvro(t *testing.T) {
 	reg := srfake.New()
 	defer reg.Close()

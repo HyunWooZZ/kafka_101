@@ -50,6 +50,7 @@ nav:
       - L8 Poison Pill: levels/L8-poison-pill.md
   - "Act 3: Into the lakehouse":
       - L9 Topics into Tables: levels/L9-topics-into-tables.md
+      - L10 Small-File Hell: levels/L10-small-file-hell.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:

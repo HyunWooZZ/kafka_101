@@ -87,6 +87,10 @@ type Run struct {
 	SchemaVersions []int `yaml:"schema_versions"`
 	// PoisonRatio is the share of records a careful consumer must not apply.
 	PoisonRatio float64 `yaml:"poison_ratio"`
+	// OfflineRatio is the share of events whose event_time is up to
+	// OfflineMaxDays days old (clients syncing offline play).
+	OfflineRatio   float64 `yaml:"offline_ratio"`
+	OfflineMaxDays int     `yaml:"offline_max_days"`
 
 	// Consumer runs only.
 	Instances int    `yaml:"instances"`
@@ -140,6 +144,12 @@ type Run struct {
 	// PartitionBy is the partition spec the table must have, like
 	// "day(event_time)".
 	PartitionBy string `yaml:"partition_by"`
+
+	// Maintenance runs only (Act 3): Program is the learner's job, run every
+	// JobEvery while traffic runs (never if unset) and once after the sink
+	// drained, each run limited to JobTimeout (default 2 minutes).
+	JobEvery   Duration `yaml:"job_every"`
+	JobTimeout Duration `yaml:"job_timeout"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by
@@ -203,7 +213,7 @@ type ChaosStep struct {
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
 	// add_partitions, kill_registry, schema_version, kill_connect,
-	// pause_connector, resume_connector.
+	// pause_connector, resume_connector, set_dials.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
@@ -216,6 +226,9 @@ type ChaosStep struct {
 	Version int `yaml:"version"`
 	// Connector is the KafkaConnector resource for *_connector actions.
 	Connector string `yaml:"connector"`
+	// Dials are generator dials set_dials changes from now on, by their
+	// JSON names (internal/chaos), like offline_ratio.
+	Dials map[string]any `yaml:"dials"`
 }
 
 func (r *Run) avro() bool { return r.Format == "avro" }

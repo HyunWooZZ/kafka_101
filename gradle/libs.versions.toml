@@ -8,6 +8,12 @@ jackson = "2.22.4"
 hikari = "7.0.2"
 postgresql = "42.7.14"
 junit = "5.13.4"
+# Iceberg follows the Connect image's sink (k8s/connect/pom.xml); Parquet
+# still needs Hadoop's Configuration, from the shaded client.
+iceberg = "1.12.0"
+hadoop = "3.5.0"
+# The Parquet version iceberg-parquet brings.
+parquet = "1.17.1"
 
 [libraries]
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
@@ -20,3 +26,12 @@ slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+iceberg-core = { module = "org.apache.iceberg:iceberg-core", version.ref = "iceberg" }
+iceberg-data = { module = "org.apache.iceberg:iceberg-data", version.ref = "iceberg" }
+iceberg-parquet = { module = "org.apache.iceberg:iceberg-parquet", version.ref = "iceberg" }
+iceberg-orc = { module = "org.apache.iceberg:iceberg-orc", version.ref = "iceberg" }
+iceberg-aws = { module = "org.apache.iceberg:iceberg-aws", version.ref = "iceberg" }
+iceberg-aws-bundle = { module = "org.apache.iceberg:iceberg-aws-bundle", version.ref = "iceberg" }
+hadoop-client-api = { module = "org.apache.hadoop:hadoop-client-api", version.ref = "hadoop" }
+hadoop-client-runtime = { module = "org.apache.hadoop:hadoop-client-runtime", version.ref = "hadoop" }
+parquet-column = { module = "org.apache.parquet:parquet-column", version.ref = "parquet" }

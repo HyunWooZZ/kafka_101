@@ -104,18 +104,26 @@ start_lakehouse() {
     curl -sSf -X POST "$api/bootstrap" -H 'content-type: application/json' \
       -d '{"accept-terms-of-use": true}' >/dev/null
   fi
-  # Lakekeeper hands the endpoint to clients in the cluster (Kafka Connect).
-  # Clients on this machine (DuckDB, quest) use http://localhost:30900 with
-  # their own keys instead.
-  if ! curl -sSf "$api/warehouse" | grep -q '"name":"lake"'; then
-    curl -sSf -X POST "$api/warehouse" -H 'content-type: application/json' -d '{
-      "warehouse-name": "lake",
+  # Lakekeeper hands this endpoint to every client with each table, so it
+  # must work in pods and on this machine alike: the node's IP (k3d shares
+  # this machine's network) and RustFS's NodePort. The IP can change when a
+  # Codespace restarts, so it is set again on every start.
+  local node_ip profile
+  node_ip=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+  profile='{
       "storage-profile": {"type": "s3", "bucket": "lake", "region": "us-east-1",
-        "endpoint": "http://rustfs:9000", "path-style-access": true,
+        "endpoint": "http://'"$node_ip"':30900", "path-style-access": true,
         "flavor": "s3-compat", "sts-enabled": false},
       "storage-credential": {"type": "s3", "credential-type": "access-key",
-        "aws-access-key-id": "'"$S3_KEY"'", "aws-secret-access-key": "'"$S3_SECRET"'"}
-    }' >/dev/null
+        "aws-access-key-id": "'"$S3_KEY"'", "aws-secret-access-key": "'"$S3_SECRET"'"}}'
+  local id
+  # Each warehouse is listed as {"id":"...","warehouse-id":"...","name":"..."}.
+  id=$(curl -sSf "$api/warehouse" | grep -o '"id":"[^"]*","warehouse-id":"[^"]*","name":"lake"' | cut -d'"' -f4 || true)
+  if [[ -z "$id" ]]; then
+    curl -sSf -X POST "$api/warehouse" -H 'content-type: application/json' \
+      -d "{\"warehouse-name\": \"lake\", ${profile#\{}" >/dev/null
+  else
+    curl -sSf -X POST "$api/warehouse/$id/storage" -H 'content-type: application/json' -d "$profile" >/dev/null
   fi
   echo "Lakekeeper is ready: http://localhost:30181/catalog (warehouse lake, UI http://localhost:30181/ui)"
 }

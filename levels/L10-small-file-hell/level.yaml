@@ -1,0 +1,177 @@
+id: L10
+act: 3
+title: Small-File Hell
+book: "2026 practice: Iceberg table maintenance (compaction, snapshot expiry)"
+guide: docs/levels/L10-small-file-hell.md
+notes: NOTES.md
+needs: [schema-registry, lakehouse, connect]
+
+sla: |
+  Our promise to analytics, on top of L9's:
+  - Queries stay fast: no partition of studio.game_events holds more than 2 data files once
+    maintenance has run, and the table keeps at most 10 snapshots.
+  - Maintenance never loses or duplicates a row, and never stops ingestion.
+
+quests:
+  - id: L10-1
+    type: tutorial
+    title: Count the files
+    points: 10
+    goal: |
+      Run L9's sink with a 10-second and then a 5-minute commit interval, and count data files,
+      manifests, and snapshots with DuckDB's metadata functions. Commands are in the guide.
+    predict: ["L10-1 Prediction"]
+    answer: ["L10-1 Observation"]
+    review: |
+      Every commit adds at least one data file per partition per task, one manifest, one manifest
+      list, and one metadata.json. A 10-second interval is 360 commits an hour; readers then open
+      hundreds of small Parquet files and manifests for a query that would need one. Freshness
+      and file count pull in opposite directions, and maintenance is how you get both.
+
+  - id: L10-2
+    type: mission
+    title: Write the maintenance job
+    points: 40
+    goal: |
+      Fill in the TODO(L10-2) items in
+      levels/L10-small-file-hell/maintenance/src/main/java/maintenance/TableMaintenance.java:
+      compact each partition's small files, expire old snapshots, and rewrite manifests, while
+      the sink keeps committing every 5 seconds. quest runs your job during traffic and once
+      after the sink went idle.
+    predict: ["L10-2 Prediction"]
+    run:
+      kind: maintenance
+      program: ./levels/L10-small-file-hell/maintenance
+      connector: levels/L10-small-file-hell/connect/ingest.yaml
+      table: studio.game_events
+      format: avro
+      schema_versions: [3]
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 30000
+      rate: 1000
+      seed: 101
+      timeout: 120s
+      drain_timeout: 180s
+      job_every: 15s
+    slos: &maintenance_slos
+      - sli: lost_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Compaction rewrites rows; it must not drop one.
+      - sli: duplicate_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Nor keep a row twice, in the old file and the new one.
+      - sli: max_files_per_partition
+        op: "<="
+        target: 2
+        unit: files
+        why: The SLA's query budget is two files per partition.
+      - sli: snapshots
+        op: "<="
+        target: 10
+        unit: snapshots
+        why: Every snapshot keeps its files alive; the SLA keeps ten.
+      - sli: failed_job_runs
+        op: "<="
+        target: 0
+        unit: runs
+        why: A maintenance job that fails while the sink commits is one you cannot schedule.
+      - sli: freshness_seconds
+        op: "<="
+        target: 120
+        unit: s
+        why: Maintenance must not slow ingestion past L9's 2 minutes.
+    hints:
+      - "Iceberg's table API has an operation for each TODO: newRewrite() for replacing files, expireSnapshots(), rewriteManifests(). https://iceberg.apache.org/docs/latest/maintenance/ and https://iceberg.apache.org/javadoc/latest/org/apache/iceberg/RewriteFiles.html"
+      - "A rewrite and the sink's append can commit at the same time. Iceberg retries a commit that lost the race, but you must tell it which snapshot your rewrite was based on (validateFromSnapshot), so it can refuse if the files you read were changed."
+      - "Pseudocode: for each partition with >= 2 small files: rows = Files.readAll -> file = Files.writeOne -> table.newRewrite().validateFromSnapshot(base) + deleteFile(each old) + addFile(file) -> commit. Then expireSnapshots().expireOlderThan(now).retainLast(5).commit() and rewriteManifests().commit()."
+    review: |
+      Compaction is a rewrite: new files with the same rows, committed as one snapshot that
+      removes the old files. Optimistic concurrency makes it safe next to a streaming writer: the
+      sink only appends, so the rewrite is re-applied on top of its commits; only a conflicting
+      change to the same files would make it fail. Expiry drops old snapshots (and the files only
+      they referenced); rewriting manifests merges the one-manifest-per-commit pile.
+
+  - id: L10-3
+    type: exploration
+    title: The same with Spark
+    points: 20
+    goal: |
+      Run Spark's rewrite_data_files procedure against the same table from a one-off Spark job
+      (commands in the guide) and compare it with your job. Write the comparison in NOTES.md.
+    answer: ["L10-3 Comparison"]
+    review: |
+      Spark plans file groups by partition and size, rewrites groups in parallel, commits them in
+      batches (partial-progress), and retries conflicts per group. It needs a cluster and gigabytes
+      of memory, which is fine for terabytes and wasteful for the lab. Teams with large tables run
+      it on a schedule (or buy it: managed compaction in catalogs and table services).
+
+  - id: L10-4
+    type: boss
+    title: Late data at peak
+    points: 50
+    goal: |
+      Offline clients sync days of play at peak: a third of the events land in partitions up to
+      five days old, while the sink commits every 5 seconds. Your job runs every 15 seconds. Keep
+      every partition within the file budget, with no lost rows and fresh data.
+    predict: ["L10-4 Prediction"]
+    answer: ["L10-4 Retrospective"]
+    run:
+      kind: maintenance
+      program: ./levels/L10-small-file-hell/maintenance
+      connector: levels/L10-small-file-hell/connect/ingest.yaml
+      table: studio.game_events
+      format: avro
+      schema_versions: [3]
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 45000
+      rate: 1000
+      seed: 102
+      timeout: 120s
+      drain_timeout: 180s
+      job_every: 15s
+    # Peak hour: the offline clients come back online 10 seconds in.
+    chaos:
+      - at: 10s
+        action: set_dials
+        dials: {offline_ratio: 0.3, offline_max_days: 5}
+    slos: *maintenance_slos
+    hints:
+      - "Look at which partitions your job compacts. Where do events from five days ago go?"
+      - "Every partition with two or more small files needs the same treatment, every run. Old partitions also get new small files as long as late events keep arriving."
+      - "Pseudocode: compact every group from Files.smallFilesByPartition, not just the newest; keep one commit per partition so a conflict costs one partition's work."
+    review: |
+      Late data breaks the assumption that only the newest partition changes. Maintenance must
+      look at every partition that received files since the last run. Production jobs find them
+      from the snapshots' added files instead of scanning everything, and sort or cluster the
+      rows they rewrite so queries can skip even inside a partition.
+
+  - id: L10-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L10-5 Quiz 1", "L10-5 Quiz 2", "L10-5 Quiz 3"]
+    review: |
+      1. Copy-on-write rewrites every data file that holds a deleted row: slow, expensive writes,
+         and readers read plain files. Merge-on-read writes small delete files: cheap writes, and
+         readers merge deletes at query time until compaction folds them in.
+      2. A deletion vector is one bitmap per data file (in a Puffin file) instead of many
+         position-delete files: readers load one compact structure per file, and writers replace
+         it instead of piling up deletes.
+      3. Expiry removes files that only expired snapshots referenced. Files a failed or abandoned
+         commit wrote were never in any snapshot, so nothing points to them: remove_orphan_files
+         finds them by listing storage and comparing with all metadata.

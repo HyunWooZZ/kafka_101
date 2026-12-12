@@ -120,6 +120,12 @@ func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
 	}
 	ev := g.world.Step(i, now, d.SchemaVersion)
 	g.Stats.Generated.Add(1)
+	// Only when the dial is on, so other runs keep their random sequence.
+	offline := d.OfflineRatio > 0 && rng.Float64() < d.OfflineRatio
+	if offline {
+		age := time.Duration(rng.Intn(d.OfflineMaxDays)+1)*24*time.Hour - time.Duration(rng.Intn(3600))*time.Second
+		ev.EventTime = ev.EventTime.Add(-age)
+	}
 
 	var value []byte
 	var err error
@@ -137,6 +143,9 @@ func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
 	}
 	switch {
 	case kind == ledger.Poison:
+	case offline:
+		g.send(ctx, ev, value, ledger.Late)
+		return
 	case d.LateMaxDelayMs > 0 && rng.Float64() < d.LateRatio:
 		delay := time.Duration(rng.Intn(d.LateMaxDelayMs)+1) * time.Millisecond
 		heap.Push(&g.late, lateRecord{release: now.Add(delay), ev: ev, value: value})

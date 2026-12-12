@@ -7,12 +7,16 @@ import (
 	"strings"
 
 	"github.com/apache/iceberg-go/catalog/rest"
+	"github.com/apache/iceberg-go/table"
 
 	"kafka101/internal/ledger"
 )
 
 // SLINames lists the SLIs Act 3's table quests can use.
-var SLINames = []string{"lost_rows", "duplicate_rows", "freshness_seconds", "missing_columns", "wrong_partitioning"}
+var SLINames = []string{
+	"lost_rows", "duplicate_rows", "freshness_seconds", "missing_columns", "wrong_partitioning",
+	"max_files_per_partition", "snapshots", "failed_job_runs",
+}
 
 // TableReport compares a table with the events the game servers sent.
 type TableReport struct {
@@ -25,6 +29,10 @@ type TableReport struct {
 	Columns    []string // the table's current columns
 	Partitions []string // the current spec's fields, like "day(event_time)"
 	Snapshots  int
+	DataFiles  int // live data files in the current snapshot
+	// MaxFilesPerPartition is the most live data files any one partition has.
+	MaxFilesPerPartition int
+	PartitionCount       int
 }
 
 // Expected returns the event IDs a table fed from the ledger's topic must
@@ -66,6 +74,9 @@ func CheckTable(ctx context.Context, cat *rest.Catalog, name string, want map[st
 			}
 		}
 		rep.Partitions = append(rep.Partitions, fmt.Sprintf("%s(%s)", f.Transform, strings.Join(src, ",")))
+	}
+	if err := countFiles(ctx, tbl, &rep); err != nil {
+		return rep, err
 	}
 	ids, err := Column(ctx, cat, name, "event_id")
 	if err != nil {
@@ -111,4 +122,25 @@ func (r TableReport) Missing(need []string) []string {
 // joined with ", "); an empty want accepts any spec.
 func (r TableReport) PartitionedBy(want string) bool {
 	return want == "" || strings.Join(r.Partitions, ", ") == want
+}
+
+// countFiles fills in the data file counts of the current snapshot.
+func countFiles(ctx context.Context, tbl *table.Table, rep *TableReport) error {
+	if tbl.CurrentSnapshot() == nil {
+		return nil
+	}
+	tasks, err := tbl.Scan().PlanFiles(ctx)
+	if err != nil {
+		return fmt.Errorf("plan files: %w", err)
+	}
+	perPartition := map[string]int{}
+	for _, t := range tasks {
+		rep.DataFiles++
+		perPartition[fmt.Sprint(t.File.Partition())]++
+	}
+	rep.PartitionCount = len(perPartition)
+	for _, n := range perPartition {
+		rep.MaxFilesPerPartition = max(rep.MaxFilesPerPartition, n)
+	}
+	return nil
 }
