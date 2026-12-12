@@ -1,0 +1,77 @@
+package consumer;
+
+// This file is given: it is the L6 decoder. You do not need to change it.
+
+import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
+import io.confluent.kafka.serializers.KafkaAvroDeserializer;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.Map;
+import org.apache.avro.Schema;
+import org.apache.avro.generic.GenericRecord;
+import org.apache.kafka.common.errors.SerializationException;
+import studio.Schemas;
+
+/**
+ * Reads the Confluent wire format into schema v2's shape. Confluent's
+ * deserializer caches schemas by ID; while the registry is unreachable,
+ * decode waits and tries again.
+ */
+final class Decoder {
+    /** A game event as schema v2 describes it, reduced to what the tables need. */
+    record Event(String eventId, String eventType, String playerId, long amount, String result, Instant eventTime) {}
+
+    /** A record that no retry can fix: broken bytes, an unknown schema, a schema v2 cannot read. */
+    static final class PoisonException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        PoisonException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private static final Schema READER = Schemas.gameEvent(2);
+    private final KafkaAvroDeserializer avro = new KafkaAvroDeserializer();
+
+    Decoder(String registry) {
+        avro.configure(Map.of(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, registry), false);
+    }
+
+    Event decode(String topic, byte[] value) throws PoisonException, InterruptedException {
+        for (long backoff = 100; ; backoff = Math.min(2 * backoff, 2000)) {
+            try {
+                GenericRecord r = (GenericRecord) avro.deserialize(topic, value, READER);
+                return new Event(str(r, "event_id"), str(r, "event_type"), str(r, "player_id"),
+                        (Long) r.get("amount"), str(r, "result"), Instant.ofEpochMilli((Long) r.get("event_time")));
+            } catch (SerializationException e) {
+                if (!registryUnavailable(e)) {
+                    throw new PoisonException(e.getMessage() + causes(e), e);
+                }
+                System.err.printf("schema registry unavailable (%s); retrying in %d ms%n", e.getMessage(), backoff);
+                Thread.sleep(backoff);
+            }
+        }
+    }
+
+    private static boolean registryUnavailable(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof IOException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String causes(Throwable e) {
+        StringBuilder b = new StringBuilder();
+        for (Throwable t = e.getCause(); t != null; t = t.getCause()) {
+            b.append(": ").append(t.getMessage());
+        }
+        return b.toString();
+    }
+
+    private static String str(GenericRecord r, String field) {
+        Object v = r.get(field);
+        return v == null ? null : v.toString();
+    }
+}

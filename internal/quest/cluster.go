@@ -354,6 +354,10 @@ var Components = []string{"schema-registry"}
 // RegistryURL is Schema Registry's NodePort (k8s/schema-registry.yaml).
 const RegistryURL = "http://localhost:30081"
 
+// DSN is the lab's PostgreSQL database (k8s/postgres.yaml), passed to
+// consumer programs as -db.
+const DSN = "postgres://studio:studio@localhost:30432/studio"
+
 // KillRegistry crashes Schema Registry: its pod is deleted without a grace
 // period, and the Deployment starts a new one. Until that one has read the
 // _schemas topic back, every registry call fails.

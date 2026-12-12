@@ -28,7 +28,7 @@ expect() {
 }
 
 # One level: its directory or its guide.
-expect "a level's code"       '["L3-the-dashboard-lies"]' levels/L3-the-dashboard-lies/consumer/main.go
+expect "a level's code"       '["L3-the-dashboard-lies"]' levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java
 expect "a level's guide"      '["L5-exactly-once"]'       docs/levels/L5-exactly-once.md
 expect "two levels and docs"  '["L2-event-night","L4-the-payment-topic"]' \
   docs/slo.md levels/L2-event-night/NOTES.md docs/levels/L4-the-payment-topic.md
@@ -45,7 +45,7 @@ expect "no changes"           '[]'
 
 # Everything: anything shared by the levels.
 expect "Go code"              all internal/quest/run.go
-expect "studio package"       all pkg/studio/consumer.go
+expect "studio library"       all java/studio/src/main/java/studio/Fraud.java
 expect "cluster manifests"    all k8s/kafka.yaml
 expect "Makefile"             all Makefile
 expect "cluster script"       all scripts/cluster.sh

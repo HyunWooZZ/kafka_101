@@ -15,17 +15,22 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"kafka101/internal/ledger"
-	"kafka101/internal/sim"
-
 	"kafka101/internal/referee"
-	"kafka101/pkg/studio"
+	"kafka101/internal/sim"
+)
+
+// Environment variables that set up the fraud service of the programs'
+// studio.Fraud (java/studio/src/main/java/studio/Fraud.java).
+const (
+	envFraudFailureRatio = "STUDIO_FRAUD_FAILURE_RATIO"
+	envFraudCheckMs      = "STUDIO_FRAUD_CHECK_MS"
 )
 
 // resetDatabase gives every run an empty public schema with only the tables
 // the quest defines, so state from a previous run (including a learner's own
 // deduplication tables) cannot leak into this one.
 func resetDatabase(ctx context.Context) error {
-	conn, err := pgx.Connect(ctx, studio.DSN)
+	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
 		return fmt.Errorf("connect to PostgreSQL: %w (is it running? `make status`)", err)
 	}
@@ -90,13 +95,13 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
 		}
-		return append(args, "-db", studio.DSN)
+		return append(args, "-db", DSN)
 	})
 	if run.FraudFailureRatio > 0 {
-		insts.env = append(insts.env, fmt.Sprintf("%s=%g", studio.EnvFraudFailureRatio, run.FraudFailureRatio))
+		insts.env = append(insts.env, fmt.Sprintf("%s=%g", envFraudFailureRatio, run.FraudFailureRatio))
 	}
 	if run.FraudCheckMs > 0 {
-		insts.env = append(insts.env, fmt.Sprintf("%s=%d", studio.EnvFraudCheckMs, run.FraudCheckMs))
+		insts.env = append(insts.env, fmt.Sprintf("%s=%d", envFraudCheckMs, run.FraudCheckMs))
 	}
 	board, err := newBoard(run)
 	if err != nil {
@@ -198,7 +203,7 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 
 func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, slis map[string]bool, sli map[string]float64) error {
 	r.printf("⚖️  Grading: comparing player_stats with the events in the topic\n")
-	conn, err := pgx.Connect(ctx, studio.DSN)
+	conn, err := pgx.Connect(ctx, DSN)
 	if err != nil {
 		return err
 	}

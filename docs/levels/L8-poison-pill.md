@@ -26,7 +26,7 @@ The question to ask about an error is not where it came from, but **will it work
 | Schema ID the registry does not have | never | dead-letter topic |
 | Valid record, impossible value (negative amount) | never | dead-letter topic |
 | Registry unreachable (L6) | yes | wait and retry: every record needs it |
-| Fraud service says `ErrTryAgain` | yes, for this record | retry later, without blocking the partition |
+| Fraud service throws `TryAgainException` | yes, for this record | retry later, without blocking the partition |
 | Database down | yes, for every record | stop and retry: nothing can be done anyway |
 
 ### 3. Dead-letter and retry topics
@@ -55,7 +55,7 @@ Write **L8-1 Prediction**, then run `quest check L8-2` with the starter code and
 
 ### 💀 L8-2 Keep the line moving
 
-Fill in `TODO(L8-2)`. To look at what you parked:
+Fill in `TODO(L8-2)` in `levels/L8-poison-pill/consumer/src/main/java/consumer/LiveOpsConsumer.java` (the decoder in `Decoder.java` is given). To look at what you parked:
 
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
@@ -86,12 +86,12 @@ Three questions in `NOTES.md`.
 
 ## What changed since the book
 
-- **Share groups** (KIP-932): early access in Kafka 4.0, production-ready in 4.2. franz-go supports them since v1.21 (`kgo.ShareGroup`).
+- **Share groups** (KIP-932): early access in Kafka 4.0, production-ready in 4.2. The Java client has `KafkaShareConsumer`.
 - **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. This lab runs Kafka 4.3, so you write that part yourself for now.
 - **KIP-848** (L3) and share groups both move assignment to the broker; the classic protocol remains available.
 
 ## Official docs
 
 - [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka)
-- [franz-go `kgo.ShareGroup`](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#ShareGroup) and [`Record.Ack`](https://pkg.go.dev/github.com/twmb/franz-go/pkg/kgo#Record.Ack)
+- [`KafkaShareConsumer` Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaShareConsumer.html): acknowledgement modes and `AcknowledgeType`
 - [Confluent: error handling patterns in Kafka](https://www.confluent.io/blog/error-handling-patterns-in-kafka/)

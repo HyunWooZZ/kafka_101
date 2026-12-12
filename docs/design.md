@@ -15,7 +15,7 @@
 ## 2. Architecture
 
 ```
- ① Sources (what loggen and pkg/studio simulate)
+ ① Sources (what loggen and quest's game servers simulate)
     game servers ───────────── produce events ──────────────┐
     operational DB (PostgreSQL) ── CDC (Debezium, Act 3) ───┤
                                                             ▼
@@ -115,7 +115,7 @@ Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard,
 
 ## 5. Event sources
 
-- **`pkg/studio`**: what learner programs import. `NewGameServer` hands events to a producer quest and records the ledger; `Decode`, `OpenDB`, `EnsureSchema`, and `FraudCheck` (a ~1 ms per-event cost) serve consumer quests.
+- **`java/studio`**: what learner programs import (Java, see section 9). `GameServer.events()` reads the events quest's game servers write to a producer's stdin (quest keeps the ledger); `GameEvent`, `Database` (`open`, `ensureSchema`), `Schemas`, and `Fraud` (`fraudCheck`, a ~1 ms per-event cost, and `checkFraud`, which fails transiently for some events) serve consumer quests.
 - **`loggen`**: a standalone generator for tutorials and future Acts. A seeded player state machine (login → lobby → match → purchase → logout), dials changeable over HTTP (`rate`, `duplicate_ratio`, `late_ratio`, `hot_key_ratio`, `poison_ratio`, `schema_version`, `paused`), and a ledger of acknowledged records. `-format avro` writes the Confluent wire format and registers each schema version under `<topic>-value` on first use (`internal/schema`, schemas in `internal/schema/avsc/`).
 
 | Version | Adds | For |
@@ -226,7 +226,7 @@ One pull request per step, each verified in CI like any level change (starter fa
 
 1. This design.
 2. Foundation: Gradle build, `java/studio`, the dev container, CI, `quest` building and running Java programs, the stdin game server. Converts **L2** to prove the producer path end to end.
-3. L3, then L5, L6, L7, L8: starter, reference solution, wrong variants, hints, and guide snippets in Java. The Go starters and solutions of a level are removed when it converts; `pkg/studio` goes with the last one.
+3. L3, then L5, L6, L7, L8: starter, reference solution, wrong variants, hints, and guide snippets in Java. The Go starters and solutions of a level are removed when it converts; `pkg/studio` goes with the last one. (Done 2026-12: every level is Java, and `pkg/studio` is gone.)
 
 Lessons found with Go are checked again in Java. Some disappear (L5's slow transactional start), some stay (L3's deadlock retry, L6's schema cache), and some may be new.
 
@@ -264,7 +264,7 @@ Act 1 uses about 7 GiB and Schema Registry 0.5 GiB. Act 3 adds Connect (about 1.
 | Consumer groups | New protocol (KIP-848) taught alongside the classic one | GA in 4.0; franz-go: `kgo.ServerSideBalancer()` |
 | Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. franz-go consumes share groups since v1.21; no transactions yet |
 | Object storage | Tiered storage (KIP-405) hands-on; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
-| Schemas | Confluent Schema Registry (Confluent Community License); Avro in levels, Protobuf and JSON Schema compared in a tutorial | Avro maps to Iceberg most cleanly. Go: franz-go `pkg/sr` with `hamba/avro` |
+| Schemas | Confluent Schema Registry (Confluent Community License); Avro in levels, Protobuf and JSON Schema compared in a tutorial | Avro maps to Iceberg most cleanly. Learner code: Confluent `kafka-avro-serializer`; tools: franz-go `pkg/sr` with `hamba/avro` |
 | Lakehouse | Apache Iceberg 1.12 (v2 tables; v3 `variant` as an extra) + Lakekeeper 0.15 + RustFS 1.0 | Alternative catalog: Apache Polaris. MinIO's community edition is archived |
 | Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project, `iceberg-kafka-connect` 1.12 from Maven Central) | The runtime zip is not published yet (apache/iceberg#14986). Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
 | Table maintenance | Iceberg Java core API (learners' job) and Spark `rewrite_data_files` | PyIceberg 0.12 has no data compaction yet |

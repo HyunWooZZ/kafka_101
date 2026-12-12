@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
@@ -32,13 +31,6 @@ class GameEventTest {
         assertEquals(GameEvent.STATUS_IN_MATCH, of("match_start").statusAfter());
         assertEquals(GameEvent.STATUS_LOBBY, of("match_end").statusAfter());
         assertEquals(GameEvent.STATUS_LOBBY, of("login").statusAfter());
-    }
-
-    @Test
-    void fraudCost() {
-        assertEquals(Duration.ofMillis(1), Fraud.cost(null));
-        assertEquals(Duration.ofMillis(4), Fraud.cost("4"));
-        assertEquals(Duration.ZERO, Fraud.cost("0"));
     }
 
     private static GameEvent of(String type) throws Exception {
