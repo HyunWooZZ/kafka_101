@@ -45,15 +45,33 @@ type Quest struct {
 	Review string      `yaml:"review"`
 }
 
-// Run describes how to execute the learner's program. The program receives
-// -brokers -topic -events -rate -seed -ledger flags.
+// Run describes how to execute the learner's program.
+//
+// Kind "producer" (the default): the learner's program is the game server's
+// shipper. It receives -brokers -topic -events -rate -seed -ledger, and the
+// referee compares the ledger with the topic.
+//
+// Kind "consumer": quest itself produces the traffic and runs Instances
+// copies of the learner's program, each with -brokers -topic -group -db
+// -instance. The referee compares the database with the topic.
 type Run struct {
+	Kind    string    `yaml:"kind"`
 	Program string    `yaml:"program"`
 	Topic   TopicSpec `yaml:"topic"`
 	Events  int64     `yaml:"events"`
 	Rate    float64   `yaml:"rate"`
 	Seed    int64     `yaml:"seed"`
 	Timeout Duration  `yaml:"timeout"`
+
+	// Consumer runs only.
+	Instances int    `yaml:"instances"`
+	Group     string `yaml:"group"`
+	// DuplicateRatio is the share of events the game servers send twice, as
+	// at-least-once producers upstream do.
+	DuplicateRatio float64 `yaml:"duplicate_ratio"`
+	// DrainTimeout is how long the group may take to catch up after the last
+	// event was produced.
+	DrainTimeout Duration `yaml:"drain_timeout"`
 }
 
 type TopicSpec struct {
@@ -80,8 +98,12 @@ func (s SLO) Met(v float64) bool {
 }
 
 type ChaosStep struct {
-	At     Duration `yaml:"at"`
-	Action string   `yaml:"action"` // kill_leader
+	At Duration `yaml:"at"`
+	// Action is one of kill_leader, kill_instance, start_instance,
+	// freeze_instance, thaw_instance.
+	Action string `yaml:"action"`
+	// Target is the instance number for *_instance actions.
+	Target int `yaml:"target"`
 }
 
 type Duration struct{ time.Duration }

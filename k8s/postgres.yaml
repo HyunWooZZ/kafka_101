@@ -1,0 +1,63 @@
+# Partition Studio's operational database. Consumers write results here, and
+# from Act 3 on it is also the source for change data capture (CDC).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17.12-alpine
+          # Logical replication is off by default; Debezium needs it in Act 3.
+          args: ["-c", "wal_level=logical", "-c", "max_connections=200"]
+          env:
+            - {name: POSTGRES_DB, value: studio}
+            - {name: POSTGRES_USER, value: studio}
+            - {name: POSTGRES_PASSWORD, value: studio}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "studio", "-d", "studio"]
+            periodSeconds: 2
+          resources:
+            requests: {memory: 128Mi, cpu: 100m}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  type: NodePort
+  selector: {app: postgres}
+  ports:
+    - port: 5432
+      targetPort: 5432
+      nodePort: 30432

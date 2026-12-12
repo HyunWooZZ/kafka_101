@@ -35,10 +35,12 @@ up() {
     | kubectl apply -n "$NS" -f - >/dev/null
   kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s
 
-  kubectl -n "$NS" apply -f "$ROOT/k8s/kafka.yaml"
+  kubectl -n "$NS" apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
   echo "Waiting for Kafka to become ready (first start takes a few minutes)..."
   kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
+  kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
   echo "Kafka is ready. Bootstrap: localhost:30092"
+  echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
 }
 
 down() {
@@ -46,7 +48,7 @@ down() {
 }
 
 status() {
-  kubectl -n "$NS" get kafka,kafkanodepool,pods -o wide
+  kubectl -n "$NS" get kafka,kafkanodepool,deployment,pods -o wide
 }
 
 case "${1:-}" in

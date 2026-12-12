@@ -64,8 +64,6 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return false, nil, err
 	}
 	bin := filepath.Join(r.Root, ".quest", "bin", q.ID)
-	ledgerPath := filepath.Join(runDir, "ledger.csv")
-	os.Remove(ledgerPath)
 
 	r.printf("🔨 Building %s\n", run.Program)
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, run.Program)
@@ -85,6 +83,19 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
 		return false, nil, err
 	}
+
+	if run.Kind == "consumer" {
+		return r.runConsumer(ctx, q, bin, runDir)
+	}
+	return r.runProducer(ctx, q, bin, runDir)
+}
+
+// runProducer runs a learner's producer once and compares what the game
+// server handed it (the ledger) with what reached the topic.
+func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	os.Remove(ledgerPath)
 
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
@@ -112,7 +123,7 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 				return
 			case <-time.After(time.Until(start.Add(step.At.Duration))):
 			}
-			r.chaos(runCtx, run.Topic.Name, step, time.Since(start))
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil)
 		}
 	}()
 
@@ -159,14 +170,14 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	return passed, rep.SLI, nil
 }
 
-func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at time.Duration) {
+func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at time.Duration, insts *instances) {
 	var msg string
 	var err error
 	switch step.Action {
 	case "kill_leader":
 		msg, err = r.Cluster.KillLeader(ctx, topic)
 	default:
-		err = fmt.Errorf("unknown chaos action %q", step.Action)
+		msg, err = instanceAction(insts, step)
 	}
 	if err != nil {
 		r.printf("💥 t+%s %s failed: %v\n", at.Round(time.Second), step.Action, err)

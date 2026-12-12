@@ -24,9 +24,9 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := append([]string{"completed"}, referee.SLINames...)
+	knownSLI := append(append([]string{"completed"}, referee.SLINames...), referee.ConsumerSLINames...)
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz"}
-	knownChaos := []string{"kill_leader"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -88,6 +88,20 @@ func TestLevelFiles(t *testing.T) {
 					}
 					if r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0 {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
+					}
+					switch r.Kind {
+					case "", "producer":
+					case "consumer":
+						if r.Instances <= 0 || r.Group == "" || r.DrainTimeout.Duration <= 0 {
+							t.Errorf("%s: consumer run needs instances, group, and drain_timeout", q.ID)
+						}
+						for _, c := range q.Chaos {
+							if c.Action != "kill_leader" && (c.Target < 0 || c.Target >= r.Instances+2) {
+								t.Errorf("%s: chaos target %d out of range", q.ID, c.Target)
+							}
+						}
+					default:
+						t.Errorf("%s: unknown run kind %q", q.ID, r.Kind)
 					}
 					if len(q.SLOs) == 0 {
 						t.Errorf("%s: a run without SLOs cannot fail", q.ID)

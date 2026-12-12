@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        level: [L2-event-night]
+        level: [L2-event-night, L3-the-dashboard-lies]
     steps:
       - uses: actions/checkout@v4
 
