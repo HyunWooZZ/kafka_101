@@ -61,6 +61,10 @@ make hooks   # commit-msg: the title convention; pre-commit: gofmt and go vet on
 
 To check a title by hand: `scripts/check-title.sh "feat(L3): ..."`. To remove the hooks: `git config --unset core.hooksPath`.
 
+## CI
+
+The `levels` workflow plays only the levels a change can affect; `scripts/ci-levels.sh` holds the rules (a level's files play that level, docs play nothing, shared code plays every level). When you change a rule, add a case to `scripts/ci-levels_test.sh`, which the `test` job runs. Changes to these two scripts alone play no level.
+
 ## Levels
 
 A level is done when CI proves it is fair: the starter code fails, wrong variants fail, and the reference solution on the `solutions` branch passes (`solutions/<level>/expect.txt`). See [the design](docs/design.md) for how levels are built and graded.
