@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,17 @@ func (c *Cluster) kubectl(ctx context.Context, args ...string) error {
 		return fmt.Errorf("kubectl %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return nil
+}
+
+// restarts returns how many times the Kafka container in pod has restarted.
+func (c *Cluster) restarts(ctx context.Context, pod string) (int, error) {
+	cmd := exec.CommandContext(ctx, "kubectl", "-n", c.Namespace, "get", "pod", pod,
+		"-o", "jsonpath={.status.containerStatuses[0].restartCount}")
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("kubectl get pod %s: %w", pod, err)
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
 
 func (c *Cluster) pod(node int32) string {
@@ -256,9 +268,11 @@ func (c *Cluster) missingReplicas(ctx context.Context, adm *kadm.Client, topic s
 	return "", nil
 }
 
-// KillLeader force-deletes the pod of the broker that leads the most
-// partitions of topic, so it disappears without a controlled shutdown, like
-// a crashed machine. Strimzi then recreates it.
+// KillLeader crashes the broker that leads the most partitions of topic by
+// SIGKILLing its JVM inside the pod. Deleting the pod instead would send
+// SIGTERM, and Kafka would hand off leadership gracefully. After a SIGKILL
+// nothing is handed over: the controller notices only when the broker's
+// session times out. Kubernetes then restarts the container.
 func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) {
 	adm, done, err := c.admin()
 	if err != nil {
@@ -284,8 +298,26 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 		return "", fmt.Errorf("topic %s has no leaders", topic)
 	}
 	pod := c.pod(node)
-	if err := c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false"); err != nil {
+	// "[k]afka.Kafka" matches the broker's main class but not this script's
+	// own command line.
+	const crash = `for p in /proc/[0-9]*; do if tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q '[k]afka.Kafka'; then kill -9 "${p#/proc/}"; fi; done`
+	before, err := c.restarts(ctx, pod)
+	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("broker %d (pod %s) killed, leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
+	// The exec session may die with the container, so its error says nothing;
+	// the restart count is the proof that the broker crashed.
+	execErr := c.kubectl(ctx, "exec", pod, "--", "bash", "-c", crash)
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		after, err := c.restarts(ctx, pod)
+		if err == nil && after > before {
+			break
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("broker %d did not crash (exec: %v)", node, execErr)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed), leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
 }
