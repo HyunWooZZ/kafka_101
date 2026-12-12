@@ -1,0 +1,6 @@
+# variant      quest   want
+# Each incident run takes 5-8 minutes: only the variants that matter.
+starter        L15-2   fail
+final          L15-2   pass
+messages       L15-4   fail
+final          L15-4   pass

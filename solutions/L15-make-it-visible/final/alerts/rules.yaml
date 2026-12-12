@@ -1,0 +1,57 @@
+# Reference solution for L15 (L15-2 and L15-4). Learners see this only after
+# passing, to compare approaches; there is more than one correct answer.
+# Prometheus alert rules for the studio's Kafka. quest loads this file into
+# the lab's Prometheus for L15-2 and L15-4 and causes incidents; each one
+# must make an alert fire that carries its name in the label `incident`:
+#   broker_down, consumer_stalled, consumer_gone, producers_stopped, hot_partition
+# Explore the metrics at http://localhost:30990 (make monitoring). The Kafka
+# Exporter's metrics start with kafka_ (for example kafka_brokers,
+# kafka_topic_partition_current_offset, kafka_consumergroup_lag,
+# kafka_consumergroup_members). Docs:
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+groups:
+  - name: studio-kafka
+    rules:
+      - alert: BrokerDown
+        expr: kafka_brokers < 3
+        for: 5s
+        labels:
+          incident: broker_down
+        annotations:
+          summary: "Only {{ $value }} brokers are up"
+
+      # Lag in time, not in records: how many seconds of traffic live-ops
+      # is behind. Only while the group has members (else it is gone, not
+      # slow) and while there is traffic (else the division means nothing).
+      - alert: ConsumerStalled
+        expr: |
+          sum(kafka_consumergroup_lag{consumergroup="live-ops"})
+            / sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 15
+          and on() sum(kafka_consumergroup_members{consumergroup="live-ops"}) > 0
+          and on() sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 0
+        for: 10s
+        labels:
+          incident: consumer_stalled
+
+      # Nothing new arrives in game.events: the game servers stopped.
+      - alert: ProducersStopped
+        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[15s])) == 0
+        for: 5s
+        labels:
+          incident: producers_stopped
+
+      # The group has no members: every live-ops instance is down.
+      - alert: ConsumerGroupGone
+        expr: sum(kafka_consumergroup_members{consumergroup="live-ops"}) == 0
+        for: 10s
+        labels:
+          incident: consumer_gone
+
+      # One partition gets far more traffic than another: a hot key.
+      - alert: HotPartition
+        expr: |
+          min(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s]))
+            / max(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) < 0.2
+        for: 10s
+        labels:
+          incident: hot_partition

@@ -1,0 +1,44 @@
+# Wrong variant for CI (L15-4): lag in records pages consumer_stalled when
+# live-ops is gone, and nothing pages consumer_gone.
+# Prometheus alert rules for the studio's Kafka. quest loads this file into
+# the lab's Prometheus for L15-2 and L15-4 and causes incidents; each one
+# must make an alert fire that carries its name in the label `incident`:
+#   broker_down, consumer_stalled, consumer_gone, producers_stopped, hot_partition
+# Explore the metrics at http://localhost:30990 (make monitoring). The Kafka
+# Exporter's metrics start with kafka_ (for example kafka_brokers,
+# kafka_topic_partition_current_offset, kafka_consumergroup_lag,
+# kafka_consumergroup_members). Docs:
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+groups:
+  - name: studio-kafka
+    rules:
+      - alert: BrokerDown
+        expr: kafka_brokers < 3
+        for: 5s
+        labels:
+          incident: broker_down
+        annotations:
+          summary: "Only {{ $value }} brokers are up"
+
+      # live-ops is behind by many records.
+      - alert: ConsumerLagging
+        expr: sum(kafka_consumergroup_lag{consumergroup="live-ops"}) > 3000
+        for: 10s
+        labels:
+          incident: consumer_stalled
+
+      # Nothing new arrives in game.events: the game servers stopped.
+      - alert: ProducersStopped
+        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[15s])) == 0
+        for: 5s
+        labels:
+          incident: producers_stopped
+
+      # One partition gets far more traffic than another: a hot key.
+      - alert: HotPartition
+        expr: |
+          min(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s]))
+            / max(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) < 0.2
+        for: 10s
+        labels:
+          incident: hot_partition
