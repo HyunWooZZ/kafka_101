@@ -24,6 +24,8 @@ func newBoard(run *Run) (*chaos.Board, error) {
 		SchemaVersion:  run.versions()[0],
 		DuplicateRatio: run.DuplicateRatio,
 		PoisonRatio:    run.PoisonRatio,
+		OfflineRatio:   run.OfflineRatio,
+		OfflineMaxDays: run.OfflineMaxDays,
 	})
 }
 

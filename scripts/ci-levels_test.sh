@@ -43,8 +43,15 @@ expect "contribution checks"  '[]' .github/workflows/conventions.yml .github/pul
 expect "level selection"      '[]' scripts/ci-levels.sh scripts/ci-levels_test.sh scripts/ci-plan.sh
 
 # Code one act owns plays that act's levels (L5 is Act 1).
-act1='["L1-first-events","L2-event-night","L3-the-dashboard-lies","L4-the-payment-topic","L5-exactly-once"]'
-act2='["L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]'
+# levels_of <n> prints the levels of act n as the JSON ci-levels.sh prints.
+levels_of() {
+  for f in "$ROOT"/levels/*/level.yaml; do
+    grep -qE "^act: $1\s*$" "$f" && basename "$(dirname "$f")"
+  done | sort | jq -Rsc 'split("\n") | map(select(length > 0))'
+}
+act1=$(levels_of 1)
+act2=$(levels_of 2)
+act3=$(levels_of 3)
 expect "Act 1 Go file"        "$act1" internal/quest/act1_inspect.go
 expect "Act 1 referee test"   "$act1" internal/referee/act1_status_test.go
 expect "Act 2 package"        "$act2" internal/act2/schema/schema.go internal/act2/schema/avsc/game_event_v2.avsc
@@ -52,7 +59,6 @@ expect "Act 2 Go files"       "$act2" internal/quest/act2_share.go internal/refe
 expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.java java/studio/src/test/java/studio/FraudTest.java
 expect "Act 2 and a level"    '["L3-the-dashboard-lies","L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]' \
   internal/quest/act2_registry.go levels/L3-the-dashboard-lies/level.yaml
-act3='["L9-topics-into-tables"]'
 expect "Act 3 lab pieces"     "$act3" k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go \
   internal/quest/act3_cluster.go
 expect "act file beside shared" all internal/quest/act2_share.go internal/quest/run.go

@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"kafka101/internal/act3"
+	"kafka101/internal/chaos"
 	"kafka101/internal/referee"
 )
 
@@ -29,7 +31,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -80,6 +82,15 @@ func TestLevelFiles(t *testing.T) {
 					if c.Action == "schema_version" && (q.Run == nil || !q.Run.avro() || !slices.Contains(q.Run.versions(), c.Version)) {
 						t.Errorf("%s: schema_version %d needs an avro run that registers it in schema_versions", q.ID, c.Version)
 					}
+					if c.Action == "set_dials" {
+						b, _ := json.Marshal(c.Dials)
+						board, _ := chaos.NewBoard(chaos.Dials{SchemaVersion: 1})
+						if len(c.Dials) == 0 {
+							t.Errorf("%s: set_dials needs dials", q.ID)
+						} else if _, err := board.Patch(b); err != nil {
+							t.Errorf("%s: set_dials %s: %v", q.ID, b, err)
+						}
+					}
 					if strings.HasSuffix(c.Action, "_connector") && c.Connector == "" {
 						t.Errorf("%s: %s needs a connector", q.ID, c.Action)
 					}
@@ -98,7 +109,10 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: SLO %s needs a why", q.ID, s.SLI)
 					}
 				}
-				if q.Run != nil && q.Run.Kind == "connector" {
+				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
+					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
+				}
+				if q.Run != nil && (q.Run.Kind == "connector" || q.Run.Kind == "maintenance") {
 					if _, err := os.Stat(filepath.Join(root, q.Run.Connector)); err != nil {
 						t.Errorf("%s: connector file: %v", q.ID, err)
 					}
@@ -152,7 +166,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector":
+					case "", "producer", "traffic", "connector", "maintenance":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

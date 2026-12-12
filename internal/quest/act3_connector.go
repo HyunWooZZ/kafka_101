@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/apache/iceberg-go/catalog/rest"
 	"gopkg.in/yaml.v3"
 
 	"kafka101/internal/act3"
@@ -114,74 +116,85 @@ func (r *Runner) readConnector(path string) (string, error) {
 	return f.Metadata.Name, nil
 }
 
-func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
-	run := q.Run
-	path := filepath.Join(r.Root, run.Connector)
-	name, err := r.readConnector(path)
-	if err != nil {
-		r.printf("❌ %v\n", err)
-		return false, nil, nil
-	}
+// sinkRun is one attempt of a connector quest.
+type sinkRun struct {
+	name string        // the KafkaConnector
+	cat  *rest.Catalog // the lab's Iceberg catalog
+}
 
-	r.printf("🧹 Removing connector %s and table %s from earlier attempts\n", name, run.Table)
-	if err := r.Cluster.kubectl(ctx, "delete", "kafkaconnector", name, "--ignore-not-found", "--wait"); err != nil {
-		return false, nil, err
+// prepareSink removes an earlier attempt's connector, table, and offsets,
+// applies the connector file, and waits until it runs. ok is false when the
+// file is wrong or the connector does not start (already reported).
+func (r *Runner) prepareSink(ctx context.Context, file, tableName string) (s sinkRun, ok bool, err error) {
+	path := filepath.Join(r.Root, file)
+	if s.name, err = r.readConnector(path); err != nil {
+		r.printf("❌ %v\n", err)
+		return s, false, nil
+	}
+	r.printf("🧹 Removing connector %s and table %s from earlier attempts\n", s.name, tableName)
+	if err := r.Cluster.kubectl(ctx, "delete", "kafkaconnector", s.name, "--ignore-not-found", "--wait"); err != nil {
+		return s, false, err
 	}
 	if err := waitFor(ctx, 2*time.Minute, func() (bool, error) {
-		_, ok, err := connectorState(ctx, name)
+		_, ok, err := connectorState(ctx, s.name)
 		return !ok, err
 	}); err != nil {
-		return false, nil, fmt.Errorf("connector %s is still on the worker: %w", name, err)
+		return s, false, fmt.Errorf("connector %s is still on the worker: %w", s.name, err)
 	}
-	cat, err := act3.Open(ctx)
-	if err != nil {
-		return false, nil, err
+	if s.cat, err = act3.Open(ctx); err != nil {
+		return s, false, err
 	}
-	if err := act3.ResetTable(ctx, cat, run.Table); err != nil {
-		return false, nil, err
+	if err := act3.ResetTable(ctx, s.cat, tableName); err != nil {
+		return s, false, err
 	}
 	// The sink keeps its offsets in the Iceberg commits and in this group;
 	// the topic is new, so neither may survive.
 	adm, done, err := r.Cluster.admin()
 	if err != nil {
-		return false, nil, err
+		return s, false, err
 	}
-	adm.DeleteGroups(ctx, "connect-"+name)
+	adm.DeleteGroups(ctx, "connect-"+s.name)
 	done()
 
 	r.printf("🔌 Applying %s\n", rel(r.Root, path))
 	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
-		return false, nil, err
+		return s, false, err
 	}
 	var st connectorStatus
 	err = waitFor(ctx, 3*time.Minute, func() (bool, error) {
 		var err error
-		st, _, err = connectorState(ctx, name)
+		st, _, err = connectorState(ctx, s.name)
 		return st.running() || st.failure() != "", err
 	})
 	if f := st.failure(); f != "" {
-		r.printf("❌ Connector %s failed: %s\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", name, f, name)
-		return false, nil, nil
+		r.printf("❌ Connector %s failed: %s\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", s.name, f, s.name)
+		return s, false, nil
 	}
 	if err != nil {
-		r.printf("❌ Connector %s is not running after 3 minutes (state %q).\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", name, st.Connector.State, name)
-		return false, nil, nil
+		r.printf("❌ Connector %s is not running after 3 minutes (state %q).\n   More: kubectl -n kafka get kafkaconnector %s -o yaml\n", s.name, st.Connector.State, s.name)
+		return s, false, nil
 	}
-	r.printf("✅ Connector %s is running\n", name)
+	r.printf("✅ Connector %s is running\n", s.name)
+	return s, true, nil
+}
 
-	ledgerPath := filepath.Join(runDir, "ledger.csv")
+// playSink sends the quest's traffic with its chaos; during calls fn (if
+// set) while traffic runs. It returns when the last event was acknowledged.
+func (r *Runner) playSink(ctx context.Context, q *Quest, ledgerPath string, during func(ctx context.Context)) (producedAt time.Time, completed float64, err error) {
+	run := q.Run
 	os.Remove(ledgerPath)
 	board, err := newBoard(run)
 	if err != nil {
-		return false, nil, err
+		return time.Time{}, 0, err
 	}
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
 	r.printf("🎮 Game servers send %d events at %.0f/s into %s\n", run.Events, run.Rate, run.Topic.Name)
 	start := time.Now()
-	chaosDone := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
 	go func() {
-		defer close(chaosDone)
+		defer wg.Done()
 		for _, step := range q.Chaos {
 			select {
 			case <-runCtx.Done():
@@ -191,33 +204,39 @@ func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (boo
 			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil, board)
 		}
 	}()
+	if during != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			during(runCtx)
+		}()
+	}
 	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, board, ledgerPath)
-	producedAt := time.Now()
-	completed := 1.0
+	producedAt = time.Now()
+	completed = 1.0
 	if trafficErr != nil {
 		r.printf("⏰ Traffic did not finish: %v\n", trafficErr)
 		completed = 0
 	}
 	cancel()
-	<-chaosDone
+	wg.Wait()
+	r.printf("📤 Game servers finished at t+%s\n", producedAt.Sub(start).Round(100*time.Millisecond))
+	return producedAt, completed, nil
+}
 
-	want, err := act3.Expected(ledgerPath)
-	if err != nil {
-		return false, nil, err
-	}
-	r.printf("📤 Game servers finished at t+%s; waiting for %s to hold all %d events\n",
-		producedAt.Sub(start).Round(100*time.Millisecond), run.Table, len(want))
-	freshness := run.DrainTimeout.Seconds()
-	var rep act3.TableReport
+// drainSink waits until table holds every event in want, the connector
+// fails, or the run's drain timeout passes. It returns the freshness: how
+// long after the last event the table was complete.
+func (r *Runner) drainSink(ctx context.Context, run *Run, s sinkRun, want map[string]bool, producedAt time.Time) (freshness float64, ok bool, err error) {
+	r.printf("⏳ Waiting for %s to hold all %d events\n", run.Table, len(want))
 	failed := ""
 	err = waitFor(ctx, run.DrainTimeout.Duration, func() (bool, error) {
 		// A failed task stays failed until someone restarts it: stop waiting.
-		if st, ok, _ := connectorState(ctx, name); ok && st.failure() != "" {
+		if st, ok, _ := connectorState(ctx, s.name); ok && st.failure() != "" {
 			failed = st.failure()
 			return true, nil
 		}
-		var err error
-		rep, err = act3.CheckTable(ctx, cat, run.Table, want)
+		rep, err := act3.CheckTable(ctx, s.cat, run.Table, want)
 		if errors.Is(err, act3.ErrNoTable) {
 			return false, nil
 		}
@@ -225,29 +244,34 @@ func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (boo
 	})
 	switch {
 	case failed != "":
-		r.printf("❌ Connector %s failed: %s\n", name, failed)
-		completed = 0
+		r.printf("❌ Connector %s failed: %s\n", s.name, failed)
+		return run.DrainTimeout.Seconds(), false, nil
 	case err == nil:
 		freshness = time.Since(producedAt).Seconds()
 		r.printf("✅ %s holds every event %.1fs after the last one\n", run.Table, freshness)
+		return freshness, true, nil
 	case errors.Is(err, errWaitTimeout):
 		r.printf("⏰ %s is still missing events %s after the last one\n", run.Table, run.DrainTimeout.Duration)
-		completed = 0
-	default:
-		return false, nil, err
+		return run.DrainTimeout.Seconds(), false, nil
 	}
+	return 0, false, err
+}
 
+// gradeTable reads the table once more and reports the SLIs every table
+// quest shares. ok is false when there is no table at all.
+func (r *Runner) gradeTable(ctx context.Context, run *Run, s sinkRun, want map[string]bool) (act3.TableReport, map[string]float64, bool, error) {
 	r.printf("⚖️  Grading: comparing %s with the events the game servers sent\n", run.Table)
-	rep, err = act3.CheckTable(ctx, cat, run.Table, want)
+	rep, err := act3.CheckTable(ctx, s.cat, run.Table, want)
 	if errors.Is(err, act3.ErrNoTable) {
 		r.printf("❌ %s does not exist. Did the connector create it (iceberg.tables.auto-create-enabled)?\n", run.Table)
-		return false, nil, nil
+		return rep, nil, false, nil
 	}
 	if err != nil {
-		return false, nil, err
+		return rep, nil, false, err
 	}
 	missing := rep.Missing(run.RequireColumns)
-	r.printf("\n   events %d · rows %d · lost %d · duplicates %d · snapshots %d\n", rep.Expected, rep.Rows, rep.Lost, rep.Duplicates, rep.Snapshots)
+	r.printf("\n   events %d · rows %d · lost %d · duplicates %d\n", rep.Expected, rep.Rows, rep.Lost, rep.Duplicates)
+	r.printf("   snapshots %d · data files %d in %d partition(s), at most %d in one\n", rep.Snapshots, rep.DataFiles, rep.PartitionCount, rep.MaxFilesPerPartition)
 	r.printf("   columns: %s\n", strings.Join(rep.Columns, ", "))
 	r.printf("   partitioned by: %s\n", orNone(strings.Join(rep.Partitions, ", ")))
 	if len(rep.LostSample) > 0 {
@@ -258,11 +282,11 @@ func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (boo
 	}
 	r.printf("\n")
 	sli := map[string]float64{
-		"completed":         completed,
-		"lost_rows":         float64(rep.Lost),
-		"duplicate_rows":    float64(rep.Duplicates),
-		"freshness_seconds": freshness,
-		"missing_columns":   float64(len(missing)),
+		"lost_rows":               float64(rep.Lost),
+		"duplicate_rows":          float64(rep.Duplicates),
+		"missing_columns":         float64(len(missing)),
+		"max_files_per_partition": float64(rep.MaxFilesPerPartition),
+		"snapshots":               float64(rep.Snapshots),
 	}
 	if run.PartitionBy != "" {
 		sli["wrong_partitioning"] = 1
@@ -270,6 +294,37 @@ func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (boo
 			sli["wrong_partitioning"] = 0
 		}
 	}
+	return rep, sli, true, nil
+}
+
+func (r *Runner) runConnector(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	s, ok, err := r.prepareSink(ctx, run.Connector, run.Table)
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	producedAt, completed, err := r.playSink(ctx, q, ledgerPath, nil)
+	if err != nil {
+		return false, nil, err
+	}
+	want, err := act3.Expected(ledgerPath)
+	if err != nil {
+		return false, nil, err
+	}
+	freshness, drained, err := r.drainSink(ctx, run, s, want, producedAt)
+	if err != nil {
+		return false, nil, err
+	}
+	if !drained {
+		completed = 0
+	}
+	_, sli, ok, err := r.gradeTable(ctx, run, s, want)
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	sli["completed"] = completed
+	sli["freshness_seconds"] = freshness
 	return r.printSLOs(q, sli), sli, nil
 }
 

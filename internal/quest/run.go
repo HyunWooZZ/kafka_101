@@ -2,6 +2,7 @@ package quest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -126,6 +127,8 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runTraffic(ctx, q, runDir)
 	case "connector":
 		return r.runConnector(ctx, q, runDir)
+	case "maintenance":
+		return r.runMaintenance(ctx, q, bin, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
 }
@@ -348,6 +351,14 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 			err = errors.New("this quest's traffic has no dials")
 		} else {
 			_, err = dials.Patch([]byte(fmt.Sprintf(`{"schema_version": %d}`, step.Version)))
+		}
+	case "set_dials":
+		b, _ := json.Marshal(step.Dials)
+		msg = "game servers now play with " + string(b)
+		if dials == nil {
+			err = errors.New("this quest's traffic has no dials")
+		} else {
+			_, err = dials.Patch(b)
 		}
 	case "kill_registry":
 		msg, err = "Schema Registry crashed (pod deleted); Kubernetes starts a new one, which takes a while", r.Cluster.KillRegistry(ctx)

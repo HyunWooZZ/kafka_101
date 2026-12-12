@@ -1,0 +1,100 @@
+# L10 · Small-File Hell
+
+> 📖 Read first: Apache Iceberg's [maintenance guide](https://iceberg.apache.org/docs/latest/maintenance/) and the [Java API quickstart](https://iceberg.apache.org/docs/latest/java-api-quickstart/)
+> 🎯 Quests: L10-1 🟢 · L10-2 🔵 · L10-3 🗺️ · L10-4 💀 · L10-5 🧠
+> 📜 SLA and SLOs: see `quest show L10-2` and [how grading works](../slo.md)
+
+## The story
+
+L9 made the table fresh. A week later, analysts complain that a query over yesterday takes a minute. The table is fine; its files are not: the sink commits every few seconds, and every commit leaves a small Parquet file per partition, a manifest, and a snapshot. Thousands of tiny files mean thousands of requests to object storage and a huge plan before the first row is read.
+
+Freshness wants frequent commits; queries want few, big files. You keep both with **maintenance**: a job that compacts small files, expires old snapshots, and merges manifests, while the sink keeps writing.
+
+## Core ideas
+
+### 1. Compaction is a rewrite commit
+
+Compaction reads a partition's small files, writes the same rows into one bigger file, and commits a **rewrite**: one snapshot that removes the old files and adds the new one. Readers see the old files or the new one, never both, so no row appears twice or goes missing.
+
+### 2. Optimistic concurrency next to a streaming writer
+
+Your job and the sink commit to the same table. Each commit is based on the snapshot its writer read. If the catalog's pointer moved in the meantime, Iceberg refreshes and re-applies the change, as long as it does not conflict. An append (the sink) never conflicts with a rewrite of other files. A rewrite whose files were removed by someone else does: `validateFromSnapshot(base)` tells Iceberg which snapshot you read, so it can refuse instead of resurrecting deleted rows.
+
+### 3. Snapshots and manifests pile up too
+
+Each snapshot keeps every file it references alive: time travel has a storage price. **Expiring** snapshots drops old ones and deletes files only they referenced. Every commit also adds a manifest; **rewriting manifests** merges them, so planning reads a few manifests instead of hundreds.
+
+### 4. Late data lands in old partitions
+
+Offline mobile clients sync hours or days of play at once. With `day(event_time)` partitioning, their events go to old partitions, which then fill with small files again. A job that only compacts today misses them.
+
+## Quests
+
+### 🟢 L10-1 Count the files
+
+Reuse L9's sink (`levels/L9-topics-into-tables/connect/game-events-sink.yaml`). Run `quest check L9-2` once with `iceberg.control.commit.interval-ms: 10000`, then once with `300000`, and after each run count in `make duckdb`:
+
+```sql
+SELECT count(*) AS snapshots FROM iceberg_snapshots(lake.studio.game_events);
+SELECT count(*) AS data_files, sum(file_size_in_bytes) / count(*) AS avg_bytes
+FROM iceberg_metadata(lake.studio.game_events) WHERE content = 'EXISTING' OR status = 'ADDED';
+```
+
+### 🔵 L10-2 Write the maintenance job
+
+Fill in the TODOs in `levels/L10-small-file-hell/maintenance/src/main/java/maintenance/TableMaintenance.java`. `Files.java` gives you reading and writing; you decide what to commit. quest applies `connect/ingest.yaml` (a sink committing every 5 seconds), sends 30,000 events, runs your job every 15 seconds, waits for the sink to finish, runs your job once more, and checks rows, files per partition, snapshots, and failed runs.
+
+Run your job by hand against whatever is in the table:
+
+```bash
+./gradlew -q :levels:L10-small-file-hell:maintenance:installDist
+levels/L10-small-file-hell/maintenance/build/install/maintenance/bin/maintenance \
+  -catalog http://localhost:30181/catalog -warehouse lake -table studio.game_events
+```
+
+The job needs no S3 keys: Lakekeeper tells it where the files are and signs its requests (remote signing).
+
+### 🗺️ L10-3 The same with Spark
+
+Spark ships the procedure teams use in production. Run it once against the table (about 2 GB of memory, so stop other things first):
+
+```bash
+kubectl -n kafka run spark --rm -it --restart=Never --image=apache/spark:4.0.1 -- \
+  /opt/spark/bin/spark-sql \
+  --packages org.apache.iceberg:iceberg-spark-runtime-4.0_2.13:1.12.0,org.apache.iceberg:iceberg-aws-bundle:1.12.0 \
+  --conf spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions \
+  --conf spark.sql.catalog.lake=org.apache.iceberg.spark.SparkCatalog \
+  --conf spark.sql.catalog.lake.type=rest \
+  --conf spark.sql.catalog.lake.uri=http://lakekeeper:8181/catalog \
+  --conf spark.sql.catalog.lake.warehouse=lake \
+  -e "CALL lake.system.rewrite_data_files(table => 'studio.game_events')"
+```
+
+Compare it with your job in `NOTES.md`: time, memory, how it splits work (file groups), partial progress, conflicts.
+
+### 💀 L10-4 Late data at peak
+
+Same job, harder traffic: 10 seconds in, a third of the events start coming from clients that were offline for up to five days. Every partition must stay within the budget.
+
+### 🧠 L10-5 Interview prep
+
+Answer the quiz in `NOTES.md`, then read the next section.
+
+## Why this way? / Other options
+
+- **Why not just commit less often?** Freshness is the reason the table exists. Commit as often as the SLA needs and compact behind it; that is the standard lakehouse pattern.
+- **Where maintenance runs in production:** Spark jobs on a schedule (Airflow), catalog services that compact on their own (managed offerings, some catalogs' table optimizers), or Flink's maintenance API next to the writer. All of them do what your job does: plan file groups, rewrite, commit with validation.
+- **Sorting while compacting:** rewriting with a sort order (or z-order) lets queries skip inside a partition too. The lab skips it to keep the job short.
+- **Orphan files:** files written by a commit that never landed (L9-3's crash) are in no snapshot. Expiry cannot see them; `remove_orphan_files` lists storage and compares it with metadata.
+
+## What changed since the book
+
+The book has no table formats. Small files were the classic HDFS problem; object storage made them worse (per-request costs and latency), and table formats turned compaction into an ordinary, concurrent commit instead of an offline batch.
+
+## Official docs
+
+- Iceberg maintenance: <https://iceberg.apache.org/docs/latest/maintenance/>
+- Java API: <https://iceberg.apache.org/docs/latest/api/>
+- `RewriteFiles`: <https://iceberg.apache.org/javadoc/latest/org/apache/iceberg/RewriteFiles.html>
+- Spark procedures: <https://iceberg.apache.org/docs/latest/spark-procedures/>
+- Iceberg reliability and concurrency: <https://iceberg.apache.org/docs/latest/reliability/>

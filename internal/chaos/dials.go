@@ -22,6 +22,11 @@ type Dials struct {
 	// PoisonRatio is the share of records a careful consumer must not apply:
 	// they do not parse, or (in Avro) carry an impossible value.
 	PoisonRatio float64 `json:"poison_ratio"`
+	// OfflineRatio is the share of events from clients that played offline
+	// and sync now: their event_time is up to OfflineMaxDays days old, so
+	// they land in old partitions of a table.
+	OfflineRatio   float64 `json:"offline_ratio"`
+	OfflineMaxDays int     `json:"offline_max_days"`
 	// SchemaVersion is the game event schema to write: 2 adds platform, 3
 	// replaces amount with price (Avro only; JSON writes v2 for it).
 	SchemaVersion int  `json:"schema_version"`
@@ -37,6 +42,7 @@ func (d Dials) Validate() error {
 		"late_ratio":      d.LateRatio,
 		"hot_key_ratio":   d.HotKeyRatio,
 		"poison_ratio":    d.PoisonRatio,
+		"offline_ratio":   d.OfflineRatio,
 	} {
 		if v < 0 || v > 1 {
 			return fmt.Errorf("%s must be within [0, 1]", name)
@@ -44,6 +50,9 @@ func (d Dials) Validate() error {
 	}
 	if d.LateMaxDelayMs < 0 {
 		return fmt.Errorf("late_max_delay_ms must be >= 0")
+	}
+	if d.OfflineRatio > 0 && d.OfflineMaxDays < 1 {
+		return fmt.Errorf("offline_max_days must be >= 1 when offline_ratio is set")
 	}
 	if d.SchemaVersion < 1 || d.SchemaVersion > 3 {
 		return fmt.Errorf("schema_version must be 1, 2, or 3")
