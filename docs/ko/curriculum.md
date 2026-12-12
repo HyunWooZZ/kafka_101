@@ -66,43 +66,57 @@
 ### Act 2가 실습 환경에 더하는 것
 
 - **Confluent Schema Registry**: 스키마를 `_schemas` 토픽에 저장한다. 그래서 브로커 장애가 Registry 장애로도 이어질 수 있다. 학습자는 Confluent REST API와 wire format만 쓰며, Apicurio와 Karapace도 같은 것을 구현한다
-- **레벨별 구성 요소**: `level.yaml`에 `needs: [schema-registry]`를 두고, `quest`는 레벨에 필요한 것만 띄운다. Act 3, 4에서 Connect, MinIO, Flink가 붙어도 16 GB Codespace 예산 안에 머물게 하는 장치다
+- **레벨별 구성 요소**: `level.yaml`에 `needs: [schema-registry]`를 두고, `quest`는 레벨에 필요한 것만 띄운다. Act 3, 4에서 Connect, RustFS, Flink가 붙어도 16 GB Codespace 예산 안에 머물게 하는 장치다
 - **생성기 v1**: Avro 인코딩, 스키마 버전 1~3, 세 종류의 포이즌
 - **referee**: Registry로 디코딩하고, DLQ를 ledger의 포이즌과 비교하고, 어떤 스키마 등록이 성공했는지 채점한다
 - **카오스**: `kill_registry`
 
 ---
 
-## Act 3. 레이크하우스로: Kafka → Iceberg
+## Act 3. 레이크하우스로: Kafka → Iceberg (예정)
 
 > 책 9장(데이터 파이프라인, Kafka Connect)을 현재 방식으로 확장한다. 2026년 현업에서 스트리밍 데이터가 도착하는 곳은 대부분 레이크하우스 테이블이다.
 
-### L9. 토픽을 테이블로 · 📖 9장 + Iceberg
+스토리: 분석팀은 더 이상 토픽을 읽고 싶어 하지 않는다. 테이블을 원한다. 학습자는 스튜디오의 Iceberg 수집 담당이 된다. Act SLA: *토픽의 모든 이벤트는 5분 안에 테이블에 정확히 한 번 보이고, 운영 DB의 변경은 하나도 놓치지 않는다.*
 
-- **🆕 2026**: Iceberg 테이블 구조(메타데이터, 매니페스트, 스냅샷), REST 카탈로그(Lakekeeper), Kafka Connect Iceberg Sink, hidden partitioning(`day(event_time)`)
-- **퀘스트**
-  - 🟢 Iceberg Sink로 `game.events`를 Iceberg 테이블에 적재하고 DuckDB로 조회
-  - 🔵 ledger와 Iceberg 테이블의 건수·합계 일치 (Connect 워커 재시작 포함)
-  - 🔵 스키마 v2가 들어오면 Iceberg에 새 컬럼이 자동으로 생기게 한다
-  - 🧠 Kafka 오프셋과 Iceberg 커밋은 어떻게 맞물려 중복 없이 적재되나
+| 레벨 | 책 | 배우는 것 | 보스전 |
+|---|---|---|---|
+| L9 토픽을 테이블로 | 9장 | Iceberg 구조(메타데이터, 매니페스트, 스냅샷), REST 카탈로그, Kafka Connect Iceberg Sink와 exactly-once 커밋, hidden partitioning, 새 컬럼으로 이어지는 스키마 진화 | 스키마가 바뀌는 중에 Connect 워커가 커밋 도중 죽는다 |
+| L10 작은 파일 지옥 | 2026 실무 | 커밋 주기와 파일 수, 컴팩션(직접 짠 Java 잡과 Spark), 스냅샷 만료, 과거 파티션에 늦게 도착하는 데이터 | 작은 파일 수천 개와 늦은 이벤트로 조회 SLO가 깨진다. 한 행도 잃지 않고 고친다 |
+| L11 운영 DB를 따라가라 | 9장 + Debezium | 논리 복제, 스냅샷, tombstone, outbox 패턴, Iceberg 변경 로그 테이블과 upsert 비교 | 멈춘 커넥터의 replication slot이 DB 디스크를 채운다 |
 
-### L10. 작은 파일 지옥 · 테이블 운영
+Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java 프로그램은 두 개다. 테이블 유지보수 잡(L10)과 outbox 작성기(L11). `quest`는 카탈로그로 테이블을 읽어 ledger와 비교해 채점한다.
 
-- **🆕 2026**: 커밋 주기와 작은 파일, 컴팩션, 스냅샷 만료, 지연 도착 데이터가 과거 파티션에 쓰이는 문제, Iceberg v3 `variant`로 아직 정해지지 않은 payload 받기
-- **다이얼**: `late_ratio`, `rate` 상승
-- **퀘스트**
-  - 💀 하루 치 적재 뒤 파일이 수만 개가 됐고 조회가 느리다. 컴팩션과 스냅샷 만료를 Airflow 또는 cron으로 운영한다
-  - 🔵 반영 지연(이벤트 발생 → 조회 가능)과 파일 수 사이의 트레이드오프를 측정해 표로
-  - 🗺️ 같은 일을 Confluent Tableflow, Redpanda Iceberg Topics, Flink로 하면 무엇이 달라지나 (운영 부담, 지연, 백필, 종속성)
+### L9. 토픽을 테이블로
 
-### L11. 운영 DB를 따라가라 · CDC
+- 🟢 **메타데이터를 읽어라**: DuckDB로 REST 카탈로그에 테이블을 만들고 몇 행을 두 번 넣은 뒤, RustFS 콘솔에서 `metadata.json` → manifest list → manifest → Parquet 파일로 이어지는 사슬을 따라간다. 세 번째 insert가 무엇을 더할지 예측한다
+- 🔵 **토픽을 테이블로**: Iceberg Sink용 `KafkaConnector`를 작성한다. `game.events`(Avro, 스키마 v2)를 `studio.game_events`로, `day(event_time)` 파티션(hidden partitioning)으로 적재한다. ledger 대비 누락·중복 행과 신선도(가장 최근 행의 나이, 5분 SLA)로 채점한다
+- 💀 **커밋 도중 워커가 죽는다**: sink가 커밋하는 중에 `quest`가 Connect 파드를 죽이고, 게임 서버는 스키마 v3(L7의 `price`가 `amount`를 대체)로 넘어간다. 테이블은 모든 이벤트를 정확히 한 번 유지하고, 실패 대신 새 컬럼이 생겨야 한다. sink의 exactly-once 커밋(오프셋을 Iceberg 커밋에 함께 저장)과 스키마 진화를 켜야만 통과한다
+- 🧠 목적지가 Kafka가 아닌데 sink는 어떻게 오프셋과 데이터를 원자적으로 커밋하나? 두 writer가 동시에 커밋하면 Iceberg의 낙관적 동시성은 무엇을 하나?
 
-- **🆕 2026**: Debezium, PostgreSQL 논리 복제, 스냅샷, tombstone, Outbox Event Router, Iceberg upsert(equality delete)
-- **생성기**: v2부터 플레이어 등급·아이템 가격을 PostgreSQL에 쓰고 갱신·삭제
-- **퀘스트**
-  - 🔵 PostgreSQL → Debezium → Kafka → Iceberg. 원천 테이블과 Iceberg 테이블 상태 일치 (삭제 포함)
-  - 💀 커넥터를 오래 멈춰 replication slot 때문에 원천 DB 디스크가 차오른다. 감지하고 복구한다
-  - 🔵 원천에 컬럼이 추가된다. 다운스트림이 깨지지 않게 한다
+### L10. 작은 파일 지옥
+
+- 🟢 **파일을 세어라**: sink 커밋 주기를 10초와 5분으로 돌려 보고 DuckDB 메타데이터 함수로 데이터 파일, 매니페스트, 스냅샷 수를 센다. 신선도와 시간당 파일 수를 표로 만든다
+- 🔵 **유지보수 잡을 써라 (Java)**: Iceberg Java core API로 오래된 스냅샷을 만료하고, 매니페스트를 다시 쓰고, 한 파티션의 작은 파일을 합친다(읽어서 한 파일로 쓰고 `newRewrite`로 커밋). sink는 계속 커밋하므로 충돌은 재시도해야 하고 절대 잃으면 안 된다. 파티션당 파일 수, ledger 대비 행 수, 남은 스냅샷으로 채점한다
+- 🗺️ **같은 일을 Spark로**: 일회성 Spark 잡에서 `CALL system.rewrite_data_files`를 돌리고 직접 짠 잡과 비교한다(시간, 메모리, 작업 분할, 충돌 처리). 팀에 Spark(또는 관리형 서비스)가 필요한 때를 적는다
+- 💀 **피크 타임의 늦은 데이터**: 늦은 이벤트가 과거 파티션에 들어오고(생성기의 late 다이얼), 커밋 주기는 짧고, 분석팀의 고정 쿼리는 SLO 안에 답해야 한다. 신선도와 조회 SLO를 함께 지키고, 행은 하나도 잃지 않는다
+- 🧠 copy-on-write와 merge-on-read 삭제의 차이는? Iceberg v3의 deletion vector는 무엇을 바꾸나?
+
+### L11. 운영 DB를 따라가라
+
+- 🟢 **스냅샷, 그다음 스트림**: 랩의 `studio` DB에 Debezium을 띄우고 초기 스냅샷과 이후의 실시간 변경(삭제와 tombstone 포함)을 지켜본다
+- 🔵 **변경 로그 테이블**: 모든 변경을 append-only Iceberg 테이블에 쌓고, DuckDB 뷰로 "키별 최신 행"을 조회한다. 뷰가 원천 테이블과 일치하는지로 채점한다
+- 🔵 **Upsert**: 같은 변경을 upsert(equality delete)로 적재해 테이블 자체가 원천과 같게 한다. 두 테이블의 파일과 조회 비용을 비교하고 L10의 컴팩션과 연결한다
+- 🔵 **Outbox (Java)**: 주문과 그 이벤트를 한 DB 트랜잭션에 저장하는 구매 서비스를 쓰고, Debezium의 outbox event router로 이벤트를 내보낸다. L5처럼 채점한다. 모든 구매가 `game.purchases`에 정확히 한 번, 롤백된 주문은 하나도 없어야 한다
+- 💀 **디스크를 먹은 slot**: 쓰기가 몰리는 동안 커넥터가 멈추고, replication slot이 WAL을 붙잡아 DB의 작은 볼륨이 찬다. slot lag로 감지하고, 변경을 잃지 않고 복구하고, `max_slot_wal_keep_size`와 heartbeat 중 무엇을 쓸지 결정한다
+- 🧠 `updated_at`으로 테이블을 폴링하면 안 되는 이유는? 무엇을 잃나?
+
+### Act 3이 랩에 더하는 것
+
+- **Kafka Connect**: Strimzi `KafkaConnect` 워커 하나. Iceberg Sink(Maven Central의 `iceberg-kafka-connect`)와 Debezium을 넣은 이미지를 Dockerfile로 빌드해 `k3d image import`로 넣으므로 레지스트리가 필요 없다
+- **RustFS**(S3 호환 객체 저장소. MinIO 커뮤니티판은 더 이상 유지되지 않는다), **Lakekeeper**(Iceberg REST 카탈로그, DB는 랩의 PostgreSQL), 학습자 조회용 **DuckDB**, L10 비교 때만 도는 **Spark** 이미지
+- **referee**: 카탈로그로 Iceberg 테이블을 읽어(iceberg-go) ledger나 원천 DB와 비교한다
+- **카오스**: `kill_connect`, `pause_connector`, 가득 찰 수 있는 DB 볼륨
 
 ---
 
@@ -163,7 +177,7 @@
 
 - **🆕 2026**: Tiered Storage(KIP-405)와 4.4의 delayed upload(KIP-1241), Diskless(KIP-1150, 채택됐지만 정식 Kafka에는 아직 없음), WarpStream / AutoMQ / Aiven Inkless
 - **퀘스트**
-  - 💀 브로커 디스크가 차오른다. 보존 정책과 Tiered Storage(MinIO)로 해결
+  - 💀 브로커 디스크가 차오른다. 보존 정책과 Tiered Storage(RustFS)로 해결
   - 🗺️ 우리 트래픽 기준으로 "로컬 디스크 + 복제" vs "Tiered" vs "Diskless" 비용과 지연 비교표
 
 ### L19. 리전이 사라졌다 · 📖 10장 미러링
@@ -191,6 +205,6 @@
 |---|---|---|
 | 1 | v0 (완료) | Kafka, PostgreSQL |
 | 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | Schema Registry |
-| 3 | v2: PostgreSQL 마스터 데이터 | MinIO, Lakekeeper, Kafka Connect |
+| 3 | v2: PostgreSQL 마스터 데이터 | RustFS, Lakekeeper, Kafka Connect |
 | 4 | v3 트래픽 곡선, v4 이상 행동 | Flink |
 | 5 | v3 | Prometheus, Grafana, Cruise Control (Strimzi), 브로커 1대 추가 |

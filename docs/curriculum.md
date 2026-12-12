@@ -63,7 +63,7 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 ### What Act 2 adds to the lab
 
 - **Confluent Schema Registry**, storing schemas in the `_schemas` topic, so a broker failure can also become a registry failure. Learners use only the Confluent REST API and wire format, which Apicurio and Karapace also implement.
-- **Components per level**: `level.yaml` gets `needs: [schema-registry]`, and `quest` starts only what a level needs. This keeps the 16 GB Codespace within budget as Acts 3 and 4 add Connect, MinIO, and Flink.
+- **Components per level**: `level.yaml` gets `needs: [schema-registry]`, and `quest` starts only what a level needs. This keeps the 16 GB Codespace within budget as Acts 3 and 4 add Connect, RustFS, and Flink.
 - **Generator v1**: Avro encoding, schema versions 1 to 3, and the three kinds of poison.
 - **Referee**: decodes through the registry, compares a DLQ with the ledger's poison records, and grades which schema registrations succeeded.
 - **Chaos**: `kill_registry`.
@@ -72,9 +72,46 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 
 The book's chapter 9 (data pipelines, Kafka Connect), updated: today streaming data mostly lands in lakehouse tables.
 
-- **L9 Topics into tables**: Iceberg's structure (metadata, manifests, snapshots), a REST catalog (Lakekeeper), the Kafka Connect Iceberg sink, hidden partitioning. Ledger and table must match, through Connect worker restarts; schema v2 becomes a new column.
-- **L10 Small-file hell** (table operations): commit intervals and small files, compaction, snapshot expiry, late data in old partitions, Iceberg v3 `variant`. 🗺️ Compare Confluent Tableflow, Redpanda Iceberg Topics, and Flink.
-- **L11 Follow the operational database** (CDC): Debezium, PostgreSQL logical replication, snapshots, tombstones, the outbox event router, upserts into Iceberg. 💀 A paused connector fills the source database's disk through its replication slot.
+Story: analytics no longer wants to read topics; they want tables. You own the studio's ingestion into Iceberg. The Act's SLA: *every event in the topic shows up in the table exactly once within 5 minutes, and no change in the operational database is missed.*
+
+| Level | Book | You learn | Boss fight |
+|---|---|---|---|
+| L9 Topics into tables | Ch. 9 | Iceberg's structure (metadata, manifests, snapshots), a REST catalog, the Kafka Connect Iceberg sink and its exactly-once commits, hidden partitioning, schema evolution into a new column | The Connect worker crashes mid-commit while the schema changes |
+| L10 Small-file hell | 2026 practice | Commit interval versus file count, compaction (your own Java job and Spark), snapshot expiry, late data in old partitions | Thousands of small files and late events break the query SLO; fix it without losing a row |
+| L11 Follow the database | Ch. 9 + Debezium | Logical replication, snapshots, tombstones, the outbox pattern, a changelog table versus upserts into Iceberg | A paused connector's replication slot fills the database's disk |
+
+Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two Java programs: a table-maintenance job (L10) and an outbox writer (L11). `quest` grades tables by reading them through the catalog and comparing them with the ledger.
+
+### L9 Topics into tables
+
+- 🟢 **Read the metadata**: create a table with DuckDB through the REST catalog, insert a few rows twice, and follow the chain in RustFS's console: `metadata.json` → manifest list → manifests → Parquet files. Predict what a third insert adds.
+- 🔵 **Topics into tables**: write the `KafkaConnector` for the Iceberg sink: `game.events` (Avro, schema v2) into `studio.game_events`, partitioned by `day(event_time)` (hidden partitioning). Graded on lost and duplicated rows against the ledger, and on freshness (newest row age) under the 5-minute SLA.
+- 💀 **The worker dies mid-commit**: `quest` kills the Connect pod while the sink is committing, and the game servers move to schema v3 (`price` replaces `amount`, from L7). The table must keep every event exactly once and grow a new column instead of failing. Passes only with the sink's exactly-once commit protocol (offsets stored with the Iceberg commit) and schema evolution turned on.
+- 🧠 Why can a sink commit offsets and data atomically when the destination is not Kafka? What does Iceberg's optimistic concurrency do when two writers commit at once?
+
+### L10 Small-file hell
+
+- 🟢 **Count the files**: run the sink with a 10-second and a 5-minute commit interval, then count data files, manifests, and snapshots with DuckDB's metadata functions. Plot freshness against files per hour.
+- 🔵 **Write the maintenance job (Java)**: with Iceberg's Java core API, expire old snapshots, rewrite manifests, and compact one partition's small files (read them, write one file, commit with `newRewrite`) while the sink keeps committing. Conflicts with the sink's commits must be retried, never lost. Graded on files per partition, row count against the ledger, and snapshots kept.
+- 🗺️ **The same with Spark**: run `CALL system.rewrite_data_files` from a one-off Spark job and compare it with your job: time, memory, how it splits work, how it handles conflicts. Write down when a team needs Spark (or a managed service) for this.
+- 💀 **Late data at peak**: late events land in old partitions (the generator's late dial), the commit interval is short, and analysts' fixed query must answer within its SLO. Keep freshness and the query SLO together, with no lost rows.
+- 🧠 Copy-on-write versus merge-on-read deletes; what does Iceberg v3's deletion vector change?
+
+### L11 Follow the database
+
+- 🟢 **Snapshot, then stream**: start Debezium on the lab's `studio` database, watch the initial snapshot and then live changes, including deletes and their tombstones.
+- 🔵 **The changelog table**: land every change in an append-only Iceberg table and query "latest row per key" with a DuckDB view. Graded on the view matching the source table.
+- 🔵 **Upserts**: land the same changes as upserts (equality deletes), so the table itself matches the source. Compare both tables' files and query cost, and connect it to L10's compaction.
+- 🔵 **The outbox (Java)**: write the purchase service that saves an order and its event in one database transaction, and route the event with Debezium's outbox event router. Graded like L5: every purchase exactly once in `game.purchases`, nothing for rolled-back orders.
+- 💀 **The slot that ate the disk**: the connector is paused during a write burst, the replication slot keeps WAL, and the database's small volume fills. Detect it (slot lag), recover without losing changes, and decide on `max_slot_wal_keep_size` versus heartbeats.
+- 🧠 Why not just poll the table with `updated_at`? What do you lose?
+
+### What Act 3 adds to the lab
+
+- **Kafka Connect**: one Strimzi `KafkaConnect` worker. Its image adds the Iceberg sink (`iceberg-kafka-connect` from Maven Central) and Debezium; it is built with a Dockerfile and loaded with `k3d image import`, so the lab needs no registry.
+- **RustFS** as S3-compatible object storage (MinIO's community edition is no longer maintained), **Lakekeeper** as the Iceberg REST catalog (its database lives in the lab's PostgreSQL), **DuckDB** for learners' queries, and a **Spark** image that runs only for L10's comparison.
+- **Referee**: reads Iceberg tables through the catalog (iceberg-go) and compares them with the ledger or the source database.
+- **Chaos**: `kill_connect`, `pause_connector`, and a database volume that can fill.
 
 ## Act 4 · Real-time dashboard: stream processing (planned)
 
