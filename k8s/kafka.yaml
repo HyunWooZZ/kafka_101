@@ -1,15 +1,54 @@
 # Partition Studio's Kafka cluster, managed by the Strimzi operator.
-# Three nodes, each both KRaft controller and broker, to fit a 4-core / 16 GB Codespace.
+# Three brokers and one dedicated KRaft controller, to fit a 4-core / 16 GB Codespace.
+#
+# Why a separate controller? Boss fights freeze or kill brokers. If every node
+# were also a controller (dual-role), freezing two brokers would also freeze
+# two of three controllers: the metadata quorum would stop, no leader election
+# or ISR change could happen, and the failure under test would never play out.
+# Production clusters separate the roles for the same reason, with three or
+# five controllers; the lab runs one, and no boss fight ever touches it.
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaNodePool
 metadata:
-  name: dual-role
+  name: controller
   labels:
     strimzi.io/cluster: studio
+  annotations:
+    strimzi.io/next-node-ids: "[3]"
+spec:
+  replicas: 1
+  roles:
+    - controller
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 1Gi
+        deleteClaim: true
+        kraftMetadata: shared
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 256m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: broker
+  labels:
+    strimzi.io/cluster: studio
+  annotations:
+    # Brokers are nodes 0, 1, 2, so pod studio-broker-N is broker N.
+    strimzi.io/next-node-ids: "[0-2]"
 spec:
   replicas: 3
   roles:
-    - controller
     - broker
   storage:
     type: jbod

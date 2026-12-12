@@ -1,0 +1,160 @@
+package quest
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"kafka101/internal/referee"
+)
+
+// TestLevelFiles checks every real level definition for mistakes that would
+// otherwise only show up when a learner (or CI) plays the level.
+func TestLevelFiles(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels, err := LoadLevels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(levels) == 0 {
+		t.Fatal("no levels found")
+	}
+
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
+	knownTypes := []string{"tutorial", "mission", "boss", "quiz"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers"}
+	seen := map[string]bool{}
+
+	for _, l := range levels {
+		t.Run(l.ID, func(t *testing.T) {
+			if l.ID == "" || l.Title == "" || l.Book == "" {
+				t.Errorf("level needs id, title, and book")
+			}
+			if _, err := os.Stat(filepath.Join(root, l.Guide)); err != nil {
+				t.Errorf("guide %s: %v", l.Guide, err)
+			}
+			sections, err := readNotes(l.NotesPath())
+			if err != nil {
+				t.Fatalf("notes: %v", err)
+			}
+			for _, q := range l.Quests {
+				if seen[q.ID] {
+					t.Errorf("duplicate quest id %s", q.ID)
+				}
+				seen[q.ID] = true
+				if !slices.Contains(knownTypes, q.Type) {
+					t.Errorf("%s: unknown type %q", q.ID, q.Type)
+				}
+				if q.Points <= 0 || q.Title == "" || q.Goal == "" {
+					t.Errorf("%s: needs points, title, and goal", q.ID)
+				}
+				for _, h := range append(slices.Clone(q.Predict), q.Answer...) {
+					if _, ok := sections[h]; !ok {
+						t.Errorf("%s: NOTES.md has no section %q", q.ID, h)
+					}
+				}
+				if (q.Type == "mission" || q.Type == "boss") && len(q.Hints) == 0 {
+					t.Errorf("%s: missions and boss fights need hints", q.ID)
+				}
+				if q.Type == "boss" && len(q.Chaos) == 0 {
+					t.Errorf("%s: a boss fight needs chaos", q.ID)
+				}
+				for _, c := range q.Chaos {
+					if !slices.Contains(knownChaos, c.Action) {
+						t.Errorf("%s: unknown chaos action %q", q.ID, c.Action)
+					}
+				}
+				for _, s := range q.SLOs {
+					if !slices.Contains(knownSLI, s.SLI) {
+						t.Errorf("%s: unknown SLI %q", q.ID, s.SLI)
+					}
+					if s.Op != "<=" && s.Op != ">=" {
+						t.Errorf("%s: SLO %s has op %q, want <= or >=", q.ID, s.SLI, s.Op)
+					}
+					if s.Why == "" {
+						t.Errorf("%s: SLO %s needs a why", q.ID, s.SLI)
+					}
+				}
+				if q.Run != nil && q.Inspect != nil {
+					t.Errorf("%s: a quest has either run or inspect, not both", q.ID)
+				}
+				if in := q.Inspect; in != nil {
+					switch in.Kind {
+					case "topic_setup":
+					case "player_location":
+						if _, ok := sections[in.AnswerNote]; !ok || in.Events <= 0 || in.Rate <= 0 {
+							t.Errorf("%s: player_location needs answer_note (a NOTES section), events, and rate", q.ID)
+						}
+					case "fix_topic":
+						if in.Legacy == nil || in.Events <= 0 || in.Rate <= 0 {
+							t.Errorf("%s: fix_topic needs legacy, events, and rate", q.ID)
+						}
+					default:
+						t.Errorf("%s: unknown inspect kind %q", q.ID, in.Kind)
+					}
+					if in.Topic.Name == "" || len(q.SLOs) == 0 {
+						t.Errorf("%s: inspect needs a topic name and SLOs", q.ID)
+					}
+				}
+				if r := q.Run; r != nil {
+					if r.Kind != "traffic" {
+						if _, err := os.Stat(filepath.Join(root, r.Program)); err != nil {
+							t.Errorf("%s: program %s: %v", q.ID, r.Program, err)
+						}
+					}
+					if r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0)) {
+						t.Errorf("%s: topic needs name, partitions, and replication_factor (unless keep_topic)", q.ID)
+					}
+					if r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0 {
+						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
+					}
+					switch r.Kind {
+					case "", "producer", "traffic":
+					case "consumer", "processor":
+						if r.Kind == "processor" && r.Output.Name == "" {
+							t.Errorf("%s: processor run needs an output topic", q.ID)
+						}
+						if r.Instances <= 0 || r.Group == "" || r.DrainTimeout.Duration <= 0 {
+							t.Errorf("%s: consumer run needs instances, group, and drain_timeout", q.ID)
+						}
+						for _, c := range q.Chaos {
+							if strings.HasSuffix(c.Action, "_instance") && (c.Target < 0 || c.Target >= r.Instances+2) {
+								t.Errorf("%s: chaos target %d out of range", q.ID, c.Target)
+							}
+						}
+					default:
+						t.Errorf("%s: unknown run kind %q", q.ID, r.Kind)
+					}
+					if len(q.SLOs) == 0 {
+						t.Errorf("%s: a run without SLOs cannot fail", q.ID)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSLOMet(t *testing.T) {
+	cases := []struct {
+		op     string
+		target float64
+		v      float64
+		want   bool
+	}{
+		{"<=", 0, 0, true},
+		{"<=", 0, 1, false},
+		{"<=", 1000, 999.5, true},
+		{">=", 1, 1, true},
+		{">=", 0.999, 0.998, false},
+	}
+	for _, c := range cases {
+		if got := (SLO{Op: c.op, Target: c.target}).Met(c.v); got != c.want {
+			t.Errorf("%v %s %v: got %v, want %v", c.v, c.op, c.target, got, c.want)
+		}
+	}
+}

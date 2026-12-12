@@ -5,6 +5,8 @@
 //	quest check <id>      run and grade a quest
 //	quest hint <id>       reveal the next hint (costs points)
 //	quest pledge          declare a no-AI run
+//	quest doctor          diagnose the lab environment
+//	quest reset <level>   restore a level's starter code (add --notes to reset notes too)
 package main
 
 import (
@@ -20,17 +22,31 @@ import (
 	"kafka101/internal/quest"
 )
 
-// Per-broker NodePorts of the lab cluster (see k8s/kafka.yaml).
 // errNotPassed makes `quest check` exit with status 2 when the quest ran but
 // did not pass, so scripts and CI can tell it apart from a broken environment.
 var errNotPassed = errors.New("quest not passed")
 
+// errPrepared makes `quest check` exit with status 3 when it only set up
+// something for the learner to do (or asked for a prediction first).
+var errPrepared = errors.New("quest prepared")
+
+// Per-broker NodePorts of the lab cluster (see k8s/kafka.yaml).
 var brokers = []string{"localhost:30093", "localhost:30094", "localhost:30095"}
+
+func newCluster() *quest.Cluster {
+	return &quest.Cluster{
+		Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "broker", Nodes: 3,
+		Logf: func(format string, a ...any) { fmt.Printf(format, a...) },
+	}
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, errNotPassed) {
 			os.Exit(2)
+		}
+		if errors.Is(err, errPrepared) {
+			os.Exit(3)
 		}
 		fmt.Fprintln(os.Stderr, "quest:", err)
 		os.Exit(1)
@@ -88,8 +104,29 @@ func run(args []string) error {
 			return err
 		}
 		return check(root, l, q, prog)
+	case "doctor":
+		return doctor()
+	case "reset":
+		if len(args) < 2 {
+			return errors.New("usage: quest reset <level-id> [--notes]")
+		}
+		l, err := quest.FindLevel(levels, args[1])
+		if err != nil {
+			return err
+		}
+		withNotes := len(args) > 2 && args[2] == "--notes"
+		backup, err := quest.Reset(root, l, withNotes)
+		if err != nil {
+			return err
+		}
+		what := "code"
+		if withNotes {
+			what = "code and notes"
+		}
+		fmt.Printf("↩️  %s %s restored to the last commit. Your previous files are in %s\n", l.ID, what, rel(root, backup))
+		return nil
 	default:
-		return fmt.Errorf("unknown command %q (status | show | check | hint | pledge)", cmd)
+		return fmt.Errorf("unknown command %q (status | show | check | hint | pledge | doctor | reset)", cmd)
 	}
 }
 
@@ -160,17 +197,17 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	runner := &quest.Runner{
-		Root: root,
-		Cluster: &quest.Cluster{
-			Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3,
-			Logf: func(format string, a ...any) { fmt.Printf(format, a...) },
-		},
-		Out: os.Stdout,
+		Root:    root,
+		Cluster: newCluster(),
+		Out:     os.Stdout,
 	}
 	r := prog.Record(q.ID)
-	passed, sli, err := runner.Check(ctx, l, q)
+	passed, prepared, sli, err := runner.Check(ctx, l, q)
 	if err != nil {
 		return err
+	}
+	if prepared {
+		return errPrepared
 	}
 	r.Attempts++
 	if sli != nil {
@@ -191,6 +228,25 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	if !passed {
 		return errNotPassed
 	}
+	return nil
+}
+
+func doctor() error {
+	ok := true
+	for _, c := range quest.Doctor(context.Background(), newCluster()) {
+		mark := "✅"
+		if !c.OK {
+			mark, ok = "❌", false
+		}
+		fmt.Printf("%s %-20s %s\n", mark, c.Name, c.Detail)
+		if !c.OK && c.Fix != "" {
+			fmt.Printf("   ↳ %s\n", c.Fix)
+		}
+	}
+	if !ok {
+		return errors.New("some checks failed")
+	}
+	fmt.Println("\nAll good. Happy questing.")
 	return nil
 }
 

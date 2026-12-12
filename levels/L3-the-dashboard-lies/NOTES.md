@@ -1,0 +1,35 @@
+# L3 The Dashboard Lies — Notes
+
+> Lines starting with `>` are questions. Write your answer below each one in your own words.
+
+## L3-1 Prediction
+
+> The topic has 6 partitions. How will they be split across 1, 3, and 7 consumers in one group? What will the 7th consumer do?
+
+## L3-1 Observation
+
+> Paste the kafka-consumer-groups.sh output for each case and note what surprised you.
+
+## L3-2 Prediction
+
+> The starter handles one record at a time at about 1 ms each, and two instances run. The game servers send 3,000 events per second. What will the lag do? And what will the dashboard show for an event delivered twice?
+
+## L3-3 Prediction
+
+> An instance is killed with SIGKILL while it is in the middle of a poll. With autocommit on, which records are lost, which are read twice, and how long do its partitions sit unread?
+
+## L3-3 Retrospective
+
+> What did you change, and what did each change prevent? Which other options did you consider?
+
+## L3-4 Quiz 1
+
+> Your consumer group lags behind. Will adding more consumer instances always help?
+
+## L3-4 Quiz 2
+
+> Should you alert on consumer lag in records or in time? Why?
+
+## L3-4 Quiz 3
+
+> Explain at-most-once, at-least-once, and exactly-once in terms of when offsets are committed.

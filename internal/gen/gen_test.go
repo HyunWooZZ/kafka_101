@@ -1,0 +1,114 @@
+package gen
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"kafka101/internal/chaos"
+	"kafka101/internal/ledger"
+	"kafka101/internal/sim"
+	"kafka101/internal/sink"
+)
+
+// memSink keeps every record it is sent.
+type memSink struct {
+	mu   sync.Mutex
+	vals [][]byte
+}
+
+func (m *memSink) Send(_ context.Context, _, v []byte, ack sink.Ack) {
+	m.mu.Lock()
+	m.vals = append(m.vals, v)
+	n := int64(len(m.vals))
+	m.mu.Unlock()
+	ack(0, n, nil)
+}
+
+func (m *memSink) Close() error { return nil }
+
+func generate(t *testing.T, d chaos.Dials, limit int64) (*memSink, []ledger.Row) {
+	t.Helper()
+	board, err := chaos.NewBoard(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "ledger.csv")
+	lw, err := ledger.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &memSink{}
+	g := New(sim.NewWorld(1, 100, 2), board, s, lw)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	g.Run(ctx, limit)
+	if err := lw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ledger.Read(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, rows
+}
+
+func TestLimitAndLedger(t *testing.T) {
+	s, rows := generate(t, chaos.Dials{Rate: 20000, SchemaVersion: 1}, 1000)
+	if len(s.vals) != 1000 || len(rows) != 1000 {
+		t.Fatalf("sent %d, ledger %d; want 1000 each", len(s.vals), len(rows))
+	}
+	for i, v := range s.vals {
+		if ledger.Hash(v) != rows[i].ValueHash {
+			t.Fatalf("row %d: ledger hash does not match the value sent", i)
+		}
+	}
+}
+
+func TestDuplicatesShareEventID(t *testing.T) {
+	s, rows := generate(t, chaos.Dials{Rate: 20000, SchemaVersion: 1, DuplicateRatio: 1}, 200)
+	if len(s.vals) != 400 {
+		t.Fatalf("sent %d records, want 400 (every event twice)", len(s.vals))
+	}
+	ids := map[string]int{}
+	dups := 0
+	for _, r := range rows {
+		ids[r.EventID]++
+		if r.Kind == ledger.Dup {
+			dups++
+		}
+	}
+	if len(ids) != 200 || dups != 200 {
+		t.Errorf("%d distinct ids and %d dup rows, want 200 and 200", len(ids), dups)
+	}
+}
+
+func TestPoisonIsUnparseable(t *testing.T) {
+	s, rows := generate(t, chaos.Dials{Rate: 20000, SchemaVersion: 1, PoisonRatio: 1}, 50)
+	for i, v := range s.vals {
+		var ev sim.Event
+		if json.Unmarshal(v, &ev) == nil {
+			t.Fatalf("record %d parsed as JSON: %s", i, v)
+		}
+		if rows[i].Kind != ledger.Poison {
+			t.Fatalf("row %d kind %s, want poison", i, rows[i].Kind)
+		}
+	}
+}
+
+func TestLateEventsKeepTheirEventTime(t *testing.T) {
+	s, rows := generate(t, chaos.Dials{Rate: 2000, SchemaVersion: 1, LateRatio: 1, LateMaxDelayMs: 50}, 100)
+	// Run stops at the limit and drops what is still held back, so only the
+	// released ones were sent.
+	if len(s.vals) == 0 || len(s.vals) != len(rows) {
+		t.Fatalf("sent %d, ledger %d", len(s.vals), len(rows))
+	}
+	for _, r := range rows {
+		if r.Kind != ledger.Late {
+			t.Fatalf("kind %s, want late", r.Kind)
+		}
+	}
+}

@@ -1,0 +1,290 @@
+package quest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"kafka101/internal/ledger"
+	"kafka101/internal/sim"
+
+	"kafka101/internal/referee"
+	"kafka101/pkg/studio"
+)
+
+// resetDatabase gives every run an empty public schema with only the tables
+// the quest defines, so state from a previous run (including a learner's own
+// deduplication tables) cannot leak into this one.
+func resetDatabase(ctx context.Context) error {
+	conn, err := pgx.Connect(ctx, studio.DSN)
+	if err != nil {
+		return fmt.Errorf("connect to PostgreSQL: %w (is it running? `make status`)", err)
+	}
+	defer conn.Close(ctx)
+	for _, stmt := range []string{
+		"DROP SCHEMA public CASCADE",
+		"CREATE SCHEMA public",
+		referee.PlayerStatsSchema,
+	} {
+		if _, err := conn.Exec(ctx, stmt); err != nil {
+			return fmt.Errorf("%s: %w", stmt, err)
+		}
+	}
+	return nil
+}
+
+// runGroup runs a consumer or processor quest: quest produces the traffic,
+// runs the learner's instances as one consumer group, waits for the group to
+// catch up, and grades the results.
+func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	os.Remove(ledgerPath)
+
+	if run.Kind == "consumer" {
+		if err := resetDatabase(ctx); err != nil {
+			return false, nil, err
+		}
+	}
+	adm, done, err := r.Cluster.admin()
+	if err != nil {
+		return false, nil, err
+	}
+	defer done()
+	// A fresh group, so committed offsets from an earlier run do not count.
+	adm.DeleteGroups(ctx, run.Group)
+
+	insts := newInstances(bin, r.Out, func(i int) []string {
+		args := []string{
+			"-brokers", strings.Join(r.Cluster.Brokers, ","),
+			"-topic", run.Topic.Name,
+			"-group", run.Group,
+			"-instance", strconv.Itoa(i),
+		}
+		if run.Kind == "processor" {
+			return append(args, "-output", run.Output.Name)
+		}
+		return append(args, "-db", studio.DSN)
+	})
+	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
+	defer cancel()
+
+	r.printf("🎮 Running %d instance(s) in group %q; game servers send %d events at %.0f/s\n",
+		run.Instances, run.Group, run.Events, run.Rate)
+	start := time.Now()
+	for i := 0; i < run.Instances; i++ {
+		if err := insts.Start(i); err != nil {
+			return false, nil, err
+		}
+	}
+
+	var maxLag atomic.Int64
+	drained := make(chan time.Time, 1)
+	sampler := &lagSampler{adm: adm, topic: run.Topic.Name, group: run.Group}
+	go sampler.watch(runCtx, &maxLag, drained)
+
+	chaosDone := make(chan struct{})
+	go func() {
+		defer close(chaosDone)
+		for _, step := range q.Chaos {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-time.After(time.Until(start.Add(step.At.Duration))):
+			}
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), insts)
+		}
+	}()
+
+	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, ledgerPath)
+	producedAt := time.Now()
+	if trafficErr != nil && runCtx.Err() == nil {
+		insts.StopAll(5 * time.Second)
+		return false, nil, trafficErr
+	}
+	r.printf("📤 Game servers finished at t+%s; waiting for the group to catch up\n", producedAt.Sub(start).Round(100*time.Millisecond))
+
+	// Drop a "drained" seen before the traffic ended (the topic starts empty).
+	select {
+	case <-drained:
+	default:
+	}
+	completed, drainSeconds := 1.0, run.DrainTimeout.Seconds()
+	select {
+	case at := <-drained:
+		drainSeconds = at.Sub(producedAt).Seconds()
+		r.printf("✅ Group caught up %.1fs after the last event\n", drainSeconds)
+	case <-time.After(run.DrainTimeout.Duration):
+		r.printf("⏰ The group did not catch up within %s (lag %d records)\n", run.DrainTimeout.Duration, lastLag(ctx, sampler))
+		completed = 0
+	case <-runCtx.Done():
+		r.printf("⏰ Stopped: did not finish within %s.\n", run.Timeout.Duration)
+		completed = 0
+	}
+	cancel()
+	<-chaosDone
+
+	if killed := insts.StopAll(10 * time.Second); killed > 0 {
+		r.printf("⚠️  %d instance(s) ignored SIGTERM for 10s and were killed. Handle shutdown so in-flight work is committed.\n", killed)
+	}
+
+	r.printf("🩺 Waiting for the cluster to recover\n")
+	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+		return false, nil, err
+	}
+
+	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer refCancel()
+	sli := map[string]float64{
+		"completed":       completed,
+		"max_lag_records": float64(maxLag.Load()),
+		"drain_seconds":   drainSeconds,
+	}
+	if run.Kind == "processor" {
+		if err := r.gradeOutput(refCtx, run, ledgerPath, sli); err != nil {
+			return false, nil, err
+		}
+	} else if err := r.gradeEffects(refCtx, run, ledgerPath, sli); err != nil {
+		return false, nil, err
+	}
+	r.printf("   max lag %d records\n", maxLag.Load())
+	return r.printSLOs(q, sli), sli, nil
+}
+
+func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, sli map[string]float64) error {
+	r.printf("⚖️  Grading: comparing player_stats with the events in the topic\n")
+	conn, err := pgx.Connect(ctx, studio.DSN)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	rep, err := referee.CheckEffects(ctx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, conn)
+	if err != nil {
+		return err
+	}
+	r.printf("\n   events %d · players %d · players with wrong stats %d\n", rep.Events, rep.Players, rep.WrongPlayers)
+	for _, s := range rep.Sample {
+		r.printf("   e.g. %s\n", s)
+	}
+	sli["missing_effects"] = float64(rep.MissingEffects)
+	sli["duplicate_effects"] = float64(rep.DuplicateEffects)
+	return nil
+}
+
+// gradeOutput compares the processor's output topic, read with
+// read_committed, with the purchases in the ledger.
+func (r *Runner) gradeOutput(ctx context.Context, run *Run, ledgerPath string, sli map[string]float64) error {
+	r.printf("⚖️  Grading: comparing %s (read_committed) with the purchases sent\n", run.Output.Name)
+	purchases := func(row ledger.Row) bool { return row.EventType == string(sim.Purchase) }
+	rep, err := referee.CheckTopic(ctx, r.Cluster.Brokers, run.Output.Name, ledgerPath, purchases)
+	if err != nil {
+		return err
+	}
+	r.printf("\n   purchases sent %d · committed records in %s %d · lost %d · duplicates %d · not purchases %d\n",
+		rep.Expected, run.Output.Name, rep.Records, rep.Lost, rep.Duplicates, rep.Unknown+rep.Unparseable)
+	if len(rep.LostSample) > 0 {
+		r.printf("   lost, e.g.: %s\n", strings.Join(rep.LostSample, ", "))
+	}
+	sli["lost_events"] = float64(rep.Lost)
+	sli["duplicate_events"] = float64(rep.Duplicates)
+	sli["unexpected_records"] = float64(rep.Unknown + rep.Unparseable)
+	return nil
+}
+
+func lastLag(ctx context.Context, s *lagSampler) int64 {
+	l, err := s.lag(ctx)
+	if err != nil {
+		return -1
+	}
+	return l
+}
+
+// instanceAction applies a *_instance chaos step.
+func instanceAction(insts *instances, step ChaosStep) (string, error) {
+	if insts == nil {
+		return "", errors.New("this quest runs no instances")
+	}
+	i := step.Target
+	switch step.Action {
+	case "kill_instance":
+		return fmt.Sprintf("consumer instance %d crashed (SIGKILL)", i), insts.Kill(i)
+	case "start_instance":
+		return fmt.Sprintf("consumer instance %d started again", i), insts.Start(i)
+	case "freeze_instance":
+		return fmt.Sprintf("consumer instance %d frozen (SIGSTOP), like a long GC pause", i), insts.Freeze(i)
+	case "thaw_instance":
+		return fmt.Sprintf("consumer instance %d resumed (SIGCONT)", i), insts.Thaw(i)
+	}
+	return "", fmt.Errorf("unknown chaos action %q", step.Action)
+}
+
+// runTraffic produces traffic into a topic the learner configured while
+// chaos runs, then checks that every acknowledged event survived.
+func (r *Runner) runTraffic(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	os.Remove(ledgerPath)
+
+	// The topic is the learner's and may hold records from earlier quests and
+	// attempts; grade only what this attempt writes.
+	from, err := r.Cluster.EndOffsets(ctx, run.Topic.Name)
+	if err != nil {
+		return false, nil, err
+	}
+	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
+	defer cancel()
+	r.printf("🎮 Payment servers send %d events at %.0f/s into %s (acks=all, retrying until acknowledged)\n",
+		run.Events, run.Rate, run.Topic.Name)
+	start := time.Now()
+	chaosDone := make(chan struct{})
+	go func() {
+		defer close(chaosDone)
+		for _, step := range q.Chaos {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-time.After(time.Until(start.Add(step.At.Duration))):
+			}
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil)
+		}
+	}()
+	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, ledgerPath)
+	completed := 1.0
+	if trafficErr != nil || runCtx.Err() != nil {
+		r.printf("⏰ Traffic did not finish within %s: %v\n", run.Timeout.Duration, trafficErr)
+		completed = 0
+	} else {
+		r.printf("📤 All %d events acknowledged after %s\n", run.Events, time.Since(start).Round(100*time.Millisecond))
+	}
+	cancel()
+	<-chaosDone
+	if err := r.Cluster.SignalBrokers(context.WithoutCancel(ctx), "CONT", r.Cluster.nodes()); err != nil {
+		return false, nil, err
+	}
+
+	r.printf("🩺 Waiting for the cluster to recover\n")
+	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
+		return false, nil, err
+	}
+	r.printf("⚖️  Grading: every acknowledged event must still be in %s\n", run.Topic.Name)
+	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer refCancel()
+	rep, err := referee.CheckTopicFrom(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, from)
+	if err != nil {
+		return false, nil, err
+	}
+	r.printf("\n   acknowledged %d · lost %d · duplicates %d\n", rep.Expected, rep.Lost, rep.Duplicates)
+	if len(rep.LostSample) > 0 {
+		r.printf("   lost, e.g.: %s\n", strings.Join(rep.LostSample, ", "))
+	}
+	rep.SLI["completed"] = completed
+	return r.printSLOs(q, rep.SLI), rep.SLI, nil
+}
