@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
@@ -49,15 +48,16 @@ func (c *Cluster) kubectl(ctx context.Context, args ...string) error {
 	return nil
 }
 
-// restarts returns how many times the Kafka container in pod has restarted.
-func (c *Cluster) restarts(ctx context.Context, pod string) (int, error) {
-	cmd := exec.CommandContext(ctx, "kubectl", "-n", c.Namespace, "get", "pod", pod,
-		"-o", "jsonpath={.status.containerStatuses[0].restartCount}")
+// containerState fingerprints the Kafka container of pod: its ID and when it
+// started running. Both change, or go empty, when the container dies.
+func (c *Cluster) containerState(ctx context.Context, pod string) (string, error) {
+	cmd := exec.CommandContext(ctx, "kubectl", "-n", c.Namespace, "get", "pod", pod, "-o",
+		"jsonpath={.status.containerStatuses[0].containerID}|{.status.containerStatuses[0].state.running.startedAt}")
 	out, err := cmd.Output()
 	if err != nil {
-		return 0, fmt.Errorf("kubectl get pod %s: %w", pod, err)
+		return "", fmt.Errorf("kubectl get pod %s: %w", pod, err)
 	}
-	return strconv.Atoi(strings.TrimSpace(string(out)))
+	return strings.TrimSpace(string(out)), nil
 }
 
 func (c *Cluster) pod(node int32) string {
@@ -269,10 +269,15 @@ func (c *Cluster) missingReplicas(ctx context.Context, adm *kadm.Client, topic s
 }
 
 // KillLeader crashes the broker that leads the most partitions of topic by
-// SIGKILLing its JVM inside the pod. Deleting the pod instead would send
+// SIGKILLing its JVM inside the pod. Deleting the pod alone would send
 // SIGTERM, and Kafka would hand off leadership gracefully. After a SIGKILL
 // nothing is handed over: the controller notices only when the broker's
-// session times out. Kubernetes then restarts the container.
+// session times out.
+//
+// Once the JVM is dead, the pod is deleted too, so Strimzi creates a fresh
+// one, like a crashed machine being replaced. Letting the kubelet restart the
+// container instead would put it in CrashLoopBackOff, and every retry of a
+// boss fight would wait longer for the broker to come back.
 func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) {
 	adm, done, err := c.admin()
 	if err != nil {
@@ -301,23 +306,26 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 	// "[k]afka.Kafka" matches the broker's main class but not this script's
 	// own command line.
 	const crash = `for p in /proc/[0-9]*; do if tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q '[k]afka.Kafka'; then kill -9 "${p#/proc/}"; fi; done`
-	before, err := c.restarts(ctx, pod)
+	before, err := c.containerState(ctx, pod)
 	if err != nil {
 		return "", err
 	}
 	// The exec session may die with the container, so its error says nothing;
-	// the restart count is the proof that the broker crashed.
+	// a change in the container's state is the proof that the broker crashed.
 	execErr := c.kubectl(ctx, "exec", pod, "--", "bash", "-c", crash)
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for {
-		after, err := c.restarts(ctx, pod)
-		if err == nil && after > before {
+		after, err := c.containerState(ctx, pod)
+		if err == nil && after != before {
 			break
 		}
 		if time.Now().After(deadline) {
 			return "", fmt.Errorf("broker %d did not crash (exec: %v)", node, execErr)
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed), leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
+	if err := c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false"); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("broker %d crashed (JVM in pod %s SIGKILLed, pod replaced), leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
 }
