@@ -32,7 +32,7 @@ Story: finance and analytics now depend on `game.events`, and JSON with no contr
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L6 Signing the contract | Ch. 3 (serializers) | Avro, the Confluent wire format, subjects, reader and writer schemas, caching schemas by ID | The schema changes and Schema Registry goes down, mid-stream |
+| [L6 Signing the Contract](levels/L6-signing-the-contract.md) | Ch. 3 (serializers) | Avro, the Confluent wire format, subjects, reader and writer schemas, caching schemas by ID | The schema changes and Schema Registry goes down, mid-stream |
 | L7 Contract breach | Ch. 3 + 2026 practice | Compatibility modes and their deploy order, transitive checks, checks in CI, migrating to an incompatible schema | Another team ships six schema changes; block exactly the harmful ones |
 | L8 Poison pill | Ch. 4 + KIP-932 | Retry topics and dead-letter topics, transient versus permanent errors, share groups | Poison records and transient failures at peak |
 

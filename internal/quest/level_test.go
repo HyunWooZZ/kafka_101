@@ -28,7 +28,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames)
 	knownProtocols := []string{"classic", "consumer"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -73,6 +73,9 @@ func TestLevelFiles(t *testing.T) {
 				for _, c := range q.Chaos {
 					if !slices.Contains(knownChaos, c.Action) {
 						t.Errorf("%s: unknown chaos action %q", q.ID, c.Action)
+					}
+					if c.Action == "schema_version" && (q.Run == nil || !q.Run.avro() || !slices.Contains(q.Run.versions(), c.Version)) {
+						t.Errorf("%s: schema_version %d needs an avro run that registers it in schema_versions", q.ID, c.Version)
 					}
 				}
 				for _, s := range q.SLOs {

@@ -8,11 +8,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"kafka101/internal/schema"
 	"kafka101/internal/sim"
 )
 
 // DSN is the lab's PostgreSQL database (see k8s/postgres.yaml).
 const DSN = "postgres://studio:studio@localhost:30432/studio"
+
+// RegistryURL is the lab's Schema Registry (see k8s/schema-registry.yaml).
+const RegistryURL = "http://localhost:30081"
+
+// GameEventSchema returns the Avro schema of game events at version v:
+// 1, 2 (adds platform, default "unknown"), or 3 (price replaces amount).
+// The files are in internal/schema/avsc/.
+func GameEventSchema(v int) (string, error) { return schema.Text(v) }
 
 // GameEvent is the JSON value of every record in game.events.
 type GameEvent = sim.Event

@@ -44,6 +44,8 @@ nav:
       - L3 The Dashboard Lies: levels/L3-the-dashboard-lies.md
       - L4 The Payment Topic: levels/L4-the-payment-topic.md
       - L5 Exactly Once: levels/L5-exactly-once.md
+  - "Act 2: Data contracts":
+      - L6 Signing the Contract: levels/L6-signing-the-contract.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:

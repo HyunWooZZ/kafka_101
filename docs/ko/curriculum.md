@@ -35,7 +35,7 @@
 
 | 레벨 | 📖 책 | 배우는 것 | 보스전 |
 |---|---|---|---|
-| L6 계약서를 쓰다 | 3장 (직렬화) | Avro, Confluent wire format, subject, reader/writer 스키마, 스키마 ID 캐시 | 스트림 도중 스키마가 바뀌고 Schema Registry가 죽는다 |
+| [L6 Signing the Contract](../levels/L6-signing-the-contract.md) | 3장 (직렬화) | Avro, Confluent wire format, subject, reader/writer 스키마, 스키마 ID 캐시 | 스트림 도중 스키마가 바뀌고 Schema Registry가 죽는다 |
 | L7 계약 위반 | 3장 + 현업 | 호환성 모드와 배포 순서, transitive 검사, CI 검사, 비호환 스키마로 이전 | 다른 팀이 스키마 변경 여섯 건을 배포한다. 해로운 것만 정확히 막는다 |
 | L8 포이즌 필 | 4장 + KIP-932 | 재시도 토픽과 DLQ, 일시 오류와 영구 오류 구분, Share Group | 피크 시간에 포이즌 레코드와 일시 오류 |
 

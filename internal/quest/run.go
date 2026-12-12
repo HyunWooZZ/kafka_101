@@ -13,7 +13,9 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"kafka101/internal/chaos"
 	"kafka101/internal/referee"
+	"kafka101/internal/schema"
 )
 
 type Runner struct {
@@ -146,6 +148,17 @@ func (r *Runner) prepareTopics(ctx context.Context, run *Run) (ok bool, err erro
 			return false, err
 		}
 	}
+	if run.avro() {
+		for _, t := range []string{run.Topic.Name, run.Output.Name} {
+			if t == "" {
+				continue
+			}
+			r.printf("🧹 Deleting the schemas of subject %s\n", schema.Subject(t))
+			if err := resetSubject(ctx, schema.Subject(t)); err != nil {
+				return false, err
+			}
+		}
+	}
 	return true, nil
 }
 
@@ -185,14 +198,18 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, bin,
+	args := []string{
 		"-brokers", strings.Join(r.Cluster.Brokers, ","),
 		"-topic", run.Topic.Name,
 		"-events", strconv.FormatInt(run.Events, 10),
 		"-rate", strconv.FormatFloat(run.Rate, 'f', -1, 64),
 		"-seed", strconv.FormatInt(run.Seed, 10),
 		"-ledger", ledgerPath,
-	)
+	}
+	if run.avro() {
+		args = append(args, "-registry", RegistryURL)
+	}
+	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out
 	r.printf("🎮 Running: %d events at %.0f/s (time limit %s)\n", run.Events, run.Rate, run.Timeout.Duration)
 	start := time.Now()
@@ -209,7 +226,7 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 				return
 			case <-time.After(time.Until(start.Add(step.At.Duration))):
 			}
-			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil)
+			r.chaos(runCtx, run.Topic.Name, step, time.Since(start), nil, nil)
 		}
 	}()
 
@@ -238,11 +255,20 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 	r.printf("⚖️  Grading: comparing the ledger with the topic\n")
 	refCtx, refCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer refCancel()
-	rep, err := referee.CheckTopic(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil)
+	decode, foreign, err := decoder(refCtx, run, run.Topic.Name)
+	if err != nil {
+		return false, nil, err
+	}
+	rep, err := referee.CheckTopic(refCtx, r.Cluster.Brokers, run.Topic.Name, ledgerPath, nil, decode)
 	if err != nil {
 		return false, nil, err
 	}
 	rep.SLI["completed"] = completed
+	rep.SLI["wrong_subject_records"] = float64(foreign.Load())
+	if run.avro() {
+		r.printf("\n   records with a schema not registered under %s: %d · unreadable: %d\n",
+			schema.Subject(run.Topic.Name), foreign.Load(), rep.Unparseable)
+	}
 
 	r.printf("\n   handed over %d · records in topic %d · lost %d · duplicates %d\n",
 		rep.Expected, rep.Records, rep.Lost, rep.Duplicates)
@@ -256,7 +282,9 @@ func (r *Runner) runProducer(ctx context.Context, q *Quest, bin, runDir string) 
 	return passed, rep.SLI, nil
 }
 
-func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at time.Duration, insts *instances) {
+// chaos applies one chaos step. insts and dials are nil for runs without
+// learner instances or quest-made traffic.
+func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at time.Duration, insts *instances, dials *chaos.Board) {
 	var msg string
 	var err error
 	switch step.Action {
@@ -273,6 +301,13 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 			}
 		}
 		msg = fmt.Sprintf("brokers %v crashed (JVM SIGKILLed, pod replaced)", step.Brokers)
+	case "schema_version":
+		msg = fmt.Sprintf("game servers now write schema v%d", step.Version)
+		if dials == nil {
+			err = errors.New("this quest's traffic has no dials")
+		} else {
+			_, err = dials.Patch([]byte(fmt.Sprintf(`{"schema_version": %d}`, step.Version)))
+		}
 	case "kill_registry":
 		msg, err = "Schema Registry crashed (pod deleted); Kubernetes starts a new one, which takes a while", r.Cluster.KillRegistry(ctx)
 	case "thaw_brokers":
