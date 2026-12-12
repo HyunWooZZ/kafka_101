@@ -64,7 +64,7 @@ curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
 
 ### 🔵 L7-2 Catch it before merge
 
-The registry refuses a breaking change only when someone tries to register it, which is in production. Move the refusal earlier: `schemacheck` runs in CI on every pull request that touches a schema. Fill in `TODO(L7-2)`. In your own fork, a workflow like this runs it (the registry URL would be your team's):
+The registry refuses a breaking change only when someone tries to register it, which is in production. Move the refusal earlier: `schemacheck` runs in CI on every pull request that touches a schema. Fill in `TODO(L7-2)` in `levels/L7-contract-breach/schemacheck/src/main/java/schemacheck/SchemaCheck.java`. In your own fork, a workflow like this runs it (the registry URL would be your team's):
 
 ```yaml
 name: schema-check
@@ -76,11 +76,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: {go-version-file: go.mod}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: "25"}
       - run: |
+          ./gradlew --quiet :levels:L7-contract-breach:schemacheck:installDist
           for f in schemas/*.avsc; do
-            go run ./levels/L7-contract-breach/schemacheck \
+            levels/L7-contract-breach/schemacheck/build/install/schemacheck/bin/schemacheck \
               -registry "$REGISTRY_URL" -subject "$(basename "$f" .avsc)-value" -schema "$f"
           done
         env:
@@ -89,7 +90,7 @@ jobs:
 
 ### 🔵 L7-3 We need v3 anyway
 
-Two upcaster instances move `game.events` (v2) into `game.events.v3` (v3); one crashes midway. The transactional loop from L5 is already there; fill in `TODO(L7-3)`, then write the **L7-3 ADR**.
+Two upcaster instances move `game.events` (v2) into `game.events.v3` (v3); one crashes midway. The transactional loop from L5 is already there; fill in `TODO(L7-3)` in `levels/L7-contract-breach/upcaster/src/main/java/upcaster/Upcaster.java`, then write the **L7-3 ADR**.
 
 ### 🧠 L7-4 Interview prep
 
@@ -126,4 +127,4 @@ Three questions in `NOTES.md`.
 - [Schema evolution and compatibility](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
 - [Schema Registry API: compatibility and config](https://docs.confluent.io/platform/current/schema-registry/develop/api.html)
 - [Avro specification: schema resolution](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
-- [franz-go `sr.Client.CheckCompatibility`](https://pkg.go.dev/github.com/twmb/franz-go/pkg/sr#Client.CheckCompatibility)
+- [Confluent's `RestService`](https://docs.confluent.io/platform/current/schema-registry/develop/api.html), the registry's REST API from Java (`testCompatibility`)

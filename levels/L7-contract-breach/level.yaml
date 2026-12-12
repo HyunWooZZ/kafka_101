@@ -65,7 +65,7 @@ quests:
     title: Catch it before merge
     points: 30
     goal: |
-      Fill in TODO(L7-2) in levels/L7-contract-breach/schemacheck/main.go: a check that a CI job
+      Fill in TODO(L7-2) in levels/L7-contract-breach/schemacheck/src/main/java/schemacheck/SchemaCheck.java: a check that a CI job
       runs on a proposed .avsc file before it merges. Exit 0 if the registry would accept it under
       the subject's compatibility, non-zero otherwise. quest runs it against five cases.
     predict: ["L7-2 Prediction"]
@@ -109,7 +109,7 @@ quests:
         why: A check that passes a breaking change, or blocks a new topic, is worse than none.
     hints:
       - "A CI check should ask the registry, not reimplement it. Which endpoint answers 'would you accept this?' without registering anything?"
-      - "The compatibility endpoints, with and without a version: https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility and franz-go's Client.CheckCompatibility: https://pkg.go.dev/github.com/twmb/franz-go/pkg/sr#Client.CheckCompatibility"
+      - "The compatibility endpoints, with and without a version: https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility and RestService.testCompatibility, where a null version means every version the mode covers."
       - "Pseudocode: read the file -> check against the versions the subject's mode requires (not just latest) -> 404 subject: nothing to break -> 422 or any other error: fail the build -> exit code from is_compatible."
     review: |
       /compatibility/subjects/{s}/versions/latest checks one version; /compatibility/subjects/{s}/versions
@@ -124,7 +124,7 @@ quests:
     goal: |
       Finance needs prices with a currency: v3 replaces amount (cents) with price { amount_micros,
       currency }. v3 cannot go into game.events without breaking readers, so it goes into a new
-      topic, game.events.v3. Fill in TODO(L7-3) in levels/L7-contract-breach/upcaster/main.go:
+      topic, game.events.v3. Fill in TODO(L7-3) in levels/L7-contract-breach/upcaster/src/main/java/upcaster/Upcaster.java:
       move every event into game.events.v3 as v3, exactly once, while one instance crashes. Write
       the decision as an ADR in NOTES.md.
     predict: ["L7-3 Prediction"]
@@ -185,7 +185,7 @@ quests:
         why: game.events.v3 must keep up, or nobody can switch to it.
     hints:
       - "The processor already moves records exactly once (L5). What has to change between reading a record and producing it?"
-      - "v3 is studio.GameEventSchema(3); register it under the output topic's subject. amount is in cents, amount_micros in millionths of a dollar."
+      - "v3 is Schemas.gameEvent(3); a KafkaAvroSerializer on the output topic registers it under that topic's subject. price is a union: its record schema is the union's second branch. amount is in cents, amount_micros in millionths of a dollar."
       - "Pseudocode: decode v2 (cache schemas by ID, as in L6) -> build v3: price = {amount * 10000, \"USD\"} on purchases, null otherwise -> encode with the v3 ID -> produce inside the transaction."
     review: |
       An incompatible change becomes a new contract: a new topic (or a new subject) that readers
