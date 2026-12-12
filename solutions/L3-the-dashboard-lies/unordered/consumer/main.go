@@ -149,7 +149,12 @@ func main() {
 // handlePartition checks every record of one partition's batch in order and
 // applies them all in one transaction, sent to PostgreSQL in one round trip.
 func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Record) error {
-	batch := &pgx.Batch{}
+	type stmt struct {
+		sql  string
+		args []any
+	}
+	var stmts []stmt
+	queue := func(sql string, args ...any) { stmts = append(stmts, stmt{sql, args}) }
 	for _, r := range records {
 		ev, err := studio.Decode(r.Value)
 		if err != nil {
@@ -157,19 +162,19 @@ func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Recor
 			continue
 		}
 		studio.FraudCheck(ev)
-		batch.Queue(applyStatus, ev.PlayerID, studio.StatusAfter(ev.Type), ev.EventID, ev.EventTime)
+		queue(applyStatus, ev.PlayerID, studio.StatusAfter(ev.Type), ev.EventID, ev.EventTime)
 		switch ev.Type {
 		case studio.Purchase:
-			batch.Queue(applyPurchase, ev.EventID, ev.PlayerID, ev.Amount)
+			queue(applyPurchase, ev.EventID, ev.PlayerID, ev.Amount)
 		case studio.MatchEnd:
 			win := 0
 			if ev.Result == "win" {
 				win = 1
 			}
-			batch.Queue(applyMatchEnd, ev.EventID, ev.PlayerID, win)
+			queue(applyMatchEnd, ev.EventID, ev.PlayerID, win)
 		}
 	}
-	if batch.Len() == 0 {
+	if len(stmts) == 0 {
 		return nil
 	}
 	// A SIGTERM must not abort a batch halfway: finish it, then stop.
@@ -178,6 +183,11 @@ func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Recor
 	// two partitions' transactions can lock the same rows in opposite orders.
 	// PostgreSQL then aborts one of them as a deadlock; it is safe to retry.
 	for attempt := 1; ; attempt++ {
+		// A batch cannot be sent twice, so every attempt builds a new one.
+		batch := &pgx.Batch{}
+		for _, st := range stmts {
+			batch.Queue(st.sql, st.args...)
+		}
 		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			return tx.SendBatch(ctx, batch).Close()
 		})
