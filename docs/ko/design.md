@@ -74,7 +74,7 @@
 - 머신: **4코어 / 16GB** (`hostRequirements`).
 - **실행 환경은 k3s 하나.** k3d가 k3s를 띄우고, Strimzi Operator가 Kafka를 운영하고, PostgreSQL이 함께 돈다. Codespaces, GitHub Actions, Linux에서 모두 같은 `make up`.
 - **Mac 로컬은 개발 전용.** RAM 8GB Mac의 Docker VM으로는 클러스터를 못 띄운다. 로컬에서는 Go 코드와 `loggen -sink stdout`만 돌리고, 플레이는 Codespaces에서 한다.
-- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`).
+- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`). 변경이 영향을 줄 수 있는 레벨만 플레이한다. `levels/<L>/`이나 `docs/levels/<L>.md`가 바뀌면 레벨 L, 그 밖의 문서만 바뀌면 플레이하지 않고, 공유되는 것(Go 코드, 클러스터, 스크립트)이 바뀌면 모든 레벨을 플레이한다. `solutions`에 push하면 참고 구현이 바뀐 레벨을 실행한다.
 
 | Act | 추가 구성 요소 |
 |---|---|
