@@ -237,6 +237,33 @@ public class LiveOpsConsumer {
         if (events.isEmpty()) {
             return;
         }
+        // Rows are locked in player order, so two transactions rarely wait
+        // for each other. Share-group members apply records of the same
+        // player at the same time, so a deadlock can still happen: it is
+        // transient, and the transaction is simply tried again.
+        List<Decoder.Event> sorted = new ArrayList<>(events);
+        sorted.sort(java.util.Comparator.comparing(Decoder.Event::playerId));
+        for (int attempt = 1; ; attempt++) {
+            try {
+                applyOnce(sorted);
+                return;
+            } catch (SQLException e) {
+                boolean transientError = "40P01".equals(e.getSQLState()) || "40001".equals(e.getSQLState())
+                        || (e.getNextException() != null && "40P01".equals(e.getNextException().getSQLState()));
+                if (!transientError || attempt == 5) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(50L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private void applyOnce(List<Decoder.Event> events) throws SQLException {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
