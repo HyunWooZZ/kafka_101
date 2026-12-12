@@ -1,0 +1,9 @@
+# variant      quest   want
+starter        L12-2   fail
+nodelay        L12-2   fail
+watermark      L12-2   pass
+final          L12-2   pass
+starter        L12-4   fail
+watermark      L12-4   fail
+slowwatermark  L12-4   fail
+final          L12-4   pass
