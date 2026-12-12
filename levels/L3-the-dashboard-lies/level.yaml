@@ -74,7 +74,7 @@ quests:
       - "Two problems, two fixes. For speed: one instance owns several partitions, and records in different partitions have no order between them. For duplicates: how can the database tell that it has already applied an event_id?"
       - "Docs: ConsumerRecords.partitions() and records(TopicPartition) (https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/ConsumerRecords.html), an ExecutorService (Executors.newVirtualThreadPerTaskExecutor works well here), PostgreSQL INSERT ... ON CONFLICT DO NOTHING with the update count executeUpdate returns, and Database.ensureSchema for creating your own table when several instances start at once."
       - "Pseudocode: after each poll, process every partition's records in its own task (in order within the partition) and wait for all of them; for each event, in one transaction insert its event_id into a table of applied events and update player_stats only if that insert added a row."
-      - "Parallel per partition and still slow? Count the partitions in each poll. One poll returns at most max.poll.records records (500 by default), and they often all come from one partition."
+      - "Parallel per partition and still slow? Count the partitions in each poll. One poll returns at most max.poll.records records (500 by default), and they often all come from one partition. And a poll takes as long as its biggest partition: max.partition.fetch.bytes caps one partition's share."
     review: |
       Parallelism in Kafka is per partition: order is guaranteed only within a partition, so process
       partitions concurrently and records within a partition sequentially. Upstream at-least-once
