@@ -1,0 +1,10 @@
+# variant  quest  expected
+# starter: the topic as the previous owner left it.
+starter  L4-2  fail
+# partial: replication factor raised to 3, configs untouched
+# (min.insync.replicas=1, unclean election on).
+partial  L4-2  fail
+partial  L4-3  fail
+# final: all three fixes.
+final    L4-2  pass
+final    L4-3  pass

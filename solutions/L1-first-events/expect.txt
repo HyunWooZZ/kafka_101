@@ -1,0 +1,8 @@
+# variant  quest  expected
+# starter: nothing done yet, so lobby.chat does not exist.
+starter  L1-1  fail
+# final: setup.sh runs the guide's commands (which also keeps them working).
+final    L1-1  pass
+# wrong: a wrong answer for the player's location.
+wrong    L1-2  fail
+final    L1-2  pass

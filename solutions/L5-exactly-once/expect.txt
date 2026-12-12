@@ -1,0 +1,9 @@
+# variant  quest  expected
+# starter: autocommit and unflushed, untied writes.
+starter  L5-2  fail
+# partial: at-least-once (flush, then commit). Duplicates after a crash.
+partial  L5-2  fail
+partial  L5-3  fail
+# final: transactional consume-transform-produce.
+final    L5-2  pass
+final    L5-3  pass

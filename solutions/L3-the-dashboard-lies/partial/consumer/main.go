@@ -25,6 +25,22 @@ import (
 
 const appliedSchema = `CREATE TABLE IF NOT EXISTS applied_events (event_id text PRIMARY KEY)`
 
+// Each statement records the event as applied and adds its effect, in one
+// step: if the event_id is already there, the CTE inserts nothing and so does
+// the outer INSERT. Running it twice for the same event changes nothing.
+const (
+	applyPurchase = `
+		WITH new AS (INSERT INTO applied_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id)
+		INSERT INTO player_stats (player_id, purchases, spent) SELECT $2, 1, $3 FROM new
+		ON CONFLICT (player_id) DO UPDATE
+		SET purchases = player_stats.purchases + 1, spent = player_stats.spent + EXCLUDED.spent`
+	applyMatchEnd = `
+		WITH new AS (INSERT INTO applied_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id)
+		INSERT INTO player_stats (player_id, matches, wins) SELECT $2, 1, $3 FROM new
+		ON CONFLICT (player_id) DO UPDATE
+		SET matches = player_stats.matches + 1, wins = player_stats.wins + EXCLUDED.wins`
+)
+
 func main() {
 	var (
 		brokers  = flag.String("brokers", "localhost:30093", "bootstrap brokers")
@@ -44,7 +60,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(ctx, appliedSchema); err != nil {
+	if err := studio.EnsureSchema(ctx, db, appliedSchema); err != nil {
 		log.Fatal(err)
 	}
 
@@ -69,6 +85,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer cl.Close()
+	// With BlockRebalanceOnPoll, Close waits for AllowRebalance; deferred
+	// calls run last-in first-out, so this runs before Close.
+	defer cl.AllowRebalance()
 	log.Printf("instance %d joined group %s", *instance, *group)
 
 	for {
@@ -87,77 +106,58 @@ func main() {
 
 		// Partitions in parallel, records within a partition in order.
 		var wg sync.WaitGroup
-		var failed error
 		var mu sync.Mutex
+		var failed error
 		fetches.EachPartition(func(p kgo.FetchTopicPartition) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				for _, r := range p.Records {
-					if err := handle(ctx, db, r); err != nil {
-						mu.Lock()
-						failed = errors.Join(failed, err)
-						mu.Unlock()
-						return
-					}
+				if err := handlePartition(ctx, db, p.Records); err != nil {
+					mu.Lock()
+					failed = errors.Join(failed, err)
+					mu.Unlock()
 				}
 			}()
 		})
 		wg.Wait()
 
 		if failed != nil {
-			// Do not commit past a record that was not applied. Exiting makes
-			// the group hand these partitions to a member that will retry.
+			// Do not commit past records that were not applied. Exiting hands
+			// these partitions to a member that will retry them.
 			log.Fatalf("apply failed, not committing: %v", failed)
 		}
 		cl.AllowRebalance()
 	}
 }
 
-func handle(ctx context.Context, db *pgxpool.Pool, r *kgo.Record) error {
-	ev, err := studio.Decode(r.Value)
-	if err != nil {
-		log.Printf("skipping undecodable record at %d/%d", r.Partition, r.Offset)
+// handlePartition checks every record of one partition's batch in order and
+// applies them all in one transaction, sent to PostgreSQL in one round trip.
+func handlePartition(ctx context.Context, db *pgxpool.Pool, records []*kgo.Record) error {
+	batch := &pgx.Batch{}
+	for _, r := range records {
+		ev, err := studio.Decode(r.Value)
+		if err != nil {
+			log.Printf("skipping undecodable record at %d/%d", r.Partition, r.Offset)
+			continue
+		}
+		studio.FraudCheck(ev)
+		switch ev.Type {
+		case studio.Purchase:
+			batch.Queue(applyPurchase, ev.EventID, ev.PlayerID, ev.Amount)
+		case studio.MatchEnd:
+			win := 0
+			if ev.Result == "win" {
+				win = 1
+			}
+			batch.Queue(applyMatchEnd, ev.EventID, ev.PlayerID, win)
+		}
+	}
+	if batch.Len() == 0 {
 		return nil
 	}
-	studio.FraudCheck(ev)
-	if ev.Type != studio.Purchase && ev.Type != studio.MatchEnd {
-		return nil
-	}
-	// A SIGTERM must not abort an event halfway: finish it, then stop.
+	// A SIGTERM must not abort a batch halfway: finish it, then stop.
 	ctx = context.WithoutCancel(ctx)
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO applied_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING`, ev.EventID)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return nil // already applied: a duplicate from upstream or a replay after a crash
-		}
-		return apply(ctx, tx, ev)
+		return tx.SendBatch(ctx, batch).Close()
 	})
-}
-
-func apply(ctx context.Context, tx pgx.Tx, ev studio.GameEvent) error {
-	switch ev.Type {
-	case studio.Purchase:
-		_, err := tx.Exec(ctx, `
-			INSERT INTO player_stats (player_id, purchases, spent) VALUES ($1, 1, $2)
-			ON CONFLICT (player_id) DO UPDATE
-			SET purchases = player_stats.purchases + 1, spent = player_stats.spent + $2`,
-			ev.PlayerID, ev.Amount)
-		return err
-	case studio.MatchEnd:
-		win := 0
-		if ev.Result == "win" {
-			win = 1
-		}
-		_, err := tx.Exec(ctx, `
-			INSERT INTO player_stats (player_id, matches, wins) VALUES ($1, 1, $2)
-			ON CONFLICT (player_id) DO UPDATE
-			SET matches = player_stats.matches + 1, wins = player_stats.wins + $2`,
-			ev.PlayerID, win)
-		return err
-	}
-	return nil
 }
