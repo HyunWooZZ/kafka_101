@@ -1,0 +1,11 @@
+# variant      quest  want
+# starter: the registry's default, BACKWARD, accepts dropping amount.
+starter        L7-1   fail
+full           L7-1   fail
+final          L7-1   pass
+starter        L7-2   fail
+latestonly     L7-2   fail
+final          L7-2   pass
+starter        L7-3   fail
+cents          L7-3   fail
+final          L7-3   pass
