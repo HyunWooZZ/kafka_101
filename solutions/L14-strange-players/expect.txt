@@ -1,0 +1,8 @@
+# variant      quest   want
+starter        L14-2   fail
+tumbling       L14-2   pass
+final          L14-2   pass
+starter        L14-4   fail
+tumbling       L14-4   fail
+nodedup        L14-4   fail
+final          L14-4   pass
