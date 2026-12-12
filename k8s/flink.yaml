@@ -105,7 +105,14 @@ spec:
           image: IMAGE
           imagePullPolicy: Never
           args: [taskmanager]
-          env: *env
+          env:
+            - name: JOB_MANAGER_RPC_ADDRESS
+              value: flink-jobmanager
+            - name: ENABLE_BUILT_IN_PLUGINS
+              value: flink-s3-fs-hadoop-2.3.1.jar
+            - name: FLINK_PROPERTIES
+              valueFrom:
+                configMapKeyRef: {name: flink-config, key: FLINK_PROPERTIES}
           resources:
             requests: {memory: 1536Mi, cpu: 200m}
             limits: {memory: 1536Mi}
