@@ -1,0 +1,47 @@
+# Plays every level against the real lab cluster (k3s + Strimzi) and checks
+# that starter code fails and reference solutions pass. Reference solutions
+# live on the `solutions` branch so they stay out of the learner's way.
+name: levels
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        level: [L2-event-night]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch reference solutions
+        run: |
+          git fetch --depth=1 origin solutions
+          git checkout FETCH_HEAD -- solutions
+          git reset -q solutions
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: make build
+
+      - name: Start cluster
+        run: make up
+
+      - name: Verify ${{ matrix.level }}
+        run: scripts/verify-level.sh ${{ matrix.level }}
+
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n kafka describe kafka studio || true
+          kubectl -n kafka logs deployment/strimzi-cluster-operator --tail=100 || true

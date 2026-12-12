@@ -81,7 +81,7 @@ func (s SLO) Met(v float64) bool {
 
 type ChaosStep struct {
 	At     Duration `yaml:"at"`
-	Action string   `yaml:"action"` // kill_leader | start_all
+	Action string   `yaml:"action"` // kill_leader
 }
 
 type Duration struct{ time.Duration }

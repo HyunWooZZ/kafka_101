@@ -1,0 +1,24 @@
+K3D_VERSION := v5.9.0
+
+.PHONY: tools up down status build
+
+## tools: install k3d if missing (kubectl comes with the dev container)
+tools:
+	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+
+## up: create the k3s cluster and start Kafka (takes a few minutes the first time)
+up: tools
+	scripts/cluster.sh up
+
+## down: delete the cluster and all its data
+down:
+	scripts/cluster.sh down
+
+## status: show the Kafka pods
+status:
+	scripts/cluster.sh status
+
+## build: build the quest and loggen binaries into bin/
+build:
+	go build -o bin/quest ./cmd/quest
+	go build -o bin/loggen ./cmd/loggen

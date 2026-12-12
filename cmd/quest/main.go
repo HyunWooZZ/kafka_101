@@ -20,10 +20,18 @@ import (
 	"kafka101/internal/quest"
 )
 
-var brokers = []string{"localhost:9092", "localhost:9094", "localhost:9096"}
+// Per-broker NodePorts of the lab cluster (see k8s/kafka.yaml).
+// errNotPassed makes `quest check` exit with status 2 when the quest ran but
+// did not pass, so scripts and CI can tell it apart from a broken environment.
+var errNotPassed = errors.New("quest not passed")
+
+var brokers = []string{"localhost:30093", "localhost:30094", "localhost:30095"}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		if errors.Is(err, errNotPassed) {
+			os.Exit(2)
+		}
 		fmt.Fprintln(os.Stderr, "quest:", err)
 		os.Exit(1)
 	}
@@ -153,7 +161,7 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	defer stop()
 	runner := &quest.Runner{
 		Root:    root,
-		Cluster: &quest.Cluster{Root: root, Brokers: brokers, Nodes: 3},
+		Cluster: &quest.Cluster{Brokers: brokers, Namespace: "kafka", Name: "studio", Pool: "dual-role", Nodes: 3},
 		Out:     os.Stdout,
 	}
 	r := prog.Record(q.ID)
@@ -174,7 +182,13 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	} else {
 		fmt.Printf("\n🔁 Not yet. Attempt %d. Stuck? `quest hint %s`\n", r.Attempts, q.ID)
 	}
-	return prog.Save()
+	if err := prog.Save(); err != nil {
+		return err
+	}
+	if !passed {
+		return errNotPassed
+	}
+	return nil
 }
 
 func findRoot() (string, error) {
@@ -183,14 +197,14 @@ func findRoot() (string, error) {
 		return "", err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, "k8s", "kafka.yaml")); err == nil {
 			if _, err := os.Stat(filepath.Join(dir, "levels")); err == nil {
 				return dir, nil
 			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", errors.New("run quest inside the Kafka Quest repository (compose.yml and levels/ not found)")
+			return "", errors.New("run quest inside the Kafka Quest repository (k8s/kafka.yaml and levels/ not found)")
 		}
 		dir = parent
 	}

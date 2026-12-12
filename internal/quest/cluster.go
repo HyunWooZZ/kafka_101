@@ -13,12 +13,14 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// Cluster controls the Compose-managed Kafka cluster. Broker node N runs as
-// the Compose service "kafka-N".
+// Cluster controls the Strimzi-managed Kafka cluster in the lab's k3s.
+// Broker node N runs as the pod "<Name>-<Pool>-N".
 type Cluster struct {
-	Root    string
-	Brokers []string
-	Nodes   int
+	Brokers   []string
+	Namespace string
+	Name      string
+	Pool      string
+	Nodes     int
 }
 
 func (c *Cluster) admin() (*kadm.Client, func(), error) {
@@ -29,34 +31,23 @@ func (c *Cluster) admin() (*kadm.Client, func(), error) {
 	return kadm.NewClient(cl), cl.Close, nil
 }
 
-func (c *Cluster) compose(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"compose"}, args...)...)
-	cmd.Dir = c.Root
+func (c *Cluster) kubectl(ctx context.Context, args ...string) error {
+	cmd := exec.CommandContext(ctx, "kubectl", append([]string{"-n", c.Namespace}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("docker compose %s: %v\n%s", strings.Join(args, " "), err, out)
+		return fmt.Errorf("kubectl %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return nil
 }
 
-func (c *Cluster) services() []string {
-	s := make([]string, c.Nodes)
-	for i := range s {
-		s[i] = fmt.Sprintf("kafka-%d", i+1)
-	}
-	return s
+func (c *Cluster) pod(node int32) string {
+	return fmt.Sprintf("%s-%s-%d", c.Name, c.Pool, node)
 }
 
-// StartAll starts any stopped broker and waits until every broker is back
-// and every partition of topic (if given) has a full ISR.
-func (c *Cluster) StartAll(ctx context.Context, topic string) error {
-	if err := c.compose(ctx, append([]string{"start"}, c.services()...)...); err != nil {
-		return err
-	}
-	return c.waitHealthy(ctx, topic, 90*time.Second)
-}
-
-func (c *Cluster) waitHealthy(ctx context.Context, topic string, timeout time.Duration) error {
+// WaitHealthy waits until every broker is registered and every partition of
+// topic (if given) has a leader and a full ISR. Kubernetes restarts killed
+// brokers on its own; this only waits for that to finish.
+func (c *Cluster) WaitHealthy(ctx context.Context, topic string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	adm, done, err := c.admin()
@@ -71,7 +62,7 @@ func (c *Cluster) waitHealthy(ctx context.Context, topic string, timeout time.Du
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("cluster not healthy after %s: %s", timeout, why)
+			return fmt.Errorf("cluster not healthy after %s: %s (try `make status`)", timeout, why)
 		case <-time.After(time.Second):
 		}
 	}
@@ -127,12 +118,13 @@ func (c *Cluster) ResetTopic(ctx context.Context, t TopicSpec) error {
 		if err != nil {
 			return fmt.Errorf("create topic %s: %w", t.Name, err)
 		}
-		return c.waitHealthy(ctx, t.Name, 30*time.Second)
+		return c.WaitHealthy(ctx, t.Name, 30*time.Second)
 	}
 }
 
-// KillLeader SIGKILLs the broker that leads the most partitions of topic,
-// the way a crashed machine disappears, and returns a description.
+// KillLeader force-deletes the pod of the broker that leads the most
+// partitions of topic, so it disappears without a controlled shutdown, like
+// a crashed machine. Strimzi then recreates it.
 func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) {
 	adm, done, err := c.admin()
 	if err != nil {
@@ -157,9 +149,9 @@ func (c *Cluster) KillLeader(ctx context.Context, topic string) (string, error) 
 	if node < 0 {
 		return "", fmt.Errorf("topic %s has no leaders", topic)
 	}
-	svc := fmt.Sprintf("kafka-%d", node)
-	if err := c.compose(ctx, "kill", svc); err != nil {
+	pod := c.pod(node)
+	if err := c.kubectl(ctx, "delete", "pod", pod, "--grace-period=0", "--force", "--wait=false"); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s killed (leader of %d/%d partitions)", svc, led[node], len(t.Partitions)), nil
+	return fmt.Sprintf("broker %d (pod %s) killed, leader of %d/%d partitions", node, pod, led[node], len(t.Partitions)), nil
 }

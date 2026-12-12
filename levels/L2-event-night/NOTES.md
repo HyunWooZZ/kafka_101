@@ -17,7 +17,7 @@
 
 ## L2-3 Prediction
 
-> If the leader broker is down for 10 seconds, what happens with the previous owner's settings? Predict loss, duplicates, and latency separately.
+> If the leader broker suddenly dies in the middle of the run, what happens with the previous owner's settings? Predict loss, duplicates, and latency separately.
 
 ## L2-3 Retrospective
 

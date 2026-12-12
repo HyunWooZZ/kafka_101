@@ -76,7 +76,7 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	}
 
 	r.printf("🧹 Checking the cluster and resetting topic %s\n", run.Topic.Name)
-	if err := r.Cluster.StartAll(ctx, ""); err != nil {
+	if err := r.Cluster.WaitHealthy(ctx, "", 3*time.Minute); err != nil {
 		return false, nil, err
 	}
 	if err := r.Cluster.ResetTopic(ctx, run.Topic); err != nil {
@@ -131,7 +131,7 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	}
 
 	r.printf("🩺 Waiting for the cluster to recover\n")
-	if err := r.Cluster.StartAll(ctx, run.Topic.Name); err != nil {
+	if err := r.Cluster.WaitHealthy(ctx, run.Topic.Name, 5*time.Minute); err != nil {
 		return false, nil, err
 	}
 
@@ -159,9 +159,6 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 	switch step.Action {
 	case "kill_leader":
 		msg, err = r.Cluster.KillLeader(ctx, topic)
-	case "start_all":
-		err = r.Cluster.compose(ctx, append([]string{"start"}, r.Cluster.services()...)...)
-		msg = "stopped brokers restarted"
 	default:
 		err = fmt.Errorf("unknown chaos action %q", step.Action)
 	}

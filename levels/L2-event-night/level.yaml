@@ -75,7 +75,8 @@ quests:
     title: "Blackout on Event Night"
     points: 50
     goal: |
-      In the middle of Event Night traffic, the broker leading the most partitions dies (SIGKILL) and comes back 10 seconds later.
+      In the middle of Event Night traffic, the broker leading the most partitions dies without warning
+      (its pod is force-deleted). Kubernetes brings it back, but its partitions need new leaders first.
       Keep the SLA with the same shipper. This time, the producer configuration is what matters.
     predict: ["L2-3 Prediction"]
     answer: ["L2-3 Retrospective"]
@@ -95,8 +96,6 @@ quests:
     chaos:
       - at: 5s
         action: kill_leader
-      - at: 15s
-        action: start_all
     slos:
       - sli: lost_events
         op: "<="
