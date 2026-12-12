@@ -61,6 +61,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer sess.Close()
+	// Register the transactional ID now, like Java's initTransactions(). If a
+	// previous run of this instance crashed mid-transaction, this aborts its
+	// open transaction at once. Otherwise that transaction would block the
+	// partitions' offsets (stable offsets) until it timed out.
+	if _, _, err := sess.Client().ProducerID(ctx); err != nil {
+		log.Fatalf("init transactions: %v", err)
+	}
 	log.Printf("instance %d joined group %s", *instance, *group)
 
 	// Once a batch has started, finish it even if SIGTERM arrives: canceling
