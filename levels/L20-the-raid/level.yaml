@@ -1,0 +1,276 @@
+id: L20
+act: 6
+title: The Raid
+book: "All of it: chapters 1-14, plus Acts 3-5's lakehouse, streaming, and operations"
+guide: docs/levels/L20-the-raid.md
+notes: NOTES.md
+needs: [schema-registry, flink, monitoring]
+
+sla: |
+  Launch night for Partition Studio's new season, on the platform you built:
+  - Purchases are counted exactly once, poison never stops live-ops, cheaters are flagged within
+    seconds, and every incident pages the on-call engineer within a minute.
+  - All of it holds while brokers, instances, and players misbehave at the same time.
+  There is no new starter code: the raid runs your own work from L5, L8, L14, and L15.
+
+quests:
+  - id: L20-1
+    type: boss
+    title: Exactly once, under fire
+    points: 60
+    goal: |
+      Your L5 processor (levels/L5-exactly-once/processor) at launch-night volume, while one instance
+      freezes, another crashes, and a partition leader's broker dies.
+    predict: ["L20-1 Prediction"]
+    run:
+      kind: processor
+      program: ./levels/L5-exactly-once/processor
+      instances: 2
+      group: purchases
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      output:
+        name: game.purchases
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 90000
+      rate: 2500
+      seed: 201
+      drain_timeout: 120s
+      timeout: 300s
+    chaos:
+      - {at: 5s, action: freeze_instance, target: 0}
+      - {at: 14s, action: kill_leader}
+      - {at: 20s, action: thaw_instance, target: 0}
+      - {at: 26s, action: kill_instance, target: 1}
+      - {at: 29s, action: start_instance, target: 1}
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: purchases
+        why: A purchase the player paid for and never got is a refund and a support ticket.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: purchases
+        why: A purchase counted twice is revenue reported that never happened.
+      - sli: unexpected_records
+        op: "<="
+        target: 0
+        unit: records
+        why: Only purchases belong in game.purchases.
+      - sli: drain_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: Finance's dashboard may lag a minute on launch night, not more.
+    hints:
+      - "Replay L5-2 first: it is the same quest with fewer events and no broker crash. What changes when the broker leading a partition of game.purchases dies mid-transaction?"
+      - "A transactional producer whose transaction cannot complete must abort and rewind its consumer to the last committed offsets; a fenced producer must stop. Both paths are exercised here."
+      - "Pseudocode: on any send or commit failure, abortTransaction(), seek every assigned partition to its committed offset, and continue; on ProducerFencedException, close and exit."
+
+  - id: L20-2
+    type: boss
+    title: Poison at peak
+    points: 60
+    goal: |
+      Your L8 consumer (levels/L8-poison-pill/consumer) with poison, a flaky fraud service, a crashing
+      instance, and a broker crash, at higher volume.
+    predict: ["L20-2 Prediction"]
+    run:
+      kind: consumer
+      program: ./levels/L8-poison-pill/consumer
+      format: avro
+      schema_versions: [2]
+      poison_ratio: 0.005
+      fraud_failure_ratio: 0.01
+      instances: 3
+      group: live-ops
+      drain_by: effects
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      dlq:
+        name: game.events.dlq
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      extra_topics:
+        - name: game.events.retry
+          partitions: 6
+          replication_factor: 3
+          configs:
+            min.insync.replicas: "2"
+      events: 45000
+      rate: 2000
+      seed: 202
+      drain_timeout: 120s
+      timeout: 300s
+    chaos:
+      - {at: 8s, action: kill_instance, target: 2}
+      - {at: 10s, action: start_instance, target: 2}
+      - {at: 15s, action: kill_leader}
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Every good event changes player_stats once.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: And only once.
+      - sli: dlq_missing
+        op: "<="
+        target: 0
+        unit: records
+        why: Every poison record lands in game.events.dlq, as it arrived.
+      - sli: dlq_extra
+        op: "<="
+        target: 0
+        unit: records
+        why: Good events do not.
+      - sli: max_partition_stall_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: A broker crash may pause a partition for a leader election, not for a retry loop.
+      - sli: drain_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: Live-ops catches up within a minute of the last event.
+    hints:
+      - "Replay L8-2 first. Then think about what a broker crash adds: DLQ and retry sends that fail for a while."
+      - "A send to the DLQ or retry topic that fails is not a reason to commit the offset anyway, nor to crash: retry the send (the producer does, within delivery.timeout.ms) and commit only after it is acknowledged."
+      - "Pseudocode: wait for every DLQ and retry send's future before commitSync(); deadlocks and serialization failures in PostgreSQL are retried, not fatal."
+
+  - id: L20-3
+    type: boss
+    title: Cheaters in a storm
+    points: 60
+    goal: |
+      Your L14 detection SQL (levels/L14-strange-players/sql/detect.sql) while bots and abusers surge
+      and a Kafka broker leading partitions of game.events dies.
+    predict: ["L20-3 Prediction"]
+    run:
+      kind: flink
+      sql: levels/L14-strange-players/sql/detect.sql
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      output:
+        name: alerts.players
+        partitions: 3
+        replication_factor: 3
+      events: 50000
+      rate: 500
+      seed: 203
+      bot_ratio: 0.02
+      detect_after: 5
+      timeout: 200s
+      drain_timeout: 120s
+    chaos:
+      - at: 20s
+        action: set_dials
+        dials: {abuse_ratio: 0.01}
+      - at: 40s
+        action: kill_leader
+      - at: 60s
+        action: set_dials
+        dials: {bot_ratio: 0.04}
+    slos:
+      - sli: alert_precision
+        op: ">="
+        target: 0.95
+        unit: ""
+        why: A wrongly banned player is a lost customer and a public complaint.
+      - sli: alert_recall
+        op: ">="
+        target: 0.9
+        unit: ""
+        why: A missed cheater ruins matches for everyone else.
+      - sli: alert_delay_seconds
+        op: "<="
+        target: 30
+        unit: s
+        why: Moderators act while the match is still running.
+    hints:
+      - "Replay L14-4 first. A broker crash makes Flink's Kafka source and sink retry; does your watermark strategy cope with a partition that goes quiet for a while?"
+      - "An idle partition holds back the watermark of the whole source unless the table sets 'scan.watermark.idle-timeout' (or table.exec.source.idle-timeout)."
+      - "Pseudocode: keep L14's queries; add an idle timeout of a few seconds to the source table."
+
+  - id: L20-4
+    type: boss
+    title: Every page counts
+    points: 60
+    goal: |
+      Your L15 alert rules (levels/L15-make-it-visible/alerts/rules.yaml) against all five incidents
+      again, in a different order and closer together.
+    predict: ["L20-4 Prediction"]
+    run:
+      kind: incidents
+      rules: levels/L15-make-it-visible/alerts/rules.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+      rate: 500
+      events: 1
+      seed: 204
+      timeout: 900s
+      grace: 60s
+      incidents:
+        - {name: hot_partition, at: 40s, for: 50s}
+        - {name: broker_down, at: 110s, for: 50s}
+        - {name: consumer_stalled, at: 190s, for: 50s}
+        - {name: consumer_gone, at: 270s, for: 50s}
+        - {name: producers_stopped, at: 350s, for: 50s}
+    slos:
+      - sli: missed_incidents
+        op: "<="
+        target: 0
+        unit: incidents
+        why: Every incident pages.
+      - sli: false_alerts
+        op: "<="
+        target: 0
+        unit: alerts
+        why: A page for nothing teaches the on-call engineer to ignore pages.
+      - sli: detection_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA gives a minute from start to page.
+    hints:
+      - "Replay L15-4 first. Incidents now follow each other faster: does one incident's alert still fire (or fire wrongly) when the next one starts?"
+      - "A broker coming back leaves under-replicated partitions and a short throughput dip; consumer lag recovers after a stall. Rules that look at a long window or lack a for: may page for the aftermath."
+      - "Pseudocode: keep each rule's condition specific to its incident, use for: of 10-20 s, and windows no longer than 30 s."
+
+  - id: L20-5
+    type: exploration
+    title: The platform, on paper
+    points: 60
+    goal: |
+      Write the three documents a platform team leaves behind, in NOTES.md: the architecture of what
+      you built, one architecture decision record, and the postmortem of one raid quest you failed
+      (or nearly failed). The guide has templates.
+    answer: ["L20-5 Architecture", "L20-5 ADR", "L20-5 Postmortem"]
+    review: |
+      Good architecture documents show data flow, ownership, and failure domains, not just boxes.
+      ADRs record the context, the options, and why one was chosen, so the next person can change
+      it on purpose. Postmortems are blameless: timeline, impact against the SLOs, contributing
+      causes, and actions with owners. Together they are how a platform outlives its builders.
