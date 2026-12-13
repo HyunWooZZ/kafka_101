@@ -18,7 +18,7 @@ There is no new starter code. Each boss runs a file you already wrote:
 |---|---|---|
 | 💀 L20-1 | `levels/L5-exactly-once/processor` | 1.5× the volume. A frozen instance, a crashed instance, and a partition leader's broker dying mid-transaction |
 | 💀 L20-2 | `levels/L8-poison-pill/consumer` | 1.5× the volume. Poison, a flaky fraud service, a crashed instance, and a broker crash |
-| 💀 L20-3 | `levels/L14-strange-players/sql/detect.sql` | Abusers and then twice the bots, with a broker crash in between |
+| 💀 L20-3 | `levels/L14-strange-players/sql/detect.sql` | A longer night: abusers surge, then twice the bots |
 | 💀 L20-4 | `levels/L15-make-it-visible/alerts/rules.yaml` | All five incidents in a new order |
 | 🗺️ L20-5 | `NOTES.md` | Architecture, an ADR, and a postmortem |
 

@@ -32,7 +32,7 @@ An ACL allows (or denies) a principal an operation on a resource. Resources are 
 
 ### 3. Quotas: how much?
 
-Quotas limit a user's (or client ID's) produce and fetch bytes per second, and request time, per broker. The broker does not reject: it delays its responses until the client's rate fits, and well-behaved clients wait. A burst of about ten seconds' worth is allowed at the start.
+Quotas limit a user's (or client ID's) produce and fetch bytes per second, and request time, per broker. The broker does not reject: it delays its responses until the client's rate fits, and well-behaved clients wait. A burst of about ten seconds' worth is allowed at the start. Because each broker enforces the quota on its own, a client that writes to partitions led by three brokers gets three times the quota.
 
 ## Quests
 

@@ -162,8 +162,8 @@ quests:
     title: Cheaters in a storm
     points: 60
     goal: |
-      Your L14 detection SQL (levels/L14-strange-players/sql/detect.sql) while bots and abusers surge
-      and a Kafka broker leading partitions of game.events dies.
+      Your L14 detection SQL (levels/L14-strange-players/sql/detect.sql) through a longer night: abusers
+      surge, then the bots double.
     predict: ["L20-3 Prediction"]
     run:
       kind: flink
@@ -187,8 +187,6 @@ quests:
       - at: 20s
         action: set_dials
         dials: {abuse_ratio: 0.01}
-      - at: 40s
-        action: kill_leader
       - at: 60s
         action: set_dials
         dials: {bot_ratio: 0.04}
@@ -209,9 +207,9 @@ quests:
         unit: s
         why: Moderators act while the match is still running.
     hints:
-      - "Replay L14-4 first. A broker crash makes Flink's Kafka source and sink retry; does your watermark strategy cope with a partition that goes quiet for a while?"
-      - "An idle partition holds back the watermark of the whole source unless the table sets 'scan.watermark.idle-timeout' (or table.exec.source.idle-timeout)."
-      - "Pseudocode: keep L14's queries; add an idle timeout of a few seconds to the source table."
+      - "Replay L14-4 first: the same detection, with fewer events and one surge. What changes when twice as many bots play at once?"
+      - "Thresholds that hold for a few cheaters must also hold for many: count per player and reason, and keep one alert per player and reason, not one per window."
+      - "Pseudocode: keep L14's HOP windows and the ROW_NUMBER() deduplication; check that the thresholds do not depend on how many cheaters there are."
 
   - id: L20-4
     type: boss

@@ -152,10 +152,11 @@ quests:
     hints:
       - "Run the backfill by hand (guide) and watch how fast it writes. What limits one user's share of the brokers?"
       - "Quotas limit a user's (or client's) bytes per second, per broker. The broker does not reject: it delays the client's responses until its rate fits. Strimzi sets them in the KafkaUser's spec.quotas."
-      - "Pseudocode: analytics: spec.quotas.producerByteRate 2097152 (and consumerByteRate for its reads)."
+      - "Pseudocode: analytics: spec.quotas.producerByteRate = 2 MiB/s divided by the brokers its partitions lead on (3): 699050; consumerByteRate likewise for its reads."
     review: |
       Quotas are how a shared cluster stays fair: per-user (or per client-id) byte rates and
-      request-time percentages, enforced per broker by throttling, not by errors. Clients that
+      request-time percentages, enforced per broker by throttling, not by errors. A cluster-wide
+      budget is therefore the quota times the brokers a client's partitions lead on. Clients that
       honor the throttle slow down smoothly; the Java clients do, and so should every client you
       allow. Capacity planning then becomes the sum of the quotas you promised.
 
