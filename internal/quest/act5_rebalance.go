@@ -160,7 +160,7 @@ func (r *Runner) kubectlOut(ctx context.Context, args ...string) string {
 // it approves the proposal (unless the file auto-approves) and waits until
 // the replicas have moved.
 func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.Duration) (bool, string) {
-	r.Cluster.kubectl(ctx, "delete", "kafkarebalance", "--all", "--wait")
+	r.clearRebalances(ctx)
 	r.printf("⚖️  Applying %s (Cruise Control builds a proposal, then moves replicas)\n", rel(r.Root, path))
 	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
 		return false, err.Error()
@@ -168,8 +168,7 @@ func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.
 	deadline := time.Now().Add(timeout)
 	last := ""
 	for time.Now().Before(deadline) {
-		state := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o",
-			`jsonpath={.status.conditions[?(@.status=="True")].type}`)
+		state := r.rebalanceState(ctx, name)
 		if state != last && state != "" {
 			r.printf("   %s: %s\n", name, state)
 			last = state
@@ -202,7 +201,51 @@ func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.
 		case <-time.After(5 * time.Second):
 		}
 	}
+	// Giving up must also stop Cruise Control, or its execution goes on and
+	// the next rebalance is refused while it runs.
+	r.clearRebalances(ctx)
 	return false, fmt.Sprintf("not done after %s (state %s)", timeout, orNone(last))
+}
+
+// rebalanceState is the KafkaRebalance's state: the type of its true
+// condition other than Warning (Strimzi reports both, as "Rebalancing
+// Warning").
+func (r *Runner) rebalanceState(ctx context.Context, name string) string {
+	types := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o", `jsonpath={.status.conditions[?(@.status=="True")].type}`)
+	for _, t := range strings.Fields(types) {
+		if t != "Warning" {
+			return t
+		}
+	}
+	return ""
+}
+
+// clearRebalances stops every KafkaRebalance that is still moving replicas
+// and deletes them all: deleting alone leaves Cruise Control's execution
+// running.
+func (r *Runner) clearRebalances(ctx context.Context) {
+	names := strings.Fields(r.kubectlOut(ctx, "get", "kafkarebalance", "-o", `jsonpath={.items[*].metadata.name}`))
+	stopping := false
+	for _, n := range names {
+		if r.rebalanceState(ctx, n) == "Rebalancing" {
+			r.printf("🧹 Stopping KafkaRebalance %s, which is still moving replicas\n", n)
+			r.Cluster.kubectl(ctx, "annotate", "kafkarebalance", n, "strimzi.io/rebalance=stop", "--overwrite")
+			stopping = true
+		}
+	}
+	if stopping {
+		waitFor(ctx, 3*time.Minute, func() (bool, error) {
+			for _, n := range names {
+				if r.rebalanceState(ctx, n) == "Rebalancing" {
+					return false, nil
+				}
+			}
+			return true, nil
+		})
+	}
+	if len(names) > 0 {
+		r.Cluster.kubectl(ctx, "delete", "kafkarebalance", "--all", "--wait")
+	}
 }
 
 // scaleBrokers sets the broker pool's size and waits until the cluster

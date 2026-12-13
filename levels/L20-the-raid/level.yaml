@@ -144,9 +144,9 @@ quests:
         why: Good events do not.
       - sli: max_partition_stall_seconds
         op: "<="
-        target: 15
+        target: 25
         unit: s
-        why: A broker crash may pause a partition for a leader election, not for a retry loop.
+        why: A broker crash may pause a partition for a leader election, and commits for a new group coordinator if the broker was it; not for a retry loop.
       - sli: drain_seconds
         op: "<="
         target: 60
