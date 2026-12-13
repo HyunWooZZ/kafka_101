@@ -10,13 +10,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
+	"kafka101/internal/act3"
 	"kafka101/internal/act4"
 	"kafka101/internal/ledger"
 	"kafka101/internal/referee"
+	"kafka101/internal/sim"
 )
 
 // submitSQL runs the learner's script statement by statement in a new
@@ -188,6 +191,134 @@ func (r *Runner) runFlinkWindows(ctx context.Context, q *Quest, runDir string) (
 		"wrong_windows":        float64(rep.Wrong),
 		"missing_columns":      missing,
 		"result_delay_seconds": delay,
+	}
+	return r.printSLOs(q, sli), sli, nil
+}
+
+// activityColumns are the columns of a player activity table (L13): per
+// player, how many events and purchases the game servers sent.
+var activityColumns = []string{"events", "purchases"}
+
+// expectedActivity counts the ledger's events and purchases per player.
+// Duplicates and poison records do not count.
+func expectedActivity(rows []ledger.Row) map[string]map[string]string {
+	events, purchases := map[string]int{}, map[string]int{}
+	for _, r := range rows {
+		if r.Kind == ledger.Dup || r.Kind == ledger.Poison {
+			continue
+		}
+		events[r.Key]++
+		if r.EventType == string(sim.Purchase) {
+			purchases[r.Key]++
+		}
+	}
+	out := make(map[string]map[string]string, len(events))
+	for p, n := range events {
+		out[p] = map[string]string{"events": strconv.Itoa(n), "purchases": strconv.Itoa(purchases[p])}
+	}
+	return out
+}
+
+// runFlinkTable plays a quest whose job keeps run.Table, an Iceberg table
+// with one row per player, up to date; quest compares it with the ledger
+// and counts the snapshots it took to get there.
+func (r *Runner) runFlinkTable(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	cat, err := act3.Open(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	r.printf("🧹 Dropping table %s from earlier attempts\n", run.Table)
+	if err := act3.ResetTable(ctx, cat, run.Table); err != nil {
+		return false, nil, err
+	}
+	jobs, ok, err := r.submitSQL(ctx, filepath.Join(r.Root, run.SQL))
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	defer act4.CancelAll(context.WithoutCancel(ctx))
+
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	producedAt, completed, err := r.playSink(ctx, q, ledgerPath, nil)
+	if err != nil {
+		return false, nil, err
+	}
+	rows, err := ledger.Read(ledgerPath)
+	if err != nil {
+		return false, nil, err
+	}
+	want := expectedActivity(rows)
+
+	r.printf("⏳ Waiting for %s to match the %d players' activity\n", run.Table, len(want))
+	cols := append([]string{"player_id"}, activityColumns...)
+	var mismatched, snapshots int
+	var sample []string
+	var colErr error
+	failing := ""
+	freshness := run.DrainTimeout.Seconds()
+	err = waitFor(ctx, run.DrainTimeout.Duration, func() (bool, error) {
+		if failing = jobsFailing(ctx, jobs); failing != "" && !q.hasChaos("kill_taskmanager") {
+			return true, nil
+		}
+		got, err := act3.Rows(ctx, cat, run.Table, cols)
+		switch {
+		case errors.Is(err, act3.ErrNoTable):
+			mismatched, sample = len(want), []string{run.Table + " does not exist"}
+			return false, nil
+		case err != nil:
+			colErr = err
+			return false, nil
+		}
+		colErr = nil
+		byKey := make(map[string]map[string]string, len(got))
+		dups := 0
+		for _, row := range got {
+			if _, seen := byKey[row["player_id"]]; seen {
+				dups++
+			}
+			byKey[row["player_id"]] = row
+		}
+		mismatched, sample = act3.Diff(want, byKey, activityColumns)
+		if dups > 0 {
+			mismatched += dups
+			sample = append([]string{fmt.Sprintf("%d players have more than one row", dups)}, sample...)
+		}
+		if mismatched == 0 {
+			snapshots, err = act3.SnapshotCount(ctx, cat, run.Table)
+		}
+		return mismatched == 0, err
+	})
+	switch {
+	case failing != "" && err != nil:
+		r.printf("❌ The Flink %s\n", failing)
+		completed = 0
+	case err == nil:
+		freshness = time.Since(producedAt).Seconds()
+		r.printf("✅ %s matches %.1fs after the last event\n", run.Table, freshness)
+	case errors.Is(err, errWaitTimeout):
+		r.printf("⏰ %s does not match %s after the last event\n", run.Table, run.DrainTimeout.Duration)
+		completed = 0
+	default:
+		return false, nil, err
+	}
+
+	r.printf("⚖️  Grading: %s against the events the game servers sent, player by player\n", run.Table)
+	missing := 0.0
+	if colErr != nil {
+		r.printf("❌ %v\n", colErr)
+		missing = 1
+	}
+	r.printf("\n   players %d · players that differ %d · snapshots %d\n", len(want), mismatched, snapshots)
+	for _, s := range sample {
+		r.printf("   e.g. %s\n", s)
+	}
+	r.printf("\n")
+	sli := map[string]float64{
+		"completed":         completed,
+		"mismatched_keys":   float64(mismatched),
+		"missing_columns":   missing,
+		"freshness_seconds": freshness,
+		"snapshots":         float64(snapshots),
 	}
 	return r.printSLOs(q, sli), sli, nil
 }

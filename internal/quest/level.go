@@ -240,7 +240,7 @@ type ChaosStep struct {
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
 	// add_partitions, kill_registry, schema_version, kill_connect,
-	// pause_connector, resume_connector, set_dials.
+	// pause_connector, resume_connector, set_dials, kill_taskmanager.
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`
