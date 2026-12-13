@@ -10,5 +10,6 @@ spec:
   # Move replicas onto the new broker only: the least data to copy.
   mode: add-brokers
   brokers: [4]
-  # Leave the brokers room for the game's traffic while logs are copied.
-  replicationThrottle: 20971520
+  # No replicationThrottle here: the lab's topics are small, and in CI a
+  # 20 MiB/s throttle stretched the moves past 10 minutes. On a real
+  # cluster, throttle to the spare bandwidth (see the guide).

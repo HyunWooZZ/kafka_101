@@ -11,4 +11,6 @@ spec:
   # remove it.
   mode: remove-brokers
   brokers: [4]
-  replicationThrottle: 20971520
+  # No replicationThrottle here: the lab's topics are small, and in CI a
+  # 20 MiB/s throttle stretched the moves past 10 minutes. On a real
+  # cluster, throttle to the spare bandwidth (see the guide).
