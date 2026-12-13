@@ -322,3 +322,84 @@ func (r *Runner) runFlinkTable(ctx context.Context, q *Quest, runDir string) (bo
 	}
 	return r.printSLOs(q, sli), sli, nil
 }
+
+// runFlinkAlerts plays a detection quest: bots and payment abusers play
+// among the players, the job writes alerts to run.Output, and quest grades
+// them by precision, recall, duplicates, and delay.
+func (r *Runner) runFlinkAlerts(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	jobs, ok, err := r.submitSQL(ctx, filepath.Join(r.Root, run.SQL))
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	defer act4.CancelAll(context.WithoutCancel(ctx))
+
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	_, completed, err := r.playSink(ctx, q, ledgerPath, nil)
+	if err != nil {
+		return false, nil, err
+	}
+	rows, err := ledger.Read(ledgerPath)
+	if err != nil {
+		return false, nil, err
+	}
+	arrival := map[int32]map[int64]time.Time{}
+	if err := referee.ReadTopic(ctx, r.Cluster.Brokers, run.Topic.Name, func(rec *kgo.Record) {
+		if arrival[rec.Partition] == nil {
+			arrival[rec.Partition] = map[int64]time.Time{}
+		}
+		arrival[rec.Partition][rec.Offset] = rec.Timestamp
+	}); err != nil {
+		return false, nil, err
+	}
+	detectable, tooFew := act4.Truth(rows, run.DetectAfter, func(row ledger.Row) time.Time {
+		return arrival[row.Partition][row.Offset]
+	})
+
+	r.printf("⏳ Waiting for alerts in %s about %d cheaters\n", run.Output.Name, len(detectable))
+	var rep act4.AlertReport
+	failing := ""
+	err = waitFor(ctx, run.DrainTimeout.Duration, func() (bool, error) {
+		if failing = jobsFailing(ctx, jobs); failing != "" {
+			return true, nil
+		}
+		var emits []act4.Emit
+		if err := referee.ReadTopic(ctx, r.Cluster.Brokers, run.Output.Name, func(rec *kgo.Record) {
+			emits = append(emits, act4.Emit{Key: rec.Key, Value: rec.Value, At: rec.Timestamp})
+		}); err != nil {
+			return false, err
+		}
+		rep = act4.GradeAlerts(emits, detectable, tooFew)
+		return rep.TruePos == len(detectable), nil
+	})
+	if err != nil && !errors.Is(err, errWaitTimeout) {
+		return false, nil, err
+	}
+	if failing != "" {
+		r.printf("❌ The Flink %s\n", failing)
+		completed = 0
+	}
+
+	r.printf("⚖️  Grading: %s against the bots and abusers among the players\n", run.Output.Name)
+	delay := rep.Delay.Seconds()
+	if rep.TruePos < len(detectable) {
+		delay = run.DrainTimeout.Seconds()
+	}
+	r.printf("\n   cheaters %d · alerts %d (players %d, duplicates %d) · caught %d · precision %.2f · recall %.2f · worst delay %.1fs\n",
+		len(detectable), rep.Records, rep.Unique, rep.Duplicates, rep.TruePos, rep.Precision, rep.Recall, delay)
+	for _, s := range rep.Sample {
+		r.printf("   e.g. %s\n", s)
+	}
+	r.printf("\n")
+	sli := map[string]float64{
+		"completed":           completed,
+		"alert_precision":     rep.Precision,
+		"alert_recall":        rep.Recall,
+		"duplicate_alerts":    float64(rep.Duplicates),
+		"alert_delay_seconds": delay,
+	}
+	if rep.Bad > 0 {
+		sli["alert_precision"] = 0
+	}
+	return r.printSLOs(q, sli), sli, nil
+}

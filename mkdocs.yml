@@ -55,6 +55,7 @@ nav:
   - "Act 4: Stream processing":
       - L12 Time Is Not One Thing: levels/L12-time-is-not-one-thing.md
       - L13 Guard the State: levels/L13-guard-the-state.md
+      - L14 Strange Players: levels/L14-strange-players.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:

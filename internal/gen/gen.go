@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"math/rand"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +70,8 @@ type Generator struct {
 	Encoding Encoding
 	Stats    Stats
 	late     lateQueue
+	// cheaters indexes the world's bots and abusers (sorted), on first use.
+	cheaters map[string][]int
 }
 
 func New(w *sim.World, b *chaos.Board, s sink.Sink, l *ledger.Writer) *Generator {
@@ -112,11 +115,22 @@ func (g *Generator) Run(ctx context.Context, limit int64) {
 
 func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
 	rng := g.world.Rand()
+	// Generator v4: cheaters play only through their dials, so a referee
+	// can tell them apart by ID alone.
+	cheaters := d.BotRatio > 0 || d.AbuseRatio > 0
+	if cheaters && g.emitCheater(ctx, d, now) {
+		return
+	}
 	var i int
-	if rng.Float64() < d.HotKeyRatio {
-		i = rng.Intn(min(hotPlayers, g.world.NumPlayers()))
-	} else {
-		i = rng.Intn(g.world.NumPlayers())
+	for {
+		if rng.Float64() < d.HotKeyRatio {
+			i = rng.Intn(min(hotPlayers, g.world.NumPlayers()))
+		} else {
+			i = rng.Intn(g.world.NumPlayers())
+		}
+		if !cheaters || !g.isSuspect(i) {
+			break
+		}
 	}
 	ev := g.world.Step(i, now, d.SchemaVersion)
 	g.Stats.Generated.Add(1)
@@ -156,6 +170,51 @@ func (g *Generator) emit(ctx context.Context, d chaos.Dials, now time.Time) {
 	if kind == ledger.Normal && rng.Float64() < d.DuplicateRatio {
 		g.send(ctx, ev, value, ledger.Dup)
 	}
+}
+
+// emitCheater plays a bot's match or an abuser's purchase if the dials
+// pick one this time; it reports whether it did.
+func (g *Generator) emitCheater(ctx context.Context, d chaos.Dials, now time.Time) bool {
+	rng := g.world.Rand()
+	var evs []sim.Event
+	switch x := rng.Float64(); {
+	case x < d.BotRatio:
+		if bots := g.suspects(sim.Bot); len(bots) > 0 {
+			m := g.world.BotMatch(bots[rng.Intn(len(bots))], now, d.SchemaVersion)
+			evs = m[:]
+		}
+	case x < d.BotRatio+d.AbuseRatio:
+		if abusers := g.suspects(sim.Abuser); len(abusers) > 0 {
+			evs = []sim.Event{g.world.AbusePurchase(abusers[rng.Intn(len(abusers))], now, d.SchemaVersion)}
+		}
+	}
+	for _, ev := range evs {
+		g.Stats.Generated.Add(1)
+		value, err := g.Encoding.Encode(ev, d.SchemaVersion)
+		if err != nil {
+			g.Stats.Failed.Add(1)
+			continue
+		}
+		g.send(ctx, ev, value, ledger.Normal)
+	}
+	return len(evs) > 0
+}
+
+func (g *Generator) suspects(kind string) []int {
+	if g.cheaters == nil {
+		g.cheaters = map[string][]int{sim.Bot: g.world.Suspects(sim.Bot), sim.Abuser: g.world.Suspects(sim.Abuser)}
+	}
+	return g.cheaters[kind]
+}
+
+func (g *Generator) isSuspect(i int) bool {
+	g.suspects(sim.Bot)
+	for _, k := range []string{sim.Bot, sim.Abuser} {
+		if _, ok := slices.BinarySearch(g.cheaters[k], i); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *Generator) releaseLate(ctx context.Context, now time.Time) {

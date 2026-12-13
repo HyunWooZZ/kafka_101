@@ -95,6 +95,9 @@ type Run struct {
 	// to LateMaxDelayMs before sending (out of order by event time).
 	LateRatio      float64 `yaml:"late_ratio"`
 	LateMaxDelayMs int     `yaml:"late_max_delay_ms"`
+	// BotRatio and AbuseRatio are generator v4's cheaters (chaos.Dials).
+	BotRatio   float64 `yaml:"bot_ratio"`
+	AbuseRatio float64 `yaml:"abuse_ratio"`
 
 	// Consumer runs only.
 	Instances int    `yaml:"instances"`
@@ -177,6 +180,10 @@ type Run struct {
 	SQL    string   `yaml:"sql"`
 	Window Duration `yaml:"window"`
 	Grace  Duration `yaml:"grace"`
+	// DetectAfter makes a Flink run a detection quest: the job alerts on
+	// cheaters into Output, and a cheater counts once it sent this many
+	// suspicious events (wins for bots, purchases for abusers).
+	DetectAfter int `yaml:"detect_after"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

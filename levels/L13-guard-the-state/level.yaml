@@ -11,7 +11,7 @@ sla: |
   - studio.player_activity has one row per player with exactly the events and purchases
     they made: nothing lost, nothing counted twice, also when a machine dies.
   - It is at most 90 seconds behind the game.
-  - It stays cheap to read: a one-minute burst of play adds no more than 12 snapshots.
+  - It stays cheap to read: a one-minute burst of play adds no more than 8 snapshots.
 
 quests:
   - id: L13-1
@@ -99,7 +99,7 @@ quests:
     points: 50
     goal: |
       quest kills the TaskManager twice while 30,000 events come in. The table must still be exact,
-      at most 90 s behind, and take no more than 12 snapshots. Fix TODO(L13-4).
+      at most 90 s behind, and take no more than 8 snapshots. Fix TODO(L13-4).
     predict: ["L13-4 Prediction"]
     answer: ["L13-4 Retrospective"]
     run:
@@ -133,7 +133,7 @@ quests:
         why: The SLA allows the table to be 90 s behind, crashes included.
       - sli: snapshots
         op: "<="
-        target: 12
+        target: 8
         unit: snapshots
         why: Every snapshot is metadata and small files that readers pay for (L10).
     hints:

@@ -29,7 +29,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
@@ -120,8 +120,11 @@ func TestLevelFiles(t *testing.T) {
 					if _, err := os.Stat(filepath.Join(root, q.Run.SQL)); err != nil {
 						t.Errorf("%s: sql: %v", q.ID, err)
 					}
-					if q.Run.Table == "" && (q.Run.Output.Name == "" || q.Run.Window.Duration <= 0 || q.Run.Grace.Duration <= 0) {
-						t.Errorf("%s: a flink run needs a table, or output, window, and grace", q.ID)
+					if q.Run.Table == "" && q.Run.Output.Name == "" {
+						t.Errorf("%s: a flink run needs a table or an output", q.ID)
+					}
+					if q.Run.Table == "" && q.Run.DetectAfter == 0 && (q.Run.Window.Duration <= 0 || q.Run.Grace.Duration <= 0) {
+						t.Errorf("%s: a flink windows run needs window and grace", q.ID)
 					}
 				}
 				if q.Run != nil && q.Run.Kind == "outbox" && (len(q.Run.Connectors) != 1 || q.Run.Program == "") {

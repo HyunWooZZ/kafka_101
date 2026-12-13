@@ -6,6 +6,7 @@ package sim
 
 import (
 	"fmt"
+	"hash/fnv"
 	"math/rand"
 	"time"
 )
@@ -83,6 +84,85 @@ var items = []item{
 }
 
 var platforms = []string{"pc", "ios", "android"}
+
+// Suspect kinds: the cheating players of generator v4 (Act 4). Each player
+// is one or neither, fixed by its ID, so a referee knows the truth without
+// a log of who cheated.
+const (
+	Bot    = "bot"
+	Abuser = "abuse"
+)
+
+// SuspectKind returns Bot for 0.3% of player IDs, Abuser for another 0.3%,
+// and "" for everyone else: FNV-1a 64 of the ID, modulo 1000.
+func SuspectKind(playerID string) string {
+	h := fnv.New64a()
+	h.Write([]byte(playerID))
+	switch n := h.Sum64() % 1000; {
+	case n < 3:
+		return Bot
+	case n < 6:
+		return Abuser
+	}
+	return ""
+}
+
+// Suspects lists the indexes of the world's players of the given kind.
+func (w *World) Suspects(kind string) []int {
+	var out []int
+	for i := range w.players {
+		if SuspectKind(w.players[i].id) == kind {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// BotMatch plays one match of bot i: it starts and wins at once.
+func (w *World) BotMatch(i int, now time.Time, schemaVersion int) [2]Event {
+	p := &w.players[i]
+	if p.st == offline {
+		p.sessions++
+		p.session = fmt.Sprintf("%s-%d", p.id, p.sessions)
+	}
+	p.st = lobby
+	w.matches++
+	match := fmt.Sprintf("m%09d", w.matches)
+	start := w.event(p, now, schemaVersion)
+	start.Type, start.MatchID = MatchStart, match
+	end := w.event(p, now, schemaVersion)
+	end.Type, end.MatchID, end.Result = MatchEnd, match, "win"
+	return [2]Event{start, end}
+}
+
+// AbusePurchase makes abuser i buy the cheapest item, as card testers do.
+func (w *World) AbusePurchase(i int, now time.Time, schemaVersion int) Event {
+	p := &w.players[i]
+	if p.st == offline {
+		p.sessions++
+		p.session = fmt.Sprintf("%s-%d", p.id, p.sessions)
+	}
+	p.st = lobby
+	ev := w.event(p, now, schemaVersion)
+	ev.Type, ev.ItemID, ev.Amount = Purchase, items[0].id, items[0].price
+	return ev
+}
+
+func (w *World) event(p *player, now time.Time, schemaVersion int) Event {
+	w.seq++
+	ev := Event{
+		EventID:       fmt.Sprintf("%x-%010d", uint32(w.seed), w.seq),
+		SchemaVersion: schemaVersion,
+		PlayerID:      p.id,
+		ServerID:      p.server,
+		SessionID:     p.session,
+		EventTime:     now,
+	}
+	if schemaVersion >= 2 {
+		ev.Platform = p.platform
+	}
+	return ev
+}
 
 type World struct {
 	rng     *rand.Rand
