@@ -55,7 +55,7 @@ act_of() {
     java/studio/src/*/java/studio/Schemas*.java | java/studio/src/*/java/studio/Fraud*.java) echo 2 ;;
     k8s/rustfs.yaml | k8s/lakekeeper.yaml | k8s/connect.yaml | k8s/connect/* | scripts/lake.sql | scripts/lab-smoke.sh | .github/workflows/lab.yml) echo 3 ;;
     k8s/flink.yaml | k8s/flink/*) echo 4 ;;
-    k8s/monitoring.yaml | k8s/security-patch.json | k8s/cruise-control-patch.json) echo 5 ;;
+    k8s/monitoring.yaml | k8s/security-patch.json | k8s/cruise-control-patch.json | k8s/kafka-tiered/*) echo 5 ;;
   esac
 }
 

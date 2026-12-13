@@ -118,6 +118,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "cdc" {
 		return r.runCDC(ctx, q, runDir)
 	}
+	if run.Kind == "storage" {
+		// The topic comes from the learner's KafkaTopic.
+		return r.runStorage(ctx, q, runDir)
+	}
 	if run.Kind == "rebalance" {
 		// It resets the topic itself, after setting the broker count.
 		return r.runRebalance(ctx, q, runDir)

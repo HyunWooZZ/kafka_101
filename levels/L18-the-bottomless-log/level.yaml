@@ -1,0 +1,156 @@
+id: L18
+act: 5
+title: The Bottomless Log
+book: "KIP-405 tiered storage (after the book), with chapter 6's log segments"
+guide: docs/levels/L18-the-bottomless-log.md
+notes: NOTES.md
+needs: [tiered-storage]
+
+sla: |
+  Our promise for game.events:
+  - Data science can replay 30 days of events, from the first one.
+  - The brokers' disks hold only the recent past: most records live in object storage.
+  - No event is lost, even when a broker crashes while segments move.
+
+quests:
+  - id: L18-1
+    type: tutorial
+    title: Segments
+    points: 10
+    goal: |
+      Start tiered storage (make tiered-storage), look at a partition's segment files on a broker,
+      and list the bucket in RustFS. Commands are in the guide.
+    predict: ["L18-1 Prediction"]
+    answer: ["L18-1 Observation"]
+    review: |
+      A partition is a directory of segments: the active one takes writes, closed ones are
+      immutable. Retention deletes whole closed segments. Tiered storage (KIP-405) copies closed
+      segments to a remote store and then deletes them locally sooner than retention: the broker
+      keeps the tail, the object store keeps the history, and fetches of old offsets read remote.
+
+  - id: L18-2
+    type: mission
+    title: Small disks, long memory
+    points: 30
+    goal: |
+      Fix TODO(L18-2) in levels/L18-the-bottomless-log/topic.yaml: after the game servers write,
+      at most half of game.events may stay on the brokers' disks, and every event must still be
+      readable from the beginning.
+    predict: ["L18-2 Prediction"]
+    run:
+      kind: storage
+      topic_file: levels/L18-the-bottomless-log/topic.yaml
+      topic:
+        name: game.events
+      events: 60000
+      rate: 1000
+      seed: 181
+      settle: 45s
+      timeout: 600s
+    slos:
+      - sli: local_ratio
+        op: "<="
+        target: 0.5
+        unit: ""
+        why: Broker disks are the expensive, fixed part of the cluster.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Deleting history to save disk is not keeping it.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Moving segments must not duplicate records.
+    hints:
+      - "Run it and compare earliest and earliest-local offsets (guide). Which topic settings decide what stays local, and which decide what is kept at all?"
+      - "Only closed segments are copied to remote storage. A segment closes at segment.bytes (default 1 GiB) or segment.ms (default 7 days). remote.storage.enable turns tiering on; local.retention.ms and local.retention.bytes bound the local tail."
+      - "Pseudocode: remote.storage.enable true, local.retention.ms 10000, segment.ms 10000 (lab-sized; in production, hours and 1 GiB)."
+    review: |
+      retention.* says how long a record exists; local.retention.* says how long it stays on
+      the broker. Only closed segments move, so segment size and age set the granularity. Small
+      segments mean more objects and more metadata (and in production, more requests to pay
+      for), which is why real clusters use hours, not seconds.
+
+  - id: L18-3
+    type: exploration
+    title: Tiered versus diskless
+    points: 20
+    goal: |
+      Read the guide's section on diskless topics (KIP-1150) and object-storage-native systems,
+      and write in NOTES.md when you would choose tiered storage, diskless topics, or neither.
+    answer: ["L18-3 Comparison"]
+    review: |
+      Tiered storage keeps Kafka's replication and local tail: low latency, cheaper history.
+      Diskless designs (KIP-1150, WarpStream, AutoMQ, Confluent Freight) write directly to object
+      storage: no cross-zone replication traffic and stateless brokers, at the cost of hundreds
+      of milliseconds of latency. Latency-sensitive topics stay classic or tiered.
+
+  - id: L18-4
+    type: boss
+    title: Thirty days, one crash
+    points: 50
+    goal: |
+      Fix TODO(L18-4): game.events keeps 30 days, at most 30% stays local, and a broker crashes
+      while segments are being copied. No event may be lost.
+    predict: ["L18-4 Prediction"]
+    answer: ["L18-4 Retrospective"]
+    run:
+      kind: storage
+      topic_file: levels/L18-the-bottomless-log/topic.yaml
+      topic:
+        name: game.events
+      events: 90000
+      rate: 1000
+      seed: 184
+      settle: 60s
+      timeout: 900s
+    chaos:
+      - at: 30s
+        action: kill_brokers
+        brokers: [1]
+    slos:
+      - sli: retention_days
+        op: ">="
+        target: 30
+        unit: days
+        why: Data science replays 30 days.
+      - sli: local_ratio
+        op: "<="
+        target: 0.3
+        unit: ""
+        why: Broker disks hold only the recent past.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: A crash while copying must not lose the segment.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Nor duplicate it.
+    hints:
+      - "retention.ms is in milliseconds. What is 30 days?"
+      - "A broker that restarts finds its copied segments in the remote log metadata topic (__remote_log_metadata) and resumes; the new leader copies what the old one had not. Watch local_ratio after the crash: does settle time suffice?"
+      - "Pseudocode: retention.ms 2592000000, keep remote.storage.enable, local.retention.ms and segment.ms from L18-2."
+    review: |
+      Remote copies belong to the partition, not the broker: the leader copies, records the
+      segment in __remote_log_metadata, and only then deletes it locally. A crash before that
+      leaves the local copy, and the next leader copies it again. Retention then deletes from
+      remote storage, so the bill follows retention.ms, not the broker's disk.
+
+  - id: L18-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L18-5 Quiz 1", "L18-5 Quiz 2", "L18-5 Quiz 3"]
+    review: |
+      1. Only closed segments are copied; the active segment and the local retention window stay
+         on the broker. A consumer reading recent offsets never touches remote storage.
+      2. The first fetches of old data are slower (an object store read per chunk); brokers cache
+         chunks and indexes. Throughput for sequential replay stays high.
+      3. Tiered storage does not support compacted topics, and once enabled on a topic it is not
+         switched off casually; diskless topics change the latency trade-off instead.

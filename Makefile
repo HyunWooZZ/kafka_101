@@ -2,7 +2,7 @@ K3D_VERSION := v5.9.0
 DUCKDB_VERSION := v2.0.1
 DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status schema-registry lakehouse connect flink flink-sql monitoring security cruise-control duckdb build hooks
+.PHONY: tools up down status schema-registry lakehouse connect flink flink-sql monitoring security cruise-control tiered-storage duckdb build hooks
 
 ## tools: install k3d if missing, and the DuckDB CLI into bin/ for Act 3
 ## (kubectl comes with the dev container)
@@ -56,6 +56,10 @@ security:
 ## cruise-control: start Cruise Control for KafkaRebalance (restarts the brokers once)
 cruise-control:
 	scripts/cluster.sh start cruise-control
+
+## tiered-storage: give the brokers tiered storage in RustFS (restarts the brokers once)
+tiered-storage:
+	scripts/cluster.sh start tiered-storage
 
 ## duckdb: open DuckDB with the lab's Iceberg catalog attached as "lake"
 duckdb: bin/duckdb

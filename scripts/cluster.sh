@@ -97,7 +97,8 @@ start() {
     monitoring) start_monitoring ;;
     security) start_security ;;
     cruise-control) start_cruise_control ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control)" >&2; return 2 ;;
+    tiered-storage) start_tiered_storage ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage)" >&2; return 2 ;;
   esac
 }
 
@@ -259,6 +260,49 @@ start_cruise_control() {
   done
   kubectl -n "$NS" rollout status deployment/studio-cruise-control --timeout=300s
   echo "Cruise Control is ready (KafkaRebalance resources; broker 4 joins on localhost:30089)"
+}
+
+# start_tiered_storage gives the brokers tiered storage (KIP-405, Act 5):
+# an image with Aiven's S3 remote storage manager (k8s/kafka-tiered), the
+# bucket "tiered" in RustFS, and log cleanup checks every 10 s so that the
+# lab sees segments leave within a minute. Brokers restart once.
+start_tiered_storage() {
+  start_lakehouse
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
+    --aws-sigv4 "aws:amz:us-east-1:s3" --user "$S3_KEY:$S3_SECRET" http://localhost:30900/tiered)
+  [[ "$code" == 200 || "$code" == 409 ]] || { echo "creating bucket tiered: HTTP $code" >&2; return 1; }
+  local image
+  image=$(lab_image kafka-tiered 150)
+  # JSON Patch "add" replaces a member that exists, so this is safe to repeat.
+  kubectl -n "$NS" patch kafka studio --type=json -p '[
+    {"op": "add", "path": "/spec/kafka/image", "value": "'"$image"'"},
+    {"op": "add", "path": "/spec/kafka/tieredStorage", "value": {
+      "type": "custom",
+      "remoteStorageManager": {
+        "className": "io.aiven.kafka.tieredstorage.RemoteStorageManager",
+        "classPath": "/opt/kafka/plugins/tiered-storage/*",
+        "config": {
+          "storage.backend.class": "io.aiven.kafka.tieredstorage.storage.s3.S3Storage",
+          "storage.s3.endpoint.url": "http://rustfs:9000",
+          "storage.s3.bucket.name": "tiered",
+          "storage.s3.region": "us-east-1",
+          "storage.s3.path.style.access.enabled": "true",
+          "storage.aws.access.key.id": "'"$S3_KEY"'",
+          "storage.aws.secret.access.key": "'"$S3_SECRET"'",
+          "chunk.size": "4194304"
+        }
+      }
+    }},
+    {"op": "add", "path": "/spec/kafka/config/log.retention.check.interval.ms", "value": 10000},
+    {"op": "add", "path": "/spec/kafka/config/remote.log.manager.task.interval.ms", "value": 5000}
+  ]' >/dev/null
+  local gen
+  gen=$(kubectl -n "$NS" get kafka studio -o jsonpath='{.metadata.generation}')
+  echo "Waiting for the brokers to run with tiered storage (a few minutes the first time)..."
+  kubectl -n "$NS" wait kafka/studio --for=jsonpath='{.status.observedGeneration}'="$gen" --timeout=900s
+  kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
+  echo "Tiered storage is ready: closed segments of topics with remote.storage.enable=true go to RustFS bucket tiered"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

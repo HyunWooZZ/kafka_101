@@ -119,14 +119,14 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 - **L13 Guard the state** (Flink operations): checkpoints and savepoints, exactly-once sinks, backpressure, parallelism versus partitions, Flink to Iceberg upserts. 🔵 Nothing commits without checkpoints and a primary key; 🗺️ parallelism and backpressure; 💀 two TaskManager crashes with budgets for freshness and snapshots.
 - **L14 Strange players** (real-time detection): bots and payment abuse from generator v4, detected with Flink SQL, graded by precision and recall. 🔵 Bots by a threshold in the gap; 🗺️ what streaming storage such as Apache Fluss tries to solve; 💀 card testers mid-run, one alert per cheater within 20 s (hopping windows and deduplication).
 
-## Act 5 · Platform owner: operations (L15-L17 playable)
+## Act 5 · Platform owner: operations (L15-L18 playable)
 
 Book chapters 10-13.
 
 - **L15 Make it visible** (monitoring): KIP-714 client metrics, lag in time, Prometheus and Grafana. Alert rules must catch the incidents quest causes (three in 🔵, five in 💀), with the right incident label, within a minute, and never page falsely. The lab adds the Kafka Exporter, Prometheus, and Grafana.
 - **L16 Protect the neighbors** (security): SASL/SCRAM, ACLs, quotas as Strimzi KafkaUser resources. 🔵 Least privilege, checked by seven reads and writes; 🗺️ mTLS and OAuth/OIDC; 💀 a 100 MB backfill must stay within its 2 MB/s quota while live-ops keeps reading within a second.
 - **L17 Scaling out** (book ch. 12, Strimzi + Cruise Control): traffic triples and the studio adds a fourth broker, which joins empty. 🔵 A `KafkaRebalance` (add-brokers) gives it its share while the game writes, losing nothing; 🗺️ which broker settings change without a restart; 💀 scaling in: Strimzi refuses to remove a broker that still holds replicas, so empty it first (remove-brokers). Replication throttles and preferred leader election are covered in the guide and quiz.
-- **L18 Out of disk** (administration and object storage): retention, tiered storage (KIP-405); 🗺️ local disks versus tiered versus diskless (KIP-1150) for our traffic.
+- **L18 The bottomless log** (segments and object storage): tiered storage (KIP-405) into RustFS with Aiven's S3 plugin. 🔵 at most half of game.events may stay on broker disks and every event must replay from the beginning (segment rolls plus local retention, not lower retention); 🗺️ tiered versus diskless (KIP-1150) and object-storage-native systems; 💀 30-day retention, at most 30% local, and a broker crash while segments are copied.
 - **L19 The region is gone** (mirroring): MirrorMaker 2, offset translation, failing consumers over to a DR cluster.
 
 ## Final raid: Partition Studio's real-time platform (planned)
