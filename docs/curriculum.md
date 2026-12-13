@@ -119,7 +119,7 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 - **L13 Guard the state** (Flink operations): checkpoints and savepoints, exactly-once sinks, backpressure, parallelism versus partitions, Flink to Iceberg upserts. 🔵 Nothing commits without checkpoints and a primary key; 🗺️ parallelism and backpressure; 💀 two TaskManager crashes with budgets for freshness and snapshots.
 - **L14 Strange players** (real-time detection): bots and payment abuse from generator v4, detected with Flink SQL, graded by precision and recall. 🔵 Bots by a threshold in the gap; 🗺️ what streaming storage such as Apache Fluss tries to solve; 💀 card testers mid-run, one alert per cheater within 20 s (hopping windows and deduplication).
 
-## Act 5 · Platform owner: operations (L15-L18 playable)
+## Act 5 · Platform owner: operations (L15-L19 playable)
 
 Book chapters 10-13.
 
@@ -127,7 +127,7 @@ Book chapters 10-13.
 - **L16 Protect the neighbors** (security): SASL/SCRAM, ACLs, quotas as Strimzi KafkaUser resources. 🔵 Least privilege, checked by seven reads and writes; 🗺️ mTLS and OAuth/OIDC; 💀 a 100 MB backfill must stay within its 2 MB/s quota while live-ops keeps reading within a second.
 - **L17 Scaling out** (book ch. 12, Strimzi + Cruise Control): traffic triples and the studio adds a fourth broker, which joins empty. 🔵 A `KafkaRebalance` (add-brokers) gives it its share while the game writes, losing nothing; 🗺️ which broker settings change without a restart; 💀 scaling in: Strimzi refuses to remove a broker that still holds replicas, so empty it first (remove-brokers). Replication throttles and preferred leader election are covered in the guide and quiz.
 - **L18 The bottomless log** (segments and object storage): tiered storage (KIP-405) into RustFS with Aiven's S3 plugin. 🔵 at most half of game.events may stay on broker disks and every event must replay from the beginning (segment rolls plus local retention, not lower retention); 🗺️ tiered versus diskless (KIP-1150) and object-storage-native systems; 💀 30-day retention, at most 30% local, and a broker crash while segments are copied.
-- **L19 The region is gone** (mirroring): MirrorMaker 2, offset translation, failing consumers over to a DR cluster.
+- **L19 The region is gone** (book ch. 10): a second Strimzi cluster as DR and the learner's `KafkaMirrorMaker2`. 🔵 live-ops' topic must exist on DR under the same name with every event (IdentityReplicationPolicy); 🗺️ cluster linking, stretched clusters, active-active; 💀 live-ops fails over with the same group and resumes where it stopped: nothing skipped, at most 1,000 events reprocessed (checkpoint offset sync), with a leader crash during the game.
 
 ## Final raid: Partition Studio's real-time platform (planned)
 

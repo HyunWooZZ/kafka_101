@@ -1,0 +1,161 @@
+id: L19
+act: 5
+title: The Region Is Gone
+book: "Ch. 10 Cross-Cluster Data Mirroring"
+guide: docs/levels/L19-the-region-is-gone.md
+notes: NOTES.md
+needs: [dr]
+
+sla: |
+  Our promise if the studio's region disappears:
+  - Every event the game servers stored is on the DR cluster within half a minute (RPO 30 s).
+  - live-ops moves to the DR cluster with the same code, topic, and group, and carries on
+    where it stopped: nothing skipped, and at most 1,000 events processed twice.
+
+quests:
+  - id: L19-1
+    type: tutorial
+    title: Two clusters
+    points: 10
+    goal: |
+      Start the DR cluster (make dr), apply the starter MirrorMaker 2, and list the topics on both
+      clusters. Commands are in the guide.
+    predict: ["L19-1 Prediction"]
+    answer: ["L19-1 Observation"]
+    review: |
+      MirrorMaker 2 is a set of Kafka Connect connectors: MirrorSourceConnector copies records
+      and topic configs, MirrorCheckpointConnector translates consumer group offsets, and
+      MirrorHeartbeatConnector proves the link is alive. By default copies are renamed with the
+      source alias (studio.game.events), so two-way mirroring cannot loop.
+
+  - id: L19-2
+    type: mission
+    title: Same name on the other side
+    points: 30
+    goal: |
+      Fix TODO(L19-2) in levels/L19-the-region-is-gone/mirror.yaml: after the failover, live-ops'
+      topic exists on the DR cluster with every event in it.
+    predict: ["L19-2 Prediction"]
+    run:
+      kind: failover
+      mirror: levels/L19-the-region-is-gone/mirror.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          message.timestamp.type: LogAppendTime
+      group: live-ops
+      events: 20000
+      rate: 400
+      consume_rate: 1000
+      failover_after: 30s
+      seed: 191
+      timeout: 900s
+    slos:
+      - sli: completed
+        op: ">="
+        target: 1
+        unit: ""
+        why: live-ops must find its topic on the DR cluster.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA promises every stored event within 30 s.
+    hints:
+      - "Run it and read the list of the DR cluster's topics that quest prints. Who named that topic?"
+      - "MirrorMaker 2's replication.policy.class decides the copy's name: DefaultReplicationPolicy prefixes the source alias, IdentityReplicationPolicy keeps the name (fine for one-way mirroring)."
+      - "Pseudocode: replication.policy.class org.apache.kafka.connect.mirror.IdentityReplicationPolicy in the source and checkpoint connectors' config."
+    review: |
+      Identity naming makes failover transparent to clients, at the price of one-way mirroring
+      only (or careful filters): with two-way mirroring, a renaming policy is what stops records
+      from bouncing between clusters. Active-active setups keep the prefix and have consumers
+      subscribe to both topics.
+
+  - id: L19-3
+    type: exploration
+    title: Other ways across
+    points: 20
+    goal: |
+      Read the guide's section on cluster linking, stretched clusters, and active-active, and write
+      in NOTES.md which you would choose for the studio, and why.
+    answer: ["L19-3 Comparison"]
+    review: |
+      MirrorMaker 2 is asynchronous: RPO is seconds and offsets are translated. Byte-for-byte
+      replication (Confluent Cluster Linking, and Kafka's own KIP-1279 proposal) keeps offsets
+      identical. A cluster stretched over three zones or regions has RPO 0 but pays the latency
+      of acks=all across them. Active-active trades simplicity for availability.
+
+  - id: L19-4
+    type: boss
+    title: Carry on where you stopped
+    points: 50
+    goal: |
+      Fix TODO(L19-4): after the failover, live-ops resumes on the DR cluster where it stopped, with
+      nothing skipped and at most 1,000 events processed twice.
+    predict: ["L19-4 Prediction"]
+    answer: ["L19-4 Retrospective"]
+    run:
+      kind: failover
+      mirror: levels/L19-the-region-is-gone/mirror.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          message.timestamp.type: LogAppendTime
+      group: live-ops
+      events: 30000
+      rate: 500
+      consume_rate: 1000
+      failover_after: 30s
+      seed: 194
+      timeout: 900s
+    chaos:
+      - at: 20s
+        action: kill_leader
+    slos:
+      - sli: completed
+        op: ">="
+        target: 1
+        unit: ""
+        why: live-ops must find its topic on the DR cluster.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: The SLA promises every stored event within 30 s.
+      - sli: skipped_events
+        op: "<="
+        target: 0
+        unit: events
+        why: An event live-ops never processes is a player's purchase that never happened.
+      - sli: reprocessed_events
+        op: "<="
+        target: 1000
+        unit: events
+        why: Starting over means hours of duplicate work and duplicate notifications.
+    hints:
+      - "Describe the group live-ops on the DR cluster after a run (guide). Does it exist, and at which offsets?"
+      - "The checkpoint connector writes translated offsets to <source>.checkpoints.internal, and copies them into the target's consumer groups only with sync.group.offsets.enabled. It looks for new groups every refresh.groups.interval.seconds (default 10 minutes) and emits every 60 s."
+      - "Pseudocode: checkpoint connector: sync.group.offsets.enabled true, sync.group.offsets.interval.seconds 5, emit.checkpoints.interval.seconds 5, refresh.groups.interval.seconds 10."
+    review: |
+      Offsets differ between clusters, so MirrorMaker 2 records offset syncs (upstream to
+      downstream) and translates each group's committed offset. Translation is conservative: it
+      rounds back to the last sync, so a failover may reprocess a little but never skips. Consumers
+      must therefore be idempotent (Act 2), and the intervals bound how stale the offsets are.
+
+  - id: L19-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L19-5 Quiz 1", "L19-5 Quiz 2", "L19-5 Quiz 3"]
+    review: |
+      1. RPO is how much data you may lose (here, what MirrorMaker had not copied); RTO is how long
+         until service resumes (the failover decision, DNS or config changes, consumers moving).
+      2. Offsets are per cluster: the same record has different offsets after mirroring (gaps,
+         transaction markers, retention), so committed offsets must be translated.
+      3. Fail back: mirror DR to the studio cluster again (reverse direction), let it catch up, stop
+         producers, move consumers back the same way. Plan it before you need it.

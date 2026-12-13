@@ -1,0 +1,99 @@
+# L19 · The Region Is Gone
+
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 10, "Cross-Cluster Data Mirroring", then Strimzi's [MirrorMaker 2](https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str)
+> 🎯 Quests: L19-1 🟢 · L19-2 🔵 · L19-3 🗺️ · L19-4 💀 · L19-5 🧠
+> 📜 SLA and SLOs: see `quest show L19-2` and [how grading works](../slo.md)
+
+## The story
+
+A cloud region goes dark on a Saturday night, taking the studio cluster with it. The game servers in other regions can reconnect within minutes, but only if a copy of the data is waiting for them, and live-ops can resume only if it knows where it stopped.
+
+The studio gets a disaster recovery cluster in another region and a MirrorMaker 2 to keep it current. Your job is to make the failover boring.
+
+## The lab: the DR cluster
+
+`make dr` (quest starts it for this level) creates a second Kafka cluster, `dr`, managed by the same Strimzi operator:
+
+- one node, which is both controller and broker, with its data in memory;
+- `localhost:30192` from this machine, and `dr-kafka-bootstrap:9092` inside the cluster.
+
+MirrorMaker 2 is yours to deploy: `mirror.yaml` is a `KafkaMirrorMaker2` resource.
+
+quest's failover run goes like this:
+
+1. quest applies your file and waits for it.
+2. The game servers write `game.events` on the studio cluster, and quest's live-ops consumer (group `live-ops`) reads it and commits.
+3. The region disappears. quest stops everything on the studio cluster, waits 30 s, and removes MirrorMaker.
+4. live-ops starts on the DR cluster with the same topic and group.
+
+## Core ideas
+
+### 1. MirrorMaker 2 is Kafka Connect
+
+Three connectors run on a Connect cluster next to the target:
+
+- **MirrorSourceConnector** copies records, topic configs, and ACLs, and records **offset syncs** (an upstream offset matching a downstream offset).
+- **MirrorCheckpointConnector** translates consumer group offsets into `<source>.checkpoints.internal`, and optionally into the target's groups.
+- **MirrorHeartbeatConnector** emits heartbeats that prove the link works.
+
+### 2. Names
+
+`DefaultReplicationPolicy` names the copy `studio.game.events`, so that two-way mirroring cannot loop and consumers can tell copies apart. `IdentityReplicationPolicy` keeps `game.events`, which is simpler for one-way DR.
+
+### 3. Offsets are per cluster
+
+The same record can have a different offset on each cluster, because of retention, transaction markers, or mirroring starting late. Committed offsets must be translated, and translation rounds back to the last sync: a failover may reprocess, but never skips.
+
+## Quests
+
+### 🟢 L19-1 Two clusters
+
+```bash
+make dr
+kubectl -n kafka apply -f levels/L19-the-region-is-gone/mirror.yaml
+kubectl -n kafka wait kafkamirrormaker2/studio-to-dr --for=condition=Ready --timeout=300s
+kubectl -n kafka exec dr-node-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list | grep -v "^_"
+```
+
+### 🔵 L19-2 Same name on the other side
+
+Fix `mirror.yaml` so that live-ops finds `game.events` on the DR cluster, with every event in it.
+
+### 🗺️ L19-3 Other ways across
+
+- **Cluster linking** (Confluent) and KIP-1279 (a proposal for Apache Kafka) replicate the log byte for byte: offsets stay identical, so there is nothing to translate.
+- **Stretched clusters** span three zones or regions with `acks=all`: RPO 0, but every write pays the cross-region round trip, and the KRaft quorum must survive a region loss.
+- **Active-active** runs producers in both regions with two-way mirroring and prefixed topics. Consumers read both.
+
+### 💀 L19-4 Carry on where you stopped
+
+Now live-ops must resume where it stopped, while a broker leader crashes during the game. Check the group on the DR cluster after a run:
+
+```bash
+kubectl -n kafka exec dr-node-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group live-ops
+kubectl -n kafka exec dr-node-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic studio.checkpoints.internal --from-beginning --max-messages 5 \
+  --formatter org.apache.kafka.connect.mirror.formatters.CheckpointFormatter
+```
+
+### 🧠 L19-5 Interview prep
+
+Answer the quiz in `NOTES.md`, then read the next section.
+
+## Why this way? / Other options
+
+- **Why not copy `__consumer_offsets`?** Offsets on the source mean nothing on the target. Only translation makes them valid.
+- **Exactly-once mirroring:** MirrorMaker 2 can run with Connect's exactly-once source support (KIP-618), so the copy has no duplicates after a task restart.
+- **Clients and DNS:** failover also means pointing clients at the other cluster. A bootstrap DNS name you can switch, or client config from a service registry, keeps RTO short.
+
+## What changed since the book
+
+The book covers MirrorMaker 2 as new, alongside Confluent Replicator and uReplicator. Since then, operators like Strimzi deploy MirrorMaker 2 as one resource, offset translation was made conservative so that it never skips (Kafka 3.5), and byte-for-byte replication is becoming available outside Confluent.
+
+## Official docs
+
+- MirrorMaker 2 (geo-replication): <https://kafka.apache.org/documentation/#georeplication>
+- Strimzi KafkaMirrorMaker2: <https://strimzi.io/docs/operators/latest/configuring#type-KafkaMirrorMaker2-reference>
+- KIP-382 (MirrorMaker 2): <https://cwiki.apache.org/confluence/display/KAFKA/KIP-382%3A+MirrorMaker+2.0>
+- KIP-618 (exactly-once source connectors): <https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors>

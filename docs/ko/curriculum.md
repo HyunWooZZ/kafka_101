@@ -152,7 +152,7 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 
 ---
 
-## Act 5. 플랫폼 오너: 운영 · 📖 10~13장 (L15-L18 플레이 가능)
+## Act 5. 플랫폼 오너: 운영 · 📖 10~13장 (L15-L19 플레이 가능)
 
 ### L15. 보이게 하라 · 📖 13장 모니터링
 
@@ -191,8 +191,10 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 ### L19. 리전이 사라졌다 · 📖 10장 미러링
 
 - **퀘스트**
-  - 🔵 MirrorMaker 2로 DR 클러스터 구성, 오프셋 동기화
-  - 💀 원본 클러스터 전체 다운 → 컨슈머를 DR로 넘기고 유실·중복을 측정
+  - 🔵 KafkaMirrorMaker2로 DR 클러스터에 game.events를 같은 이름으로 복제 (IdentityReplicationPolicy). 페일오버 후 유실 0
+  - 🗺️ 클러스터 링킹, 스트레치 클러스터, 액티브-액티브 비교
+  - 💀 리전 소실 후 live-ops가 같은 그룹으로 DR에서 이어 읽는다. 건너뜀 0, 재처리 1,000건 이하 (체크포인트 오프셋 동기화). 게임 중 리더 브로커 크래시
+- **랩**: 두 번째 Strimzi 클러스터 `dr` (노드 1개, `localhost:30192`, `make dr`)
 
 ---
 
@@ -215,4 +217,4 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 | 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | Schema Registry |
 | 3 | v2: PostgreSQL 마스터 데이터 | RustFS, Lakekeeper, Kafka Connect |
 | 4 | v3 트래픽 곡선, v4 이상 행동 | Flink |
-| 5 | v3 | Prometheus, Grafana, Cruise Control (Strimzi), 브로커 1대 추가 |
+| 5 | v3 | Prometheus, Grafana, SCRAM·ACL·쿼터, Cruise Control (Strimzi), 브로커 1대 추가, Tiered Storage (RustFS), DR 클러스터 + MirrorMaker 2 |

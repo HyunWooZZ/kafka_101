@@ -1,0 +1,65 @@
+# The disaster recovery cluster for Act 5 (L19): a second Kafka cluster,
+# "dr", in another "region". One node does both roles and keeps its data
+# in memory (ephemeral): the lab needs a target for MirrorMaker 2, not a
+# second production cluster.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: node
+  labels:
+    strimzi.io/cluster: dr
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: ephemeral
+        sizeLimit: 2Gi
+        kraftMetadata: shared
+  resources:
+    requests:
+      memory: 640Mi
+      cpu: 100m
+    limits:
+      memory: 900Mi
+  jvmOptions:
+    -Xms: 320m
+    -Xmx: 320m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: dr
+spec:
+  kafka:
+    version: 4.3.2
+    metadataVersion: 4.3-IV0
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+      # Reached from the dev container on localhost:30192.
+      - name: external
+        port: 9094
+        type: nodeport
+        tls: false
+        configuration:
+          bootstrap:
+            nodePort: 30192
+          brokers:
+            - broker: 0
+              nodePort: 30193
+              advertisedHost: localhost
+              advertisedPort: 30193
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      group.initial.rebalance.delay.ms: 0
