@@ -25,8 +25,10 @@ spec:
           name: analytics
           patternType: prefix
         operations: [Read]
-  # A fair share: the brokers delay analytics' requests beyond these rates
-  # (bytes per second, per broker), so the backfill cannot crowd out others.
+  # A fair share: the brokers delay analytics' requests beyond these rates.
+  # Each broker enforces them on its own, and analytics.backfill's partitions
+  # lead on all three brokers: 2 MiB/s in total is 699050 bytes/s per broker
+  # (and 4 MiB/s of reads, 1398101).
   quotas:
-    producerByteRate: 2097152
-    consumerByteRate: 4194304
+    producerByteRate: 699050
+    consumerByteRate: 1398101
