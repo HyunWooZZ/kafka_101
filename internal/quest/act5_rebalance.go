@@ -235,19 +235,45 @@ func (r *Runner) brokerIDs(ctx context.Context) ([]int32, error) {
 // the broker still holds replicas: then the pool goes back to four.
 func (r *Runner) scaleDownFourth(ctx context.Context) bool {
 	r.printf("➖ Scaling the broker pool down to 3\n")
+	// Conditions carry second-resolution times; anything from this second
+	// on is Strimzi's answer to this scale-down, not to an earlier one.
+	asked := time.Now().Truncate(time.Second)
 	r.Cluster.kubectl(ctx, "patch", "kafkanodepool", "broker", "--type=merge", "-p", `{"spec":{"replicas":3}}`)
+	refused := ""
 	err := waitFor(ctx, 4*time.Minute, func() (bool, error) {
-		ids, err := r.brokerIDs(ctx)
-		return err == nil && len(ids) == 3, nil
+		if ids, err := r.brokerIDs(ctx); err == nil && len(ids) == 3 {
+			return true, nil
+		}
+		refused = r.scaleDownRefusal(ctx, asked)
+		return refused != "", nil
 	})
-	if err == nil {
+	if err == nil && refused == "" {
 		r.printf("✅ Broker %d is gone\n", newBroker)
 		return true
 	}
-	msg := r.kubectlOut(ctx, "get", "kafka", "studio", "-o", `jsonpath={.status.conditions[?(@.type=="Warning")].message}`)
+	msg := refused
+	if msg == "" {
+		msg = r.kubectlOut(ctx, "get", "kafka", "studio", "-o", `jsonpath={.status.conditions[?(@.type=="Warning")].message}`)
+	}
 	r.printf("❌ Broker %d is still there: %s\n", newBroker, orNone(msg))
 	r.Cluster.kubectl(ctx, "patch", "kafkanodepool", "broker", "--type=merge", "-p", `{"spec":{"replicas":4}}`)
 	return false
+}
+
+// scaleDownRefusal returns Strimzi's warning if it reverted a scale-down
+// at or after asked: it does so at once when the broker still has replicas.
+func (r *Runner) scaleDownRefusal(ctx context.Context, asked time.Time) string {
+	out := r.kubectlOut(ctx, "get", "kafka", "studio", "-o", `jsonpath={range .status.conditions[?(@.type=="Warning")]}{.lastTransitionTime}{"\t"}{.message}{"\n"}{end}`)
+	for _, line := range strings.Split(out, "\n") {
+		at, msg, ok := strings.Cut(line, "\t")
+		if !ok || !strings.Contains(msg, "Reverting scale-down") {
+			continue
+		}
+		if t, err := time.Parse(time.RFC3339, at); err == nil && !t.Before(asked) {
+			return msg
+		}
+	}
+	return ""
 }
 
 // resetToThreeBrokers empties and removes broker 4 if an earlier attempt
