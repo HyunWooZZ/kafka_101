@@ -163,7 +163,7 @@ quests:
     points: 60
     goal: |
       Your L14 detection SQL (levels/L14-strange-players/sql/detect.sql) through a longer night: abusers
-      surge, then the bots double.
+      surge, a broker leading partitions of game.events dies, then the bots double.
     predict: ["L20-3 Prediction"]
     run:
       kind: flink
@@ -187,6 +187,8 @@ quests:
       - at: 20s
         action: set_dials
         dials: {abuse_ratio: 0.01}
+      - at: 40s
+        action: kill_leader
       - at: 60s
         action: set_dials
         dials: {bot_ratio: 0.04}
@@ -207,7 +209,7 @@ quests:
         unit: s
         why: Moderators act while the match is still running.
     hints:
-      - "Replay L14-4 first: the same detection, with fewer events and one surge. What changes when twice as many bots play at once?"
+      - "Replay L14-4 first: the same detection, with fewer events, one surge, and no broker crash. What changes when twice as many bots play at once, and when a partition pauses for a leader election?"
       - "Thresholds that hold for a few cheaters must also hold for many: count per player and reason, and keep one alert per player and reason, not one per window."
       - "Pseudocode: keep L14's HOP windows and the ROW_NUMBER() deduplication; check that the thresholds do not depend on how many cheaters there are."
 

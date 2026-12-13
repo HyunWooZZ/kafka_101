@@ -43,7 +43,7 @@ Do the same for `event_type = 'purchase'`.
 
 ### 🔵 L14-2 Bots win too fast
 
-Fix `sql/detect.sql`. quest sends 40,000 events, about 2% of them from bots, and compares `alerts.players` with the bots that won at least five times.
+Fix `sql/detect.sql`. quest sends 40,000 events, about 2% of them from bots, and compares `alerts.players` with the bots that won at least five times within a minute.
 
 ### 🗺️ L14-3 Streaming storage
 

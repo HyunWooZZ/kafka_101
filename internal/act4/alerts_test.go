@@ -44,3 +44,24 @@ func TestGradeAlerts(t *testing.T) {
 		t.Fatalf("GradeAlerts = %+v", r)
 	}
 }
+
+// Five events spread over more than a minute are not evidence of anything;
+// two more make five within a minute (40, 60, 80, 81, 82 s).
+func TestTruthWindow(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	abuser := suspectID(t, sim.Abuser)
+	var rows []ledger.Row
+	for i := range 5 {
+		rows = append(rows, ledger.Row{Key: abuser, EventType: string(sim.Purchase), EventTime: t0.Add(time.Duration(i) * 20 * time.Second)})
+	}
+	arrived := func(r ledger.Row) time.Time { return r.EventTime }
+	if detectable, tooFew := Truth(rows, 5, arrived); len(detectable) != 0 || !tooFew[Suspect{abuser, sim.Abuser}] {
+		t.Fatalf("spread out: Truth = %v %v", detectable, tooFew)
+	}
+	for _, sec := range []int{81, 82} {
+		rows = append(rows, ledger.Row{Key: abuser, EventType: string(sim.Purchase), EventTime: t0.Add(time.Duration(sec) * time.Second)})
+	}
+	if detectable, _ := Truth(rows, 5, arrived); !detectable[Suspect{abuser, sim.Abuser}].Equal(t0.Add(82 * time.Second)) {
+		t.Fatalf("five within a minute: Truth = %v", detectable)
+	}
+}
