@@ -241,7 +241,9 @@ start_security() {
 }
 
 # start_cruise_control adds Cruise Control to the cluster (Act 5), sampling
-# load every 15 s so that proposals come within minutes, and gets broker 4
+# load every minute into one-minute windows (Cruise Control rejects a
+# sampling interval shorter than the metrics reporter's 60 s), so that
+# proposals come within minutes, and gets broker 4
 # ready to join: a node ID for the broker pool and an external NodePort
 # (30089). Brokers restart once, the first time, for its metrics reporter.
 start_cruise_control() {

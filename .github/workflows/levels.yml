@@ -175,3 +175,8 @@ jobs:
           kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments || true
           kubectl -n kafka logs studio-controller-3 --tail=300 | grep -iE 'unclean|elr|eligible|fenc' | tail -60 || true
           kubectl -n kafka logs deployment/schema-registry --tail=100 || true
+          # Act 5 components, when the level started them.
+          for d in studio-cruise-control studio-kafka-exporter prometheus studio-to-dr-mirrormaker2; do
+            kubectl -n kafka get deployment "$d" >/dev/null 2>&1 && kubectl -n kafka logs deployment/"$d" --tail=60 --all-containers || true
+          done
+          kubectl -n kafka get kafkarebalance,kafkamirrormaker2,kafkauser -o wide 2>/dev/null || true

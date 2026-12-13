@@ -8,6 +8,7 @@ package quest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"gopkg.in/yaml.v3"
 
@@ -208,7 +210,12 @@ func (r *Runner) resetMirror(ctx context.Context, run *Run) error {
 			}
 		}
 		if err == nil {
+			// A cluster without the group, or without any group yet (no
+			// __consumer_offsets on a fresh DR cluster), has nothing to delete.
 			_, err = adm.DeleteGroups(ctx, run.Group)
+			if errors.Is(err, kerr.GroupIDNotFound) || errors.Is(err, kerr.CoordinatorNotAvailable) {
+				err = nil
+			}
 		}
 		cl.Close()
 		if err != nil {

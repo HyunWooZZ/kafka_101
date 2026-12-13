@@ -1,7 +1,7 @@
 [
   {"op": "add", "path": "/spec/cruiseControl", "value": {
     "config": {
-      "metric.sampling.interval.ms": 15000,
+      "metric.sampling.interval.ms": 60000,
       "partition.metrics.window.ms": 60000,
       "num.partition.metrics.windows": 1,
       "min.samples.per.partition.metrics.window": 1,

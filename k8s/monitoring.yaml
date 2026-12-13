@@ -10,6 +10,21 @@
 # file there and reloads Prometheus (POST /-/reload). Copy one by hand:
 #   kubectl -n kafka exec -i deploy/prometheus -- sh -c 'cat > /etc/prometheus/rules/rules.yaml' < rules.yaml
 #   curl -X POST localhost:30990/-/reload
+# Strimzi runs the Kafka Exporter without a Service (it expects a
+# PodMonitor from the Prometheus Operator); this one gives Prometheus a
+# stable name for it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio-kafka-exporter
+spec:
+  selector:
+    strimzi.io/name: studio-kafka-exporter
+  ports:
+    - name: metrics
+      port: 9404
+      targetPort: 9404
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:

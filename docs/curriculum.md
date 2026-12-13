@@ -131,4 +131,4 @@ Book chapters 10-13.
 
 ## Final raid: Partition Studio's real-time platform (L20 playable)
 
-- **L20 The raid**: launch night, on the learner's own code. 💀 the L5 processor at 1.5× volume with a frozen instance, a crashed instance, and a leader's broker dying mid-transaction; 💀 the L8 consumer with poison, a flaky fraud service, and a broker crash; 💀 the L14 detection SQL through an abuse surge, a broker crash, and doubled bots; 💀 the L15 alert rules against all five incidents in a new order; 🗺️ an architecture document, an ADR, and a blameless postmortem.
+- **L20 The raid**: launch night, on the learner's own code. 💀 the L5 processor at 1.5× volume with a frozen instance, a crashed instance, and a leader's broker dying mid-transaction; 💀 the L8 consumer with poison, a flaky fraud service, and a broker crash; 💀 the L14 detection SQL through an abuse surge and then doubled bots; 💀 the L15 alert rules against all five incidents in a new order; 🗺️ an architecture document, an ADR, and a blameless postmortem.
