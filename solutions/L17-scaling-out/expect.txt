@@ -1,5 +1,8 @@
 # variant      quest   want
+# Ordered so each run starts with the brokers the previous one left: after
+# a starter L17-2 broker 4 is in, L17-4 needs it in, and a final L17-4
+# takes it out for the final L17-2. No reset rebalance in between.
 starter        L17-2   fail
-final          L17-2   pass
 starter        L17-4   fail
 final          L17-4   pass
+final          L17-2   pass
