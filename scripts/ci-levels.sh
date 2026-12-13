@@ -8,8 +8,11 @@
 #                                                 paths (one per line); for tests
 #
 # Rules for a changed file:
-#   levels/<L>/... or docs/levels/<L>.md     verify level L
-#   other docs, *.md, mkdocs.yml, the docs   nothing (the docs workflow builds them)
+#   levels/<L>/...                           verify level L
+#   docs (level guides too), *.md,           nothing (the docs workflow builds them;
+#   mkdocs.yml, the docs workflow             a guide's text changes no grading, and
+#                                             CI's guide smoke tests live in the
+#                                             workflow, not in the guides)
 #   workflow, .devcontainer/, LICENSE,
 #   contribution checks and their hooks,
 #   this script, its test, ci-plan.sh         nothing (the plan job runs this
@@ -85,8 +88,6 @@ classify() {
         case "$l" in
           L5-exactly-once | L8-poison-pill | L14-strange-players | L15-make-it-visible) picked+=(L20-the-raid) ;;
         esac ;;
-      docs/levels/*.md)
-        l="${f#docs/levels/}"; picked+=("${l%.md}") ;;
       docs/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
         ;;
       .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)

@@ -27,16 +27,16 @@ expect() {
   fi
 }
 
-# One level: its directory or its guide.
+# One level: its directory.
 expect "a level's code"       '["L3-the-dashboard-lies"]' levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java
 expect "code the raid replays" '["L20-the-raid","L8-poison-pill"]' levels/L8-poison-pill/consumer/src/main/java/consumer/LiveOpsConsumer.java
-expect "a level's guide"      '["L5-exactly-once"]'       docs/levels/L5-exactly-once.md
-expect "two levels and docs"  '["L2-event-night","L4-the-payment-topic"]' \
+expect "a level and docs"     '["L2-event-night"]' \
   docs/slo.md levels/L2-event-night/NOTES.md docs/levels/L4-the-payment-topic.md
 expect "a deleted level"      '[]' levels/L9-gone/level.yaml
 
 # Nothing: docs, contribution checks, this script.
 expect "docs and markdown"    '[]' docs/slo.md docs/ko/design.md README.md CONTRIBUTING.md mkdocs.yml
+expect "level guides"         '[]' docs/levels/L5-exactly-once.md docs/levels/L20-the-raid.md
 expect "docs workflow"        '[]' .github/workflows/docs.yml
 expect "dev container"        '[]' .devcontainer/devcontainer.json
 expect "contribution checks"  '[]' .github/workflows/conventions.yml .github/pull_request_template.md \
