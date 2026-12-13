@@ -7,7 +7,8 @@
       "min.samples.per.partition.metrics.window": 1,
       "broker.metrics.window.ms": 60000,
       "num.broker.metrics.windows": 1,
-      "min.samples.per.broker.metrics.window": 1
+      "min.samples.per.broker.metrics.window": 1,
+      "min.valid.partition.ratio": 0.5
     },
     "resources": {"requests": {"memory": "512Mi", "cpu": "100m"}, "limits": {"memory": "768Mi"}}
   }},

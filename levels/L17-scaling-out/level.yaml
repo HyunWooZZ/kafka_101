@@ -11,7 +11,7 @@ sla: |
   - No event is lost or duplicated while replicas move.
   - A new broker takes its share of the load: at least 15% of all replicas.
   - A broker the studio no longer needs can be removed the same day: the move finishes
-    within 10 minutes and the broker leaves the cluster.
+    within 15 minutes and the broker leaves the cluster.
 
 quests:
   - id: L17-1
@@ -42,7 +42,7 @@ quests:
       kind: rebalance
       rebalance: levels/L17-scaling-out/rebalance/add-broker.yaml
       brokers: 4
-      rebalance_timeout: 600s
+      rebalance_timeout: 900s
       topic:
         name: game.events
         partitions: 12
@@ -52,7 +52,7 @@ quests:
       events: 1
       rate: 300
       seed: 171
-      timeout: 1200s
+      timeout: 1800s
     slos:
       - sli: new_broker_share
         op: ">="
@@ -71,9 +71,9 @@ quests:
         why: Nor write one twice.
       - sli: rebalance_seconds
         op: "<="
-        target: 600
+        target: 900
         unit: s
-        why: The move must finish the same day, here within 10 minutes.
+        why: The move must finish the same day, here within 15 minutes.
     hints:
       - "Describe a few topics after the run: which brokers hold replicas? Goals decide what Cruise Control optimizes, and leadership can only move between existing replicas."
       - "KafkaRebalance has modes: full (rebalance everything), add-brokers (move replicas onto new brokers only), remove-brokers (move them off). https://strimzi.io/docs/operators/latest/deploying#con-optimization-proposals-modes-str"
@@ -111,7 +111,7 @@ quests:
       kind: rebalance
       rebalance: levels/L17-scaling-out/rebalance/remove-broker.yaml
       brokers: 3
-      rebalance_timeout: 600s
+      rebalance_timeout: 900s
       topic:
         name: game.events
         partitions: 12
@@ -121,7 +121,7 @@ quests:
       events: 1
       rate: 300
       seed: 174
-      timeout: 1200s
+      timeout: 1800s
     slos:
       - sli: broker_removed
         op: ">="
@@ -140,9 +140,9 @@ quests:
         why: Nor write one twice.
       - sli: rebalance_seconds
         op: "<="
-        target: 600
+        target: 900
         unit: s
-        why: The move must finish within 10 minutes.
+        why: The move must finish within 15 minutes.
     hints:
       - "Read the Kafka resource's status after the scale-down fails: Strimzi says why it kept the broker."
       - "Strimzi refuses to scale down a broker that still has partition replicas. Cruise Control has a mode that moves every replica off the brokers you name."

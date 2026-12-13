@@ -184,9 +184,10 @@ func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.
 		case "NotReady", "Stopped":
 			msg := r.kubectlOut(ctx, "get", "kafkarebalance", name, "-o", "jsonpath={.status.conditions[*].message}")
 			// Cruise Control refreshes its cluster metadata about once a
-			// minute, so a broker that just joined is unknown to it for a
-			// while: ask for a new proposal until it knows the broker.
-			if state == "NotReady" && strings.Contains(msg, "brokers specified don't exist") {
+			// minute, and Strimzi adds a new broker to its capacity file a
+			// while after the broker joins: until both happened, it does
+			// not know the broker. Ask for a new proposal until it does.
+			if state == "NotReady" && (strings.Contains(msg, "brokers specified don't exist") || strings.Contains(msg, "BrokerCapacityInfo")) {
 				r.printf("   Cruise Control does not know the new broker yet; asking again in 15 s\n")
 				time.Sleep(15 * time.Second)
 				r.Cluster.kubectl(ctx, "annotate", "kafkarebalance", name, "strimzi.io/rebalance=refresh", "--overwrite")
