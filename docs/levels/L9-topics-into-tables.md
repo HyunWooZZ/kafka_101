@@ -72,6 +72,18 @@ Same file, harder run: quest kills the Connect pod 8 seconds in, and the game se
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+A connector is a `KafkaConnector` resource: Strimzi applies its `spec.config` to Kafka Connect. Next to the status commands above, see the configuration Connect actually runs with (Strimzi's and the defaults filled in):
+
+```bash
+kubectl -n kafka get kafkaconnector
+curl -s http://localhost:30083/connectors/game-events-sink/config | jq .
+curl -s http://localhost:30083/connector-plugins | jq '.[].class'
+```
+
+To change a setting, edit the file and `kubectl -n kafka apply -f` it: Strimzi updates the connector. A change made through the REST API directly is overwritten by the resource at the next reconciliation. `spec.state: paused` pauses it, and `strimzi.io/restart` (an annotation) restarts it.
+
 ## Why this way? / Other options
 
 - **Why Kafka Connect and not a consumer you write?** Connect gives you offset management, scaling by tasks, restarts, and a large catalog of tested sinks. You still need to understand the commit protocol, as L9-3 shows.

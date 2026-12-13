@@ -82,6 +82,17 @@ One instance freezes for 15 seconds, long enough for the group to move its parti
 
 Three questions in `NOTES.md`.
 
+## Inspect and change settings
+
+Producer settings live in its `Properties`; the Java client logs them at startup (`ProducerConfig values:`), including the ones it changed for you, such as idempotence. Beyond L5-1's `list`, one transactional ID can be inspected while your processor runs:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh --bootstrap-server localhost:9092 describe --transactional-id <id>
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh --bootstrap-server localhost:9092 find-hanging --broker-id 0
+```
+
+`describe` shows the producer epoch, which grows each time a new instance takes over the transactional ID (and fences the old one). `find-hanging` lists transactions that stay open, which hold back every `read_committed` consumer of their partitions.
+
 ## Why this way? / Other options
 
 **What we chose:** a transactional consume-transform-produce loop (`beginTransaction`, `send`, `sendOffsetsToTransaction` with the consumer's group metadata, `commitTransaction`), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.

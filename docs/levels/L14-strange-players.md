@@ -57,6 +57,21 @@ Twenty seconds in, abusers start buying. The SLA now wants every cheater once, w
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Your detection runs as one Flink job. In `make flink-sql`, `SHOW CREATE TABLE game_events;` and `SHOW CREATE TABLE alerts;` show the options quest's runs use, and `EXPLAIN` before a query shows how Flink will run it (windows, state, exchanges):
+
+```sql
+EXPLAIN SELECT player_id, COUNT(*) FROM game_events GROUP BY player_id;
+```
+
+The alerts land in `alerts.players`. Read them as trust and safety would:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic alerts.players --from-beginning --max-messages 10 --property print.timestamp=true
+```
+
 ## Why this way? / Other options
 
 - **Over-aggregations** (`COUNT(*) OVER (PARTITION BY player_id ORDER BY event_time RANGE BETWEEN INTERVAL '1' MINUTE PRECEDING AND CURRENT ROW)`) evaluate the rule on every event, which is the lowest delay at the cost of per-key state.

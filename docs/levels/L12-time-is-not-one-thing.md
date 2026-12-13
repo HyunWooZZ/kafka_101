@@ -81,6 +81,20 @@ Ten seconds in, one event in ten arrives up to 30 seconds late. The SLA still wa
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Flink has three layers of settings. In `make flink-sql`:
+
+```sql
+SET;                                                   -- the session's settings
+SET 'parallelism.default' = '2';                       -- applies to statements submitted after it
+RESET 'parallelism.default';
+SHOW CREATE TABLE game_events;                          -- a table's connector and format options
+ALTER TABLE game_events SET ('<option>' = '<value>');   -- change one option of a table
+```
+
+The cluster's own configuration (memory, checkpoint storage) is read-only here. See it with `curl -s http://localhost:30881/jobmanager/config | jq .`, and running jobs with `curl -s http://localhost:30881/jobs/overview | jq .`. A running job keeps the settings it started with: change them, then submit it again (from a savepoint to keep its state).
+
 ## Why this way? / Other options
 
 - **Why Flink and not Kafka Streams?** Both are good; the curriculum uses Flink for SQL, connectors beyond Kafka (Iceberg in L13), and a cluster model that matches how platform teams run stream processing in 2026. L12-3 keeps Kafka Streams in view.

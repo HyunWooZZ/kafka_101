@@ -91,6 +91,21 @@ Write **L1-2 Prediction**, then run `quest check L1-2`. The first run fills `gam
 
 Three questions in `NOTES.md`.
 
+## Inspect and change settings
+
+Every topic has settings (retention, cleanup policy, segment size, and more). Most have a broker-wide default; a topic overrides it only when you set it. Try them on a scratch topic:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic l1.scratch --partitions 3
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name l1.scratch --describe --all | head -20
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name l1.scratch --alter --add-config retention.ms=3600000
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name l1.scratch --describe        # only the overrides
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name l1.scratch --alter --delete-config retention.ms
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic l1.scratch
+```
+
+`--describe --all` shows every setting with its source (`DEFAULT_CONFIG`, `STATIC_BROKER_CONFIG`, `DYNAMIC_TOPIC_CONFIG`). The partition count is not a config: it changes with `kafka-topics.sh --alter --partitions`, and only upward.
+
 ## Why this way? / Other options
 
 | Choice | What you get | What it costs |

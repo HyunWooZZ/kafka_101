@@ -130,6 +130,17 @@ Watch out: with KIP-848 the session timeout is a **broker** setting (`group.cons
 
 Three questions in `NOTES.md`.
 
+## Inspect and change settings
+
+A consumer's settings live in its `Properties`. At startup the Java client logs every value it uses (look for `ConsumerConfig values:` in your instances' output), so that is where to check what you set. The group's state lives on the brokers:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group dashboard --members --verbose
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name dashboard --describe --all
+```
+
+With the consumer protocol (KIP-848), some timeouts are group settings on the broker rather than client settings, and the last command shows them. Committed offsets change only while the group is empty: `kafka-consumer-groups.sh --reset-offsets --group <group> --topic <topic> --to-earliest --dry-run` previews a reset (`--execute` applies it).
+
 ## Why this way? / Other options
 
 **What we chose:** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing (rebalances happen only inside `poll()`, so partitions cannot move away while a poll's records are being processed), and static membership.

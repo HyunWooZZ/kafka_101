@@ -81,6 +81,18 @@ kubectl -n kafka exec dr-node-0 -- bin/kafka-console-consumer.sh --bootstrap-ser
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+MirrorMaker 2 runs as connectors on its own Connect cluster. Strimzi reports their state in the resource's status:
+
+```bash
+kubectl -n kafka get kafkamirrormaker2 studio-to-dr -o jsonpath='{.status.connectors}' | jq '.[] | {name, state: .connector.state}'
+kubectl -n kafka get kafkamirrormaker2 studio-to-dr -o jsonpath='{.status.conditions}' | jq .
+kubectl -n kafka exec dr-node-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
+Change connector settings in `mirror.yaml` and apply it: Strimzi updates the connectors. The source connector's settings go under `mirrors[].sourceConnector.config`, the checkpoint connector's under `checkpointConnector.config`. A setting in the wrong one is accepted and ignored, so check the [MirrorMaker 2 configs](https://kafka.apache.org/documentation/#mirrormakerconfigs) for which connector reads it.
+
 ## Why this way? / Other options
 
 - **Why not copy `__consumer_offsets`?** Offsets on the source mean nothing on the target. Only translation makes them valid.

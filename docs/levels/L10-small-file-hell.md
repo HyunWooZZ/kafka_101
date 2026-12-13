@@ -80,6 +80,19 @@ Same job, harder traffic: 10 seconds in, a third of the events start coming from
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Iceberg tables carry their own settings (target file size, metadata retention, commit retries). Read them with Spark (the `spark-sql` command above, with `-e` replaced):
+
+```sql
+SHOW TBLPROPERTIES lake.studio.game_events;
+SELECT committed_at, operation, summary['added-data-files'] FROM lake.studio.game_events.snapshots ORDER BY committed_at DESC LIMIT 5;
+ALTER TABLE lake.studio.game_events SET TBLPROPERTIES ('<property>' = '<value>');
+ALTER TABLE lake.studio.game_events UNSET TBLPROPERTIES ('<property>');
+```
+
+Your maintenance job takes its catalog, warehouse, and table on the command line (`-catalog`, `-warehouse`, `-table`); everything else it decides in code. The [table properties](https://iceberg.apache.org/docs/latest/configuration/) page lists what a table can set.
+
 ## Why this way? / Other options
 
 - **Why not just commit less often?** Freshness is the reason the table exists. Commit as often as the SLA needs and compact behind it; that is the standard lakehouse pattern.

@@ -72,6 +72,20 @@ FROM pg_replication_slots;
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Debezium's side has state in two places, the connectors and PostgreSQL:
+
+```bash
+kubectl -n kafka get kafkaconnector
+curl -s http://localhost:30083/connectors/players-source/status | jq '.connector.state, [.tasks[].state]'
+curl -s http://localhost:30083/connectors/players-source/config | jq .
+kubectl -n kafka exec deploy/postgres -- psql -U studio -d studio -c "SELECT slot_name, active, confirmed_flush_lsn FROM pg_replication_slots"
+kubectl -n kafka exec deploy/postgres -- psql -U studio -d studio -c "SELECT pubname, puballtables FROM pg_publication"
+```
+
+Change a connector by editing its file and applying it (`kubectl -n kafka apply -f`); Strimzi updates it in place. A replication slot outlives its connector: one nobody reads keeps WAL on the database's disk, which is why quest removes connectors between attempts.
+
 ## Why this way? / Other options
 
 - **Why not poll with `updated_at`?** Polling misses deletes and intermediate versions, depends on every writer, and loads the database. The WAL already has everything.

@@ -96,6 +96,19 @@ Three consumer instances keep `player_stats` and `player_platform`. Five seconds
 
 Three questions in `NOTES.md`.
 
+## Inspect and change settings
+
+The registry's state is plain REST, at `localhost:30081`:
+
+```bash
+curl -s http://localhost:30081/subjects | jq .
+curl -s http://localhost:30081/subjects/game.events-value/versions | jq .
+curl -s http://localhost:30081/subjects/game.events-value/versions/latest | jq '.id, .version'
+curl -s http://localhost:30081/schemas/ids/1 | jq -r .schema | jq .
+```
+
+The serializer's own settings (`auto.register.schemas`, `use.latest.version`, the subject name strategy) go in the producer's `Properties`, and the client logs them at startup (`KafkaAvroSerializerConfig values:`). Compatibility, the registry's per-subject rule, is L7's topic.
+
 ## Why this way? / Other options
 
 **What we chose:** Avro with Confluent Schema Registry, TopicNameStrategy, producers registering at startup, and consumers caching writer schemas by ID and resolving them into their own reader schema. A consumer that cannot fetch a schema waits and retries instead of skipping the record or exiting.
