@@ -61,12 +61,12 @@ replay() {
   awk '$3 == "failure" {print $1}' <<<"$res"
   for commit in $(awk '$3 == "success" {print $2}' <<<"$res" | sort -u); do
     "$levels" "$commit" HEAD 2>/dev/null | jq -r '.[]' | while read -r level; do
-      grep -qxF "$level $commit success" <<<"$res" && echo "$level"
+      if grep -qxF "$level $commit success" <<<"$res"; then echo "$level"; fi
     done
   done
   # Levels with no result at all: whatever the pull request changes.
   "$levels" "$2" HEAD 2>/dev/null | jq -r '.[]' | while read -r level; do
-    awk -v l="$level" '$1 == l {found = 1} END {exit !found}' <<<"$res" || echo "$level"
+    if ! awk -v l="$level" '$1 == l {found = 1} END {exit !found}' <<<"$res"; then echo "$level"; fi
   done
 }
 
