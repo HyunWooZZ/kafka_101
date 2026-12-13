@@ -152,7 +152,7 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 
 ---
 
-## Act 5. 플랫폼 오너: 운영 · 📖 10~13장 (L15-L19 플레이 가능)
+## Act 5. 플랫폼 오너: 운영 · 📖 10~13장 ✅ 플레이 가능
 
 ### L15. 보이게 하라 · 📖 13장 모니터링
 
@@ -198,9 +198,9 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
 
 ---
 
-## 최종 레이드: Partition Studio 실시간 플랫폼
+## 최종 레이드: Partition Studio 실시간 플랫폼 ✅ 플레이 가능
 
-L20으로 플레이 가능. 새 스타터 코드 없이 학습자가 앞 레벨에서 직접 만든 코드를 시즌 런칭 밤의 트래픽과 동시다발 장애 속에서 다시 돌린다.
+새 스타터 코드 없이 학습자가 앞 레벨에서 직접 만든 코드를 시즌 런칭 밤의 트래픽과 동시다발 장애 속에서 다시 돌린다.
 
 - 💀 L20-1: L5 프로세서. 1.5배 물량, 인스턴스 정지·크래시, 트랜잭션 도중 리더 브로커 사망. 유실·중복 0
 - 💀 L20-2: L8 컨슈머. 포이즌, 불안정한 사기 탐지 서비스, 인스턴스 크래시, 브로커 크래시. 파티션 정체 25초 이하 (크래시한 브로커가 그룹 코디네이터면 커밋이 새 코디네이터를 기다린다)
@@ -216,7 +216,7 @@ L20으로 플레이 가능. 새 스타터 코드 없이 학습자가 앞 레벨�
 | Act | 필요한 생성기 | 추가 구성 요소 |
 |---|---|---|
 | 1 | v0 (완료) | Kafka, PostgreSQL |
-| 2 | v1: Avro / Protobuf + Schema Registry, 스키마 v1~v3 | Schema Registry |
-| 3 | v2: PostgreSQL 마스터 데이터 | RustFS, Lakekeeper, Kafka Connect |
-| 4 | v3 트래픽 곡선, v4 이상 행동 | Flink |
-| 5 | v3 | Prometheus, Grafana, SCRAM·ACL·쿼터, Cruise Control (Strimzi), 브로커 1대 추가, Tiered Storage (RustFS), DR 클러스터 + MirrorMaker 2 |
+| 2 | v1: Avro + Schema Registry, 스키마 v1~v3 (완료) | Schema Registry |
+| 3 | v2: PostgreSQL 마스터 데이터 (완료, L11의 players 테이블) | RustFS, Lakekeeper, Kafka Connect |
+| 4 | v4 이상 행동 (완료, L14의 봇·어뷰저). v3 트래픽 곡선은 따로 만들지 않고, 퀘스트 중간에 `set_dials`로 rate와 비율을 바꾼다 | Flink |
+| 5 | 추가 없음 | Prometheus, Grafana, SCRAM·ACL·쿼터, Cruise Control (Strimzi), 브로커 1대 추가, Tiered Storage (RustFS), DR 클러스터 + MirrorMaker 2 |

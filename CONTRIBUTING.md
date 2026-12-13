@@ -4,7 +4,7 @@ This page is for people who build Kafka Quest. Learners do not need it: commit y
 
 ## Pull requests
 
-`main` accepts squash merges only. Each pull request becomes one commit on `main`, with the pull request's title as its subject and its description as its body, so those two are what the history keeps.
+`main` takes squash merges by default: the pull request becomes one commit, with its title as the subject and its description as the body, so those two are what the history keeps. A pull request that bundles several finished items, one commit each (for example a stack of levels), is rebase-merged instead, so `main` keeps one commit per item. Then every commit in it needs a conventional title, and the fix commits CI needed land on `main` too.
 
 **Title**: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), checked by the `conventions` workflow:
 
@@ -26,7 +26,7 @@ This page is for people who build Kafka Quest. Learners do not need it: commit y
   | `chore` | tooling, dependencies, repository settings |
   | `revert` | undoing an earlier change |
 
-- **scope** (optional): where. A level (`L1` … `L19`), or one of `quest`, `referee`, `sim`, `gen`, `cluster`, `studio`, `solutions`, `docs`, `curriculum`, `ci`, `devcontainer`.
+- **scope** (optional): where. A level (`L1` … `L20`), an act's shared code (`act3` … `act5`), or one of `quest`, `referee`, `sim`, `gen`, `cluster`, `lab`, `studio`, `solutions`, `docs`, `curriculum`, `ci`, `devcontainer`.
 - **summary**: imperative mood ("add", not "added"), no trailing period, the whole title within 72 characters.
 - **Breaking change**: add `!` after the type or scope, for example `feat(cluster)!: run a dedicated KRaft controller`, when learners must do something (such as `make down && make up`), and say what in the description.
 
@@ -41,15 +41,15 @@ docs(curriculum): plan scaling out in Act 5
 
 **Description**: fill in the template (Summary, Why, Checked, Follow-ups). The workflow requires a Summary.
 
-**Branches**: name them `<type>/<short-topic>`, for example `feat/l3-partitions`. Branch from the latest `main`, and do not stack pull requests on other open branches: a squash merge gives the commits new identities, and a stacked branch would carry the old ones along. Merged branches are deleted automatically.
+**Branches**: name them `<type>/<short-topic>`, for example `feat/l3-partitions`. Branch from the latest `main`, and do not stack pull requests on other open branches: a squash merge gives the commits new identities, and a stacked branch would carry the old ones along. When several items are ready together, put them on one branch, one commit each, and open one pull request: CI then plays them once instead of once per pull request. Merged branches are deleted automatically.
 
-**Keeping up with `main`: rebase, never merge.** When `main` moves, rebase your branch onto it (`git fetch && git rebase origin/main`, then `git push --force-with-lease`), or use *Update branch → Update with rebase* on the pull request. No merge commits on branches: together with squash merges, both your branch and `main` stay linear. The "Rebase and merge" button stays off on purpose: it copies every commit of a pull request onto `main` with new identities, so every commit would need a conventional title and branches based on it would carry duplicates.
+**Keeping up with `main`: rebase, never merge.** When `main` moves, rebase your branch onto it (`git fetch && git rebase origin/main`, then `git push --force-with-lease`), or use *Update branch → Update with rebase* on the pull request. No merge commits on branches: together with squash and rebase merges, both your branch and `main` stay linear. "Rebase and merge" copies every commit of a pull request onto `main` with new identities, so use it only for the bundled pull requests above, and rebase other open branches onto `main` afterwards.
 
-**Reference solutions**: `solutions` always matches `main`. If your pull request changes a level and its solution, push the solution to `solutions-pr/<your branch>` (for example `solutions-pr/feat/l3-partitions`, branched from `solutions`). CI uses it for your pull request only, and the `solutions-pr` workflow merges it into `solutions` when your pull request merges. Never push level-specific changes straight to `solutions` while they are not on `main`: every other open pull request would test against them.
+**Reference solutions**: `solutions` always matches `main`. If your pull request changes a level and its solution, push the solution to `solutions-pr/<your branch>` (for example `solutions-pr/feat/l3-partitions`, branched from `solutions`). CI uses it for your pull request only, and the `solutions-pr` workflow merges it into `solutions` when your pull request merges. Never push level-specific changes straight to `solutions` while they are not on `main`: every other open pull request would test against them. Do not push `solutions` by hand after a merge either: the workflow does it, and a hand push races it (the workflow's push is then rejected).
 
 ## Commits
 
-Commits inside a pull request disappear into the squash, so their messages are free. Use the same convention anyway if you can; it makes the squash message easy to write.
+Commits inside a squash-merged pull request disappear into the squash, so their messages are free. Use the same convention anyway: it makes the squash message easy to write, and a pull request that ends up rebase-merged needs it on every commit.
 
 The `solutions` branch has no pull requests, so its commits are the history: use the convention there, usually with the level as scope (`fix(L3): rebuild the pgx batch on each retry`).
 
@@ -63,7 +63,18 @@ To check a title by hand: `scripts/check-title.sh "feat(L3): ..."`. To remove th
 
 ## CI
 
-The `levels` workflow plays only the levels a change can affect; `scripts/ci-levels.sh` holds the rules (a level's files play that level, docs play nothing, code one act owns plays that act's levels, other shared code plays every level). Code only one act uses goes in an `actN/` directory or an `actN_*.go` file, so changes to it skip the other acts. `scripts/ci-plan.sh` adds two shortcuts: a later push to a pull request plays only what changed since the previous push if that run passed, and a squash merge that already passed on its pull request plays nothing on `main`. When you change a rule, add a case to `scripts/ci-levels_test.sh`, which the `test` job runs. Changes to these two scripts alone play no level.
+The `levels` workflow plays only the levels a change can affect; `scripts/ci-levels.sh` holds the rules (a level's files play that level, docs play nothing, code one act owns plays that act's levels, other shared code plays every level). Code only one act uses goes in an `actN/` directory or an `actN_*.go` file, so changes to it skip the other acts. The raid (L20) replays L5, L8, L14, and L15's code, so changes to those levels play L20 too.
+
+`scripts/ci-plan.sh` decides what a run plays from earlier runs:
+
+- **A later push to a pull request whose previous run passed** plays only what changed since that push.
+- **A later push after a run that failed or was cancelled** decides per level, from each level's newest finished result on the pull request. It plays a level that failed, a level that passed on a commit whose later changes affect it, and a level that never finished but is affected by the pull request. A cancelled job is no result: the run before decides for that level. So fixing two failed levels replays those two and what the fix touches, not everything.
+- **A merge to `main` whose tree already passed on its pull request** plays nothing.
+- **A first push, force push, or rebase** plays everything the pull request changes against its base.
+
+When you change a rule, add a case to `scripts/ci-levels_test.sh`, which the `test` job runs. Changes to these two scripts alone play no level.
+
+A transient failure (a 504 or 429 while downloading tools) needs no commit: once the run has finished, rerun its failed jobs (`gh run rerun <run> --failed`).
 
 ## Levels
 

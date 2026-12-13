@@ -5,7 +5,7 @@ Learn Apache Kafka by keeping a game studio's event pipeline alive.
 You join **Partition Studio** as the on-call data engineer. Game servers emit a steady stream of events: logins, matches, purchases. Your code ships, consumes, and transforms them through Kafka while the game injects real failures: brokers crash or freeze, consumer pods die, instances stall and wake up as zombies. A referee compares what the game produced with what your pipeline delivered, and grades you against explicit [SLAs and SLOs](slo.md).
 
 - **The book, then today's practice.** Levels follow *Kafka: The Definitive Guide* (2nd ed.) chapter by chapter, and each one adds what changed since the book.
-- **You write the code, without AI.** Starter code with `TODO`s that ask questions, and hints that point to concepts and official docs, never to answers.
+- **You write the code, without AI.** Starter code in Java (and SQL, YAML, and Kubernetes resources in later Acts) with `TODO`s that ask questions, and hints that point to concepts and official docs, never to answers.
 - **Real failures on a real cluster.** Kafka runs on Kubernetes (k3s + Strimzi). Boss fights crash and freeze brokers and consumers while your code runs.
 
 ## Start
@@ -39,6 +39,8 @@ Then read the level's guide here, write your prediction in the level's `NOTES.md
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
+| `make schema-registry`, `make lakehouse`, `make connect`, `make flink`, `make monitoring`, `make security`, `make cruise-control`, `make tiered-storage`, `make dr` | Start one lab component by hand, for a guide's tutorial (`quest check` starts what a level needs) |
+| `make duckdb` / `make flink-sql` | Query the Iceberg tables / open the Flink SQL client |
 
 ## Grading and your record
 
@@ -66,6 +68,17 @@ Commit your code and `NOTES.md` the usual way if you want to keep them too.
 | [L6 Signing the Contract](levels/L6-signing-the-contract.md) | Ch. 3 (serializers) | ✅ |
 | [L7 Contract Breach](levels/L7-contract-breach.md) | Ch. 3 + compatibility in CI | ✅ |
 | [L8 Poison Pill](levels/L8-poison-pill.md) | Ch. 4 + share groups | ✅ |
-| Acts 3-5: lakehouse, stream processing, operations | Ch. 9-14 | [planned](curriculum.md) |
+| [L9 Topics into Tables](levels/L9-topics-into-tables.md) | Ch. 9 + Apache Iceberg | ✅ |
+| [L10 Small-File Hell](levels/L10-small-file-hell.md) | Iceberg table maintenance | ✅ |
+| [L11 Follow the Database](levels/L11-follow-the-database.md) | Ch. 9 + Debezium CDC | ✅ |
+| [L12 Time Is Not One Thing](levels/L12-time-is-not-one-thing.md) | Ch. 14 + Flink SQL | ✅ |
+| [L13 Guard the State](levels/L13-guard-the-state.md) | Ch. 14 + checkpoints, Iceberg upserts | ✅ |
+| [L14 Strange Players](levels/L14-strange-players.md) | Ch. 14 + live detection | ✅ |
+| [L15 Make It Visible](levels/L15-make-it-visible.md) | Ch. 13 | ✅ |
+| [L16 Protect the Neighbors](levels/L16-protect-the-neighbors.md) | Ch. 11 | ✅ |
+| [L17 Scaling Out](levels/L17-scaling-out.md) | Ch. 12 + Cruise Control | ✅ |
+| [L18 The Bottomless Log](levels/L18-the-bottomless-log.md) | KIP-405 tiered storage | ✅ |
+| [L19 The Region Is Gone](levels/L19-the-region-is-gone.md) | Ch. 10 | ✅ |
+| [L20 The Raid](levels/L20-the-raid.md) | All of it | ✅ |
 
 How it is built: [Design](design.md). 한국어: [레벨 맵](ko/curriculum.md) · [설계](ko/design.md)
