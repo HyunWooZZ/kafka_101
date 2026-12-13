@@ -7,12 +7,13 @@
 #   a push to a pull      only what changed since the previous push, if the
 #   request               run for that push passed. Every level the earlier
 #                         commits affected has passed on one of them since.
-#                         If that run failed, also the levels whose verify
-#                         job did not pass there: the others passed on it
-#                         (or before it, by the same rule). Otherwise
-#                         (first push, cancelled run, force push, rebase)
-#                         everything the pull request changes against its
-#                         base.
+#                         If it did not pass (failed, or cancelled by a job
+#                         timeout), the levels whose verify job did not pass
+#                         in the latest run that played any, plus what
+#                         changed since its commit: the others passed there
+#                         (or before, by the same rule). Otherwise (first
+#                         push, force push, rebase) everything the pull
+#                         request changes against its base.
 #   a push to main        nothing if it is a squash merge whose tree is the
 #                         pull request's head, that head was up to date with
 #                         main, and its run passed: that run already played
@@ -33,17 +34,26 @@ passed() {
   [ "${n:-0}" -gt 0 ]
 }
 
-# unpassed prints the levels whose verify job did not pass in the latest
-# failed levels run for commit $1 (event $2). It prints nothing and fails if
-# there is no such run, or its plan did not finish.
-unpassed() {
-  local id jobs
-  id=$(gh run list -R "$REPO" --workflow levels.yml --commit "$1" --event "$2" --limit 1 \
-    --json databaseId,conclusion -q 'map(select(.conclusion == "failure")) | .[0].databaseId // empty' 2>/dev/null) || return 1
-  [ -n "$id" ] || return 1
-  jobs=$(gh run view -R "$REPO" "$id" --json jobs -q '.jobs[] | "\(.name)\t\(.conclusion)"') || return 1
-  printf '%s\n' "$jobs" | grep -q $'^plan\tsuccess$' || return 1
-  printf '%s\n' "$jobs" | sed -nE 's/^verify \((.+)\)\t(.*)$/\1 \2/p' | awk '$2 != "success" {print $1}'
+# lastplayed finds the latest earlier levels run of this pull request that
+# planned and finished playing at least one level, walking back from $1
+# through the commits since the base $2 (event $3). A run whose verify jobs
+# were all cancelled (a newer push came) tells nothing and is skipped. It
+# prints the run's commit, then the levels whose verify job did not pass
+# there, one per line; it fails if there is no such run.
+lastplayed() {
+  local c id jobs
+  for c in $(git -C "$ROOT" rev-list "$2..$1"); do
+    id=$(gh run list -R "$REPO" --workflow levels.yml --commit "$c" --event "$3" --limit 1 \
+      --json databaseId,status -q 'map(select(.status == "completed")) | .[0].databaseId // empty' 2>/dev/null) || continue
+    [ -n "$id" ] || continue
+    jobs=$(gh run view -R "$REPO" "$id" --json jobs -q '.jobs[] | "\(.name)\t\(.conclusion)"') || continue
+    printf '%s\n' "$jobs" | grep -q $'^plan\tsuccess$' || continue
+    printf '%s\n' "$jobs" | grep -qE $'^verify \(.+\)\t(success|failure)$' || continue
+    echo "$c"
+    printf '%s\n' "$jobs" | sed -nE 's/^verify \((.+)\)\t(.*)$/\1 \2/p' | awk '$2 != "success" {print $1}'
+    return 0
+  done
+  return 1
 }
 
 # ancestor reports whether commit $1 is in the history of commit $2.
@@ -59,9 +69,11 @@ case "$EVENT" in
       echo "the run for the previous push ($BEFORE) passed: playing what changed since" >&2
       exec "$levels" "$BEFORE" HEAD
     fi
-    if [ "${ACTION:-}" = synchronize ] && [ -n "${BEFORE:-}" ] && ancestor "$BEFORE" HEAD && failed=$(unpassed "$BEFORE" pull_request); then
-      echo "the run for the previous push ($BEFORE) failed: playing its unpassed levels (${failed//$'\n'/ }) and what changed since" >&2
-      changed=$("$levels" "$BEFORE" HEAD)
+    if [ "${ACTION:-}" = synchronize ] && [ -n "${BEFORE:-}" ] && ancestor "$BEFORE" HEAD && found=$(lastplayed "$BEFORE" "$BASE" pull_request); then
+      since=$(head -1 <<<"$found")
+      failed=$(tail -n +2 <<<"$found")
+      echo "the levels run for $since did not pass: playing its unpassed levels (${failed//$'\n'/ }) and what changed since" >&2
+      changed=$("$levels" "$since" HEAD)
       { jq -r '.[]' <<<"$changed"; printf '%s\n' "$failed"; } | sed '/^$/d' | sort -u | jq -Rsc 'split("\n") | map(select(length > 0))'
       exit 0
     fi
