@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"kafka101/internal/act2/schema"
+	"kafka101/internal/act4"
 	"kafka101/internal/chaos"
 	"kafka101/internal/referee"
 )
@@ -124,6 +125,14 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 			return false, nil, err
 		}
 	}
+	if run.Kind == "flink" {
+		// An earlier attempt's job would read and write the topics quest
+		// is about to reset.
+		r.printf("🧹 Cancelling Flink jobs from earlier attempts\n")
+		if err := act4.CancelAll(ctx); err != nil {
+			return false, nil, fmt.Errorf("%w (is Flink running? `make flink`)", err)
+		}
+	}
 	if ok, err := r.prepareTopics(ctx, run); !ok || err != nil {
 		return false, nil, err
 	}
@@ -141,6 +150,8 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runMaintenance(ctx, q, bin, runDir)
 	case "outbox":
 		return r.runOutbox(ctx, q, bin, runDir)
+	case "flink":
+		return r.runFlinkWindows(ctx, q, runDir)
 	}
 	return r.runProducer(ctx, q, bin, runDir)
 }

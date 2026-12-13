@@ -36,19 +36,37 @@ up() {
   # busy machine (CI) watches then fail with "apiserver not ready".
   wait_for_api
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  # A file, not a pipe: kubectl_apply may have to apply it more than once.
+  local strimzi
+  strimzi=$(mktemp --suffix=.yaml)
   curl -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
-    | sed "s/namespace: .*/namespace: ${NS}/" \
-    | kubectl apply -n "$NS" -f - >/dev/null
+    | sed "s/namespace: .*/namespace: ${NS}/" >"$strimzi"
+  kubectl_apply -f "$strimzi" >/dev/null
+  rm -f "$strimzi"
   # A rollout watch can die with the API server's hiccups; check once more.
   kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s \
     || { wait_for_api && kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s; }
 
-  kubectl -n "$NS" apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
+  kubectl_apply -f "$ROOT/k8s/kafka.yaml" -f "$ROOT/k8s/postgres.yaml"
   echo "Waiting for Kafka to become ready (first start takes a few minutes)..."
   kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
   kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
   echo "Kafka is ready. Bootstrap: localhost:30092"
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
+}
+
+# kubectl_apply applies manifests, retrying while the API server settles: in
+# CI, right after k3d starts, it can still refuse the OpenAPI download that
+# apply validates against.
+kubectl_apply() {
+  local attempt
+  for attempt in 1 2 3; do
+    kubectl -n "$NS" apply "$@" && return 0
+    echo "kubectl apply failed (attempt $attempt); waiting for the API server" >&2
+    wait_for_api
+    sleep 5
+  done
+  return 1
 }
 
 # wait_for_api waits up to 2 minutes for the API server and the node to be ready.
@@ -75,7 +93,8 @@ start() {
       ;;
     lakehouse) start_lakehouse ;;
     connect) start_connect ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect)" >&2; return 2 ;;
+    flink) start_flink ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink)" >&2; return 2 ;;
   esac
 }
 
@@ -129,25 +148,48 @@ start_lakehouse() {
 }
 
 # start_connect builds the Connect image (k8s/connect), loads it into k3d,
-# and starts the KafkaConnect cluster "lake". The tag is a hash of the build
-# files, so an edited Dockerfile gets a new image and an unchanged one is
-# neither rebuilt nor loaded again.
+# and starts the KafkaConnect cluster "lake".
 start_connect() {
-  local tag image
-  tag=$(cat "$ROOT"/k8s/connect/* | sha256sum | cut -c1-12)
-  image="kafka-quest/connect:$tag"
-  if ! docker image inspect "$image" >/dev/null 2>&1; then
-    echo "Building $image (the first build downloads about 300 MB)..."
-    docker build -q -t "$image" "$ROOT/k8s/connect" >/dev/null
-  fi
-  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
-    k3d image import "$image" -c "$CLUSTER"
-  fi
+  local image
+  image=$(lab_image connect 300)
   sed "s|IMAGE|$image|" "$ROOT/k8s/connect.yaml" | kubectl -n "$NS" apply -f - >/dev/null
   echo "Waiting for Kafka Connect..."
   kubectl -n "$NS" wait kafkaconnect/lake --for=condition=Ready --timeout=600s
   wait_for_url http://localhost:30083/connector-plugins
   echo "Kafka Connect is ready: http://localhost:30083"
+}
+
+# lab_image builds the image k8s/<name>/ describes, loads it into k3d, and
+# prints its name. The tag is a hash of the build files, so an edited
+# Dockerfile gets a new image and an unchanged one is neither rebuilt nor
+# loaded again. mb is the first build's download, for the message.
+lab_image() {
+  local tag image
+  tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
+  image="kafka-quest/$1:$tag"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "Building $image (the first build downloads about $2 MB)..." >&2
+    docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+  fi
+  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
+    k3d image import "$image" -c "$CLUSTER" >&2
+  fi
+  echo "$image"
+}
+
+# start_flink builds the Flink image (k8s/flink), loads it into k3d, and
+# starts the session cluster with its SQL Gateway. Checkpoints go to
+# RustFS, so the lakehouse starts first.
+start_flink() {
+  local image
+  start_lakehouse
+  image=$(lab_image flink 900)
+  sed "s|IMAGE|$image|" "$ROOT/k8s/flink.yaml" | kubectl -n "$NS" apply -f - >/dev/null
+  kubectl -n "$NS" rollout status deployment/flink-jobmanager --timeout=300s
+  kubectl -n "$NS" rollout status deployment/flink-taskmanager --timeout=300s
+  wait_for_url http://localhost:30881/config
+  wait_for_url http://localhost:30883/v3/info
+  echo "Flink is ready: http://localhost:30881 (SQL Gateway http://localhost:30883, SQL client: make flink-sql)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its
