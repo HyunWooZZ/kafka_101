@@ -1,0 +1,7 @@
+# variant         quest   want
+starter           L18-2   fail
+shortretention    L18-2   fail
+mission           L18-2   pass
+final             L18-2   pass
+mission           L18-4   fail
+final             L18-4   pass

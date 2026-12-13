@@ -1,0 +1,16 @@
+# Wrong: saves disk by deleting history. Fails L18-2 (events lost).
+# The game.events topic. quest creates the topic from this file for L18-2
+# and L18-4 (it reads spec.partitions, spec.replicas, and spec.config).
+# Docs: https://kafka.apache.org/documentation/#tiered_storage
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: game.events
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  partitions: 6
+  replicas: 3
+  config:
+    retention.ms: 10000
+    segment.ms: 10000

@@ -1,0 +1,21 @@
+# The L18-2 answer: tiering, but still 7 days. Passes L18-2; fails L18-4.
+# The game.events topic. quest creates the topic from this file for L18-2
+# and L18-4 (it reads spec.partitions, spec.replicas, and spec.config).
+# Docs: https://kafka.apache.org/documentation/#tiered_storage
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: game.events
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  partitions: 6
+  replicas: 3
+  config:
+    retention.ms: 604800000
+    # Copy closed segments to remote storage, and keep only a short tail
+    # locally. Segments close every 10 s so that the lab sees them move; in
+    # production, hours and up to 1 GiB.
+    remote.storage.enable: true
+    local.retention.ms: 10000
+    segment.ms: 10000
