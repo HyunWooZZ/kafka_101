@@ -1,0 +1,17 @@
+# The game.events topic. quest creates the topic from this file for L18-2
+# and L18-4 (it reads spec.partitions, spec.replicas, and spec.config).
+# Docs: https://kafka.apache.org/documentation/#tiered_storage
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: game.events
+  labels:
+    strimzi.io/cluster: studio
+spec:
+  partitions: 6
+  replicas: 3
+  config:
+    # TODO(L18-4): the SLA asks for 30 days.
+    retention.ms: 604800000
+    # TODO(L18-2): the brokers' disks are small. Keep the history without
+    # keeping it all on the brokers.

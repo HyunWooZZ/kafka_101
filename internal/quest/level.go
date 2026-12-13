@@ -204,6 +204,12 @@ type Run struct {
 	Rebalance        string   `yaml:"rebalance"`
 	Brokers          int      `yaml:"brokers"`
 	RebalanceTimeout Duration `yaml:"rebalance_timeout"`
+
+	// Storage runs only (Act 5): TopicFile is the learner's KafkaTopic for
+	// Topic, and Settle how long quest waits after the traffic before it
+	// measures what is still on the brokers' disks.
+	TopicFile string   `yaml:"topic_file"`
+	Settle    Duration `yaml:"settle"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

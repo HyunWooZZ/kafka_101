@@ -30,7 +30,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames, StorageSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
@@ -118,6 +118,14 @@ func TestLevelFiles(t *testing.T) {
 				}
 				if q.Run != nil && q.Run.Kind == "maintenance" && q.Run.Program == "" {
 					t.Errorf("%s: a maintenance run needs the learner's job as program", q.ID)
+				}
+				if q.Run != nil && q.Run.Kind == "storage" {
+					if _, err := os.Stat(filepath.Join(root, q.Run.TopicFile)); err != nil {
+						t.Errorf("%s: topic_file: %v", q.ID, err)
+					}
+					if q.Run.Settle.Duration <= 0 || q.Run.Events <= 0 || !slices.Contains(l.Needs, "tiered-storage") {
+						t.Errorf("%s: a storage run needs events, settle, and tiered-storage in needs", q.ID)
+					}
 				}
 				if q.Run != nil && q.Run.Kind == "rebalance" {
 					if _, err := os.Stat(filepath.Join(root, q.Run.Rebalance)); err != nil {
@@ -232,14 +240,16 @@ func TestLevelFiles(t *testing.T) {
 					// schema_check runs and cdc runs (whose topics the learner's
 					// connector names) have no topic or traffic of quest's.
 					noTraffic := r.Kind == "schema_check" || r.Kind == "cdc"
-					if !noTraffic && (r.Topic.Name == "" || (!r.KeepTopic && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
+					// A storage run's partitions and replicas come from the learner's KafkaTopic.
+					fromFile := r.Kind == "storage"
+					if !noTraffic && (r.Topic.Name == "" || (!r.KeepTopic && !fromFile && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
 						t.Errorf("%s: topic needs name, partitions, and replication_factor (unless keep_topic)", q.ID)
 					}
 					if !noTraffic && (r.Events <= 0 || r.Rate <= 0 || r.Timeout.Duration <= 0) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance", "storage":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)
