@@ -22,13 +22,16 @@ groups:
 
       # Lag in time, not in records: how many seconds of traffic live-ops
       # is behind. Only while the group has members (else it is gone, not
-      # slow) and while there is traffic (else the division means nothing).
+      # slow), while there is traffic (else the division means nothing),
+      # and while every broker is up (else BrokerDown already pages, and
+      # live-ops waits for the partitions the broker led).
       - alert: ConsumerStalled
         expr: |
           sum(kafka_consumergroup_lag{consumergroup="live-ops"})
             / sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 15
           and on() sum(kafka_consumergroup_members{consumergroup="live-ops"}) > 0
           and on() sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 0
+          and on() sum(kafka_brokers) >= 3
         for: 10s
         labels:
           incident: consumer_stalled
