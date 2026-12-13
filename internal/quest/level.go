@@ -210,6 +210,14 @@ type Run struct {
 	// measures what is still on the brokers' disks.
 	TopicFile string   `yaml:"topic_file"`
 	Settle    Duration `yaml:"settle"`
+
+	// Failover runs only (Act 5): Mirror is the learner's KafkaMirrorMaker2.
+	// quest's live-ops consumer reads Topic in Group at ConsumeRate on the
+	// studio cluster, and moves to the DR cluster FailoverAfter the traffic
+	// ends.
+	Mirror        string   `yaml:"mirror"`
+	ConsumeRate   float64  `yaml:"consume_rate"`
+	FailoverAfter Duration `yaml:"failover_after"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

@@ -98,7 +98,8 @@ start() {
     security) start_security ;;
     cruise-control) start_cruise_control ;;
     tiered-storage) start_tiered_storage ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage)" >&2; return 2 ;;
+    dr) start_dr ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage, dr)" >&2; return 2 ;;
   esac
 }
 
@@ -303,6 +304,19 @@ start_tiered_storage() {
   kubectl -n "$NS" wait kafka/studio --for=jsonpath='{.status.observedGeneration}'="$gen" --timeout=900s
   kubectl -n "$NS" wait kafka/studio --for=condition=Ready --timeout=900s
   echo "Tiered storage is ready: closed segments of topics with remote.storage.enable=true go to RustFS bucket tiered"
+}
+
+# start_dr starts the disaster recovery cluster "dr" (Act 5, L19), reached
+# on localhost:30192. MirrorMaker 2 is the learner's to deploy.
+start_dr() {
+  kubectl_apply -f "$ROOT/k8s/dr.yaml" >/dev/null
+  local deadline=$((SECONDS + 300))
+  until kubectl -n "$NS" get kafka dr -o jsonpath='{.status.conditions}' 2>/dev/null | grep -q .; do
+    (( SECONDS < deadline )) || { echo "Strimzi did not pick up the dr cluster" >&2; return 1; }
+    sleep 2
+  done
+  kubectl -n "$NS" wait kafka/dr --for=condition=Ready --timeout=600s
+  echo "The DR cluster is ready: localhost:30192 (in the cluster, dr-kafka-bootstrap:9092)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

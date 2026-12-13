@@ -1,0 +1,50 @@
+# MirrorMaker 2 from the studio cluster to the DR cluster. quest applies
+# this file for L19-2 and L19-4, waits for it, and fails over to the DR
+# cluster after the game.
+# Docs: https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: studio-to-dr
+spec:
+  version: 4.3.2
+  replicas: 1
+  # MirrorMaker 2 runs on Kafka Connect, next to (and storing its state in)
+  # the target cluster.
+  target:
+    alias: dr
+    bootstrapServers: dr-kafka-bootstrap:9092
+    groupId: mirrormaker2
+    configStorageTopic: mm2-configs
+    offsetStorageTopic: mm2-offsets
+    statusStorageTopic: mm2-status
+    config:
+      config.storage.replication.factor: 1
+      offset.storage.replication.factor: 1
+      status.storage.replication.factor: 1
+  mirrors:
+    - source:
+        alias: studio
+        bootstrapServers: studio-kafka-bootstrap:9092
+      topicsPattern: "game.events"
+      groupsPattern: ".*"
+      sourceConnector:
+        tasksMax: 2
+        config:
+          replication.factor: 1
+          offset-syncs.topic.replication.factor: 1
+          # TODO(L19-2): live-ops' code subscribes to game.events. What will
+          # the copy be called on the DR cluster?
+      checkpointConnector:
+        config:
+          checkpoints.topic.replication.factor: 1
+          # TODO(L19-4): after a failover, where does live-ops start reading?
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m

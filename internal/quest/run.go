@@ -118,6 +118,9 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "cdc" {
 		return r.runCDC(ctx, q, runDir)
 	}
+	if run.Kind == "failover" {
+		return r.runFailover(ctx, q, runDir)
+	}
 	if run.Kind == "storage" {
 		// The topic comes from the learner's KafkaTopic.
 		return r.runStorage(ctx, q, runDir)
