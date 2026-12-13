@@ -205,9 +205,9 @@ quests:
         why: A missed cheater ruins matches for everyone else.
       - sli: alert_delay_seconds
         op: "<="
-        target: 30
+        target: 60
         unit: s
-        why: Moderators act while the match is still running.
+        why: Moderators act while the match is still running. A broker crash may hold back the watermark while its partitions elect new leaders.
     hints:
       - "Replay L14-4 first: the same detection, with fewer events, one surge, and no broker crash. What changes when twice as many bots play at once, and when a partition pauses for a leader election?"
       - "Thresholds that hold for a few cheaters must also hold for many: count per player and reason, and keep one alert per player and reason, not one per window."
