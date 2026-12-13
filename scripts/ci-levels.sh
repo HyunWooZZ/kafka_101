@@ -80,7 +80,11 @@ classify() {
     fi
     case "$f" in
       levels/*)
-        l="${f#levels/}"; picked+=("${l%%/*}") ;;
+        l="${f#levels/}"; l="${l%%/*}"; picked+=("$l")
+        # The raid replays these levels' code.
+        case "$l" in
+          L5-exactly-once | L8-poison-pill | L14-strange-players | L15-make-it-visible) picked+=(L20-the-raid) ;;
+        esac ;;
       docs/levels/*.md)
         l="${f#docs/levels/}"; picked+=("${l%.md}") ;;
       docs/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
