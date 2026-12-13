@@ -4,8 +4,8 @@ Learn Apache Kafka by keeping a game studio's event pipeline alive.
 
 You join **Partition Studio** as the on-call data engineer. Game servers emit millions of events: logins, matches, purchases. Your code ships them through Kafka while the game injects real failures: brokers crash, traffic spikes, schemas change, poison messages arrive. A referee compares what the game produced with what your pipeline delivered, and grades you against explicit [SLAs and SLOs](docs/slo.md).
 
-- **Book + today's practice.** Levels follow *Kafka: The Definitive Guide* (2nd ed.) chapter by chapter, then add what changed since: KRaft, the new consumer group protocol, share groups, schema evolution, Iceberg, Flink.
-- **You write the code, without AI.** Starter code with `TODO`s, hints that point to concepts and official docs, never to answers.
+- **Book + today's practice.** Levels follow *Kafka: The Definitive Guide* (2nd ed.) chapter by chapter, then add what changed since: KRaft, the new consumer group protocol, share groups, schema evolution, Iceberg, Flink, tiered storage.
+- **You write the code, without AI.** Starter code in Java (and SQL, YAML, and Kubernetes resources in later Acts) with `TODO`s, hints that point to concepts and official docs, never to answers.
 - **Real failures, real cluster.** Kafka runs on Kubernetes (k3s + Strimzi), and boss fights kill brokers while your code runs.
 
 ## Start
@@ -38,6 +38,8 @@ Then read the level guide, write your prediction in the level's `NOTES.md`, do t
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
+| `make schema-registry`, `make lakehouse`, `make connect`, `make flink`, `make monitoring`, `make security`, `make cruise-control`, `make tiered-storage`, `make dr` | Start one lab component by hand, for a guide's tutorial (`quest check` starts what a level needs) |
+| `make duckdb` / `make flink-sql` | Query the Iceberg tables / open the Flink SQL client |
 
 ## Grading and your record
 
@@ -55,17 +57,30 @@ Commit your code and `NOTES.md` the usual way if you want to keep them too.
 
 ## Levels
 
-| Act | Level | Book | Status |
-|---|---|---|---|
-| 1 · On-call rookie | L1 First Events (topics, partitions, keys) | Ch. 1–2 | ✅ playable |
-| | L2 Event Night (producers) | Ch. 3 | ✅ playable |
-| | L3 The Dashboard Lies (consumers) | Ch. 4 | ✅ playable |
-| | L4 The Payment Topic (replication) | Ch. 6–7 | ✅ playable |
-| | L5 Exactly Once (transactions) | Ch. 8 | ✅ playable |
-| 2 · Data contracts | Schema Registry, schema evolution, DLQ, share groups | — | planned |
-| 3 · Lakehouse | Kafka Connect, Iceberg, CDC with Debezium | Ch. 9 | planned |
-| 4 · Real-time dashboard | Flink SQL, state, checkpoints | Ch. 14 | planned |
-| 5 · Platform owner | Monitoring, security, tiered storage, DR | Ch. 10–13 | planned |
+All 20 levels are playable.
+
+| Act | Level | Book |
+|---|---|---|
+| 1 · On-call rookie | L1 First Events (topics, partitions, keys) | Ch. 1–2 |
+| | L2 Event Night (producers) | Ch. 3 |
+| | L3 The Dashboard Lies (consumers) | Ch. 4 |
+| | L4 The Payment Topic (replication) | Ch. 6–7 |
+| | L5 Exactly Once (transactions) | Ch. 8 |
+| 2 · Data contracts | L6 Signing the Contract (Avro, Schema Registry) | Ch. 3 |
+| | L7 Contract Breach (compatibility, upcasting) | Ch. 3 |
+| | L8 Poison Pill (dead letters, retries, share groups) | Ch. 4 |
+| 3 · Lakehouse | L9 Topics into Tables (Iceberg sink) | Ch. 9 |
+| | L10 Small-File Hell (table maintenance) | — |
+| | L11 Follow the Database (CDC with Debezium, outbox) | Ch. 9 |
+| 4 · Real-time dashboard | L12 Time Is Not One Thing (event time, windows) | Ch. 14 |
+| | L13 Guard the State (state, checkpoints, upserts) | Ch. 14 |
+| | L14 Strange Players (live detection) | Ch. 14 |
+| 5 · Platform owner | L15 Make It Visible (monitoring, alerts) | Ch. 13 |
+| | L16 Protect the Neighbors (SCRAM, ACLs, quotas) | Ch. 11 |
+| | L17 Scaling Out (Cruise Control rebalancing) | Ch. 12 |
+| | L18 The Bottomless Log (tiered storage) | Ch. 6 |
+| | L19 The Region Is Gone (MirrorMaker 2, DR) | Ch. 10 |
+| Final raid | L20 The Raid (your own code under combined failures) | all |
 
 **Guides:** <https://hyunwoozz.github.io/kafka_101/> (also in [`docs/`](docs/)). Design: [English](docs/design.md) · [한국어](docs/ko/design.md). Level map: [English](docs/curriculum.md) · [한국어](docs/ko/curriculum.md).
 
@@ -74,15 +89,15 @@ Commit your code and `NOTES.md` the usual way if you want to keep them too.
 ```
 quest ──(injects failures: kills broker pods)──┐
                                                ▼
-game server (studio) ──▶ your code ──▶ Kafka on k3s (Strimzi, 3 brokers)
+game servers (quest) ──▶ your code ──▶ Kafka on k3s (Strimzi, 3 brokers)
       │ ledger: what was handed over                │
       └──────────────▶ referee ◀────────────────────┘
                           │
                    SLIs vs SLOs → score
 ```
 
-CI does not grade learners. It plays every level to check that the level is fair: the starter code must fail and the reference solution must pass. Reference solutions live on the `solutions` branch. Look only after you pass.
+CI does not grade learners. It plays levels to check that each one is fair: the starter code must fail, wrong variants must fail, and the reference solution must pass. It plays only the levels a change can affect ([CONTRIBUTING](CONTRIBUTING.md#ci)). Reference solutions live on the `solutions` branch. Look only after you pass.
 
 ## Running locally
 
-The lab needs Linux and about 5 GB of free memory for Kafka and PostgreSQL, more in later Acts. Codespaces is the supported environment. On a Linux machine with Docker, `make up` works the same way.
+The lab needs Linux and about 7 GB of free memory for Kafka and PostgreSQL. Later levels start more on demand (Schema Registry, RustFS and Lakekeeper, Kafka Connect, Flink, Prometheus and Grafana, Cruise Control, a second Kafka cluster), and `quest` starts only what a level needs, so a 4-core, 16 GB Codespace runs every level. On a Linux machine with Docker, `make up` works the same way.

@@ -73,6 +73,19 @@ All five now: live-ops disappears (`consumer_gone`), three players flood a few p
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Prometheus shows what it loaded and what it thinks, at `localhost:30990`:
+
+```bash
+curl -s http://localhost:30990/api/v1/status/config | jq -r .data.yaml | head -20   # scrape interval, targets
+curl -s http://localhost:30990/api/v1/targets | jq '.data.activeTargets[] | {job: .labels.job, health}'
+curl -s http://localhost:30990/api/v1/rules | jq '.data.groups[].rules[] | {name, health, state}'
+curl -s http://localhost:30990/api/v1/alerts | jq '.data.alerts[] | {name: .labels.alertname, state, activeAt}'
+```
+
+A rule that does not parse fails the reload, and Prometheus keeps the old rules: check `health` and `lastError` after every change.
+
 ## Why this way? / Other options
 
 - **Broker JMX metrics** (request latency, queue time, ISR changes, controller state) come from the JMX Prometheus exporter that Strimzi configures with `metricsConfig`. The lab skips it so that the brokers do not restart.

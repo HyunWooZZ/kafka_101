@@ -21,9 +21,11 @@
                                                               ▼
  ② 전달               k3s 위의 Kafka 4.x (Strimzi, KRaft 노드 3대)
                                                               │
- ③ 처리               학습자의 프로듀서 / 컨슈머 / 프로세서
+ ③ 처리               학습자의 프로듀서 / 컨슈머 / 프로세서,
+                      커넥터 설정(Act 3), Flink SQL(Act 4),
+                      클러스터 리소스: 규칙, 사용자, 재분배(Act 5)
                                                               │
- ④ 결과               토픽 · PostgreSQL · (Act 3) Iceberg 테이블
+ ④ 결과               토픽 · PostgreSQL · Iceberg 테이블 · 알림
                                                               │
  ⑤ 채점     ledger(①이 실제로 만든 것) ─▶ referee ◀───────────┘
                                              │
@@ -256,20 +258,38 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 2. referee: iceberg-go로 테이블 읽기와 ledger 비교
 3. L9, L10, L11을 PR 하나씩, Act 2 레벨처럼 검증
 
+## 11. Act 4, 5와 레이드: 랩 구성 (2026-12 구축)
+
+각 구성 요소는 레벨의 `needs:`(`flink`, `monitoring`, `security`, `cruise-control`, `tiered-storage`, `dr`)로만 뜨고, 같은 이름의 `make` 타깃이 있다. 아래 발견 대부분은 랩 전체가 실제로 도는 유일한 곳인 CI 실행에서 나왔다.
+
+| 구성 요소 | 선택 | 알게 된 것 |
+|---|---|---|
+| Flink (Act 4) | Flink 2.3 세션 클러스터. JobManager와 SQL Gateway가 한 Pod(NodePort 30881, 30883), TaskManager 하나. 이미지(`k8s/flink`)에 Kafka 커넥터, Iceberg 런타임, S3 플러그인을 넣었다. 설정은 `FLINK_PROPERTIES`로 | 체크포인트는 RustFS에 둔다. Iceberg upsert에는 기본 키와 `write.upsert.enabled`가 필요하고, 커밋은 체크포인트 때만 일어난다. JSON `TIMESTAMP_LTZ`는 `Z`가 붙은 ISO-8601이어야 한다. `result`는 예약어다. `ROW_NUMBER() … ORDER BY window_time = 1`이면 중복 제거 결과가 append-only로 남는다. JobManager는 약 900 MiB가 필요하다 |
+| 모니터링 (L15) | Strimzi Kafka Exporter와 그 Service, Prometheus, Grafana. quest가 학습자 규칙을 넣고 다시 읽힌다 | Strimzi는 exporter에 Service를 만들지 않는다(PodMonitor를 전제한다). exporter는 10~20초 늦어서, 장애는 50초 동안 일으키고 감지는 60초까지 허용한다. `broker_down`은 장애 내내 브로커를 얼린다(SIGSTOP). 죽인 브로커는 몇 초 만에 다시 떠서, 아무도 알아채기 전에 돌아올 때가 있다 |
+| 보안 (L16) | JSON 패치(`k8s/security-patch.json`)로 SCRAM 리스너(NodePort 30096~30099, 내부 9095), simple 인가, User Operator를 추가한다. 평문 리스너는 quest와 나머지 랩을 위해 `ANONYMOUS` super user로 열어 둔다 | 쿼터는 브로커마다 적용된다. 그래서 클러스터 전체 예산은 쿼터 × 그 클라이언트의 파티션 리더가 있는 브로커 수다. 백필은 Kafka의 Java perf 프로듀서로 돌린다. franz-go는 스로틀을 세 배까지 넘겼고, 기본 압축 때문에 반복 바이트가 쿼터에 잡히지 않았다 |
+| Cruise Control (L17) | Strimzi `cruiseControl`. 60초마다 샘플링해 1분 구간에 담고, `min.valid.partition.ratio`는 0.5. 브로커 4번은 풀의 노드 ID와 NodePort(30089)를 받는다 | Cruise Control은 메타데이터 갱신 주기나 브로커의 60초 보고 주기보다 짧은 샘플링을 거부한다. 새 브로커는 자기 메타데이터 갱신과 Strimzi의 capacity 파일 갱신이 끝나야 알기 때문에, quest가 그때까지 제안을 새로 요청한다. Strimzi는 참인 조건을 모두 보고한다(`NotReady Warning`). `KafkaRebalance`를 지워도 실행은 멈추지 않아서 quest가 먼저 멈춘다. 이동 한 번에 약 5분(제안 2~3분, 완료 약 2분)이라 L17이 가장 느리다. CI에서 약 30분 |
+| Tiered storage (L18) | Strimzi Kafka 이미지에 Aiven tiered storage 1.2.1(`core`, `s3`)을 넣은 이미지(`k8s/kafka-tiered`), RustFS 버킷 `tiered`, 10초마다 보존 확인, 5초마다 복사 | 닫힌 세그먼트만 옮겨지므로 랩은 시간으로 세그먼트를 굴린다(`segment.ms`). quest는 ListOffsets `earliest-local`(`-4`, KIP-1005)로 로컬 비율을 채점한다 |
+| DR (L19) | 두 번째 Strimzi 클러스터 `dr`. dual-role 노드 하나, ephemeral 저장소, localhost:30192(`k8s/dr.yaml`). 학습자의 `KafkaMirrorMaker2`가 그 옆에서 돈다 | 갓 뜬 DR 클러스터에는 `__consumer_offsets`가 없어서 그룹을 지우면 `COORDINATOR_NOT_AVAILABLE`이 온다. 종료 중인 MirrorMaker 2 Pod가 토픽을 다시 만들어서, quest는 Pod가 사라진 뒤 토픽을 초기화한다. identity 명명과 체크포인트 오프셋 동기화로 로컬에서 페일오버했을 때 재처리도 건너뜀도 없었다 |
+| 레이드 (L20) | 새 랩 구성 요소 없음. L5, L8, L14, L15의 코드를 Schema Registry, Flink, 모니터링과 함께 다시 돌린다 | 정답 변형은 그 레벨들의 정답을 복사해 온다(`setup.sh`). L20-2의 브로커 크래시가 live-ops의 그룹 코디네이터까지 데려가면 커밋이 약 18초 멈춘다 |
+
 ## 기술 기준 (2026-12)
 
 | 영역 | 선택 | 메모 |
 |---|---|---|
-| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft 전용 | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 이 업그레이드를 Act 5 퀘스트로 쓴다 |
+| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft 전용 | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 이 업그레이드는 나중에 퀘스트로 만들 수 있다 |
 | 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
-| 오브젝트 스토리지 | Tiered Storage(KIP-405)는 실습, Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
+| 오브젝트 스토리지 | Tiered Storage(KIP-405)는 L18에서 실습(RustFS 위에 Aiven remote storage manager 1.2.1, S3), Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
 | 스키마 | Confluent Schema Registry(Confluent Community License). 레벨은 Avro, Protobuf와 JSON Schema는 튜토리얼에서 비교 | Avro가 Iceberg 매핑이 가장 깔끔. 학습자 코드는 Confluent `kafka-avro-serializer`, 도구는 franz-go `pkg/sr` + `hamba/avro` |
 | 레이크하우스 | Apache Iceberg 1.12(v2 테이블, v3 `variant`는 심화) + Lakekeeper 0.15 + RustFS 1.0 | 대안 카탈로그: Apache Polaris. MinIO 커뮤니티판은 archive됨 |
 | Kafka → Iceberg | Kafka Connect Iceberg Sink (Apache Iceberg 프로젝트, Maven Central의 `iceberg-kafka-connect` 1.12) | 런타임 zip은 아직 배포되지 않음(apache/iceberg#14986). Confluent Tableflow, Redpanda Iceberg Topics, Flink와 비교 |
 | 테이블 유지보수 | Iceberg Java core API(학습자 잡)와 Spark `rewrite_data_files` | PyIceberg 0.12에는 데이터 컴팩션이 아직 없음 |
 | 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL은 이미 `wal_level=logical`로 실행 중 |
+| 모니터링 | Strimzi Kafka Exporter, Prometheus 3.17, Grafana 13.3 | Prometheus Operator 없이 일반 Deployment. 규칙은 `/-/reload`로 다시 읽는다 |
+| 보안 | SASL/SCRAM-SHA-512, simple 인가, 쿼터를 Strimzi `KafkaUser`로 | mTLS와 OAuth/OIDC는 L16 탐험에서 비교 |
+| 재분배 | Strimzi `KafkaRebalance`를 통한 Cruise Control | 모드 `full`, `add-brokers`, `remove-brokers` |
+| 미러링 | Strimzi `KafkaMirrorMaker2`를 통한 MirrorMaker 2(`v1`: `target`과 `mirrors`) | 클러스터 링킹과 스트레치 클러스터는 L19 탐험에서 비교 |
 | 조회 | Iceberg REST 카탈로그에 붙인 DuckDB | 확장이 experimental이라 버전 고정 |
 | 도구의 클라이언트 | franz-go | 순수 Go, 기본 멱등, 트랜잭션, Schema Registry(`pkg/sr`), Share Group |
 | 학습자 코드 | Java 25 (LTS), Gradle, `kafka-clients` 4.3.2, Confluent `kafka-avro-serializer` | `kafka-clients`는 브로커를 따른다(4.4.0이 나와 있고, Kafka 4.4 / Strimzi 1.4와 함께) |

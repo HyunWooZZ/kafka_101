@@ -70,6 +70,20 @@ Fill in `TODO(L8-3)`. The fraud service is slower here (4 ms per event), and 12 
 
 Three questions in `NOTES.md`.
 
+## Inspect and change settings
+
+The topics and groups of this level, from a broker pod:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group live-ops
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic game.events.dlq --from-beginning \
+  --max-messages 3 --property print.headers=true
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group <share group>
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name <share group> --describe --all
+```
+
+A share group's behavior (where a new group starts, how long a record stays locked to one consumer) is a set of group configs, shown by the last command, and changed with `--alter --add-config`. The delivery-count limit is a broker setting. Check the [share group configs](https://kafka.apache.org/documentation/#groupconfigs) before you rely on a default.
+
 ## Why this way? / Other options
 
 **What we chose:** classify errors by "will it work later?"; permanent ones go to a DLQ with the original bytes and error headers; transient per-record ones go through a retry topic with a delay, so the main partition keeps moving; everything parked is acknowledged before the offset commits. For work where order does not matter, a share group does the retrying (release) and giving up (delivery-count limit) for you.

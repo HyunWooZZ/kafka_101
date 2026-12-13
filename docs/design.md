@@ -21,9 +21,11 @@
                                                             ▼
  ② Transport           Kafka 4.x on k3s (Strimzi, 3 KRaft nodes)
                                                             │
- ③ Processing          the learner's producer / consumer / processor
+ ③ Processing          the learner's producer / consumer / processor,
+                       connector configs (Act 3), Flink SQL (Act 4),
+                       and cluster resources: rules, users, rebalances (Act 5)
                                                             │
- ④ Results             a topic · PostgreSQL · (Act 3) Iceberg tables
+ ④ Results             a topic · PostgreSQL · Iceberg tables · alerts
                                                             │
  ⑤ Grading     ledger (what ① really produced) ─▶ referee ◀─┘
                                                      │
@@ -232,7 +234,7 @@ Lessons found with Go are checked again in Java. Some disappear (L5's slow trans
 
 ## 10. Act 3: the lakehouse (decided 2026-12)
 
-Act 3 lands Kafka data in Apache Iceberg. The level plan is in the [level map](curriculum.md#act-3-into-the-lakehouse-kafka-to-iceberg-planned); this section records the lab pieces and why.
+Act 3 lands Kafka data in Apache Iceberg. The level plan is in the [level map](curriculum.md#act-3-into-the-lakehouse-kafka-to-iceberg-playable); this section records the lab pieces and why.
 
 ### Lab pieces
 
@@ -256,20 +258,38 @@ Act 1 uses about 7 GiB and Schema Registry 0.5 GiB. Act 3 adds Connect (about 1.
 2. Referee: iceberg-go table reads and ledger comparison.
 3. L9, L10, L11, one pull request each, verified like Act 2's levels.
 
+## 11. Acts 4 and 5 and the raid: lab pieces (built 2026-12)
+
+Each piece starts only through a level's `needs:` (`flink`, `monitoring`, `security`, `cruise-control`, `tiered-storage`, `dr`), with a `make` target of the same name. Most of these findings came from CI runs, which are the only place the whole lab runs.
+
+| Piece | Choice | Findings |
+|---|---|---|
+| Flink (Act 4) | A Flink 2.3 session cluster: one pod with the JobManager and the SQL Gateway (NodePorts 30881 and 30883), one TaskManager. The image (`k8s/flink`) adds the Kafka connector, the Iceberg runtime, and the S3 plugin. Configuration comes through `FLINK_PROPERTIES` | Checkpoints go to RustFS. Iceberg upserts need a primary key and `write.upsert.enabled`, and commit only on checkpoints. JSON `TIMESTAMP_LTZ` needs ISO-8601 with `Z`. `result` is a reserved word. `ROW_NUMBER() … ORDER BY window_time = 1` keeps deduplication append-only. The JobManager needs about 900 MiB |
+| Monitoring (L15) | Strimzi's Kafka Exporter, plus a Service for it, Prometheus, and Grafana. quest copies the learner's rules in and reloads | Strimzi runs the exporter without a Service (it expects a PodMonitor). The exporter lags 10-20 s, so incidents last 50 s and detection may take 60 s. `broker_down` freezes the broker (SIGSTOP) for the whole incident: a killed broker restarts within seconds, sometimes before anyone notices |
+| Security (L16) | A JSON patch (`k8s/security-patch.json`) adds SCRAM listeners (NodePorts 30096-30099, internal 9095), the simple authorizer, and the User Operator. The plain listeners stay open to `ANONYMOUS` as a super user, for quest and the rest of the lab | Quotas are enforced per broker, so a cluster-wide budget is the quota times the brokers a client's partitions lead on. The backfill is Kafka's Java perf producer: franz-go overshot a throttle threefold, and its default compression hid repeated bytes from the quota |
+| Cruise Control (L17) | Strimzi's `cruiseControl`, sampling every 60 s into one-minute windows, `min.valid.partition.ratio` 0.5. Broker 4 gets a node ID in the pool and a NodePort (30089) | Cruise Control rejects a sampling interval shorter than its metadata refresh or the brokers' 60 s reporting interval. It knows a new broker only after its own metadata refresh and Strimzi's capacity file update, so quest refreshes the proposal until it does. Strimzi reports `NotReady Warning` (every true condition). Deleting a `KafkaRebalance` does not stop its execution, so quest stops it first. A move takes about 5 minutes (2-3 to propose, about 2 to finish), so L17 is the slowest level, about 30 minutes in CI |
+| Tiered storage (L18) | An image (`k8s/kafka-tiered`) of Strimzi's Kafka plus Aiven's tiered storage 1.2.1 (`core` and `s3`), bucket `tiered` in RustFS, retention checks every 10 s and copies every 5 s | Only closed segments move, so the lab rolls segments by time (`segment.ms`). quest grades the local share with ListOffsets `earliest-local` (`-4`, KIP-1005) |
+| DR (L19) | A second Strimzi cluster, `dr`: one dual-role node with ephemeral storage, on localhost:30192 (`k8s/dr.yaml`). The learner's `KafkaMirrorMaker2` runs next to it | A fresh DR cluster has no `__consumer_offsets`, so deleting a group returns `COORDINATOR_NOT_AVAILABLE`. MirrorMaker 2 pods that are still shutting down recreate their topics, so quest waits for the pods before it resets topics. With identity naming and checkpoint offset sync, a failover locally reprocessed and skipped nothing |
+| The raid (L20) | No new lab piece: it reruns L5, L8, L14, and L15's code with Schema Registry, Flink, and monitoring together | Its reference variant copies those levels' final solutions in (`setup.sh`). A broker crash in L20-2 can also take live-ops' group coordinator, which stalls commits for about 18 s |
+
 ## Technology baseline (2026-12)
 
 | Area | Choice | Notes |
 |---|---|---|
-| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft only | 4.4.0 (2026-10-22) is the latest, but Strimzi's stable release supports up to 4.3.2; 4.4.0 arrives with Strimzi 1.4.0 (RC now). That upgrade becomes an Act 5 quest |
+| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft only | 4.4.0 (2026-10-22) is the latest, but Strimzi's stable release supports up to 4.3.2; 4.4.0 arrives with Strimzi 1.4.0 (RC now). That upgrade could become a later quest |
 | Consumer groups | New protocol (KIP-848) taught alongside the classic one | GA in 4.0; franz-go: `kgo.ServerSideBalancer()` |
 | Queue-style consumption | Share groups (KIP-932) | Production-ready in 4.2; DLQ for share groups (KIP-1191) in 4.4. franz-go consumes share groups since v1.21; no transactions yet |
-| Object storage | Tiered storage (KIP-405) hands-on; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
+| Object storage | Tiered storage (KIP-405) hands-on in L18 with Aiven's remote storage manager 1.2.1 (S3) on RustFS; diskless (KIP-1150) as exploration | KIP-1150 accepted 2026-03; implementation KIPs still under discussion |
 | Schemas | Confluent Schema Registry (Confluent Community License); Avro in levels, Protobuf and JSON Schema compared in a tutorial | Avro maps to Iceberg most cleanly. Learner code: Confluent `kafka-avro-serializer`; tools: franz-go `pkg/sr` with `hamba/avro` |
 | Lakehouse | Apache Iceberg 1.12 (v2 tables; v3 `variant` as an extra) + Lakekeeper 0.15 + RustFS 1.0 | Alternative catalog: Apache Polaris. MinIO's community edition is archived |
 | Kafka → Iceberg | Kafka Connect Iceberg sink (Apache Iceberg project, `iceberg-kafka-connect` 1.12 from Maven Central) | The runtime zip is not published yet (apache/iceberg#14986). Compared with Confluent Tableflow, Redpanda Iceberg Topics, and Flink |
 | Table maintenance | Iceberg Java core API (learners' job) and Spark `rewrite_data_files` | PyIceberg 0.12 has no data compaction yet |
 | Stream processing | Apache Flink 2.3, mostly Flink SQL | Iceberg 1.12 supports Flink 2.2 and 2.3 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL already runs with `wal_level=logical` |
+| Monitoring | Strimzi Kafka Exporter, Prometheus 3.17, Grafana 13.3 | No Prometheus Operator: a plain Deployment, rules reloaded with `/-/reload` |
+| Security | SASL/SCRAM-SHA-512, the simple authorizer, quotas, through Strimzi `KafkaUser` | mTLS and OAuth/OIDC are compared in L16's exploration |
+| Rebalancing | Cruise Control through Strimzi `KafkaRebalance` | Modes `full`, `add-brokers`, `remove-brokers` |
+| Mirroring | MirrorMaker 2 through Strimzi `KafkaMirrorMaker2` (`v1`: `target` and `mirrors`) | Cluster linking and stretched clusters are compared in L19's exploration |
 | Query | DuckDB attached to the Iceberg REST catalog | The extension is experimental; versions pinned |
 | Client for tools | franz-go | Pure Go; idempotent by default; transactions; Schema Registry (`pkg/sr`); share groups |
 | Learner code | Java 25 (LTS), Gradle, `kafka-clients` 4.3.2, Confluent `kafka-avro-serializer` | `kafka-clients` follows the brokers (4.4.0 is out, with Kafka 4.4 / Strimzi 1.4) |

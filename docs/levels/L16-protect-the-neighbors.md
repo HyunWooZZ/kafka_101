@@ -81,6 +81,18 @@ bin/kafka-producer-perf-test.sh --topic analytics.backfill --num-records 1600 --
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Strimzi writes each `KafkaUser` into the cluster as SCRAM credentials, ACLs, and quotas. Compare the resource with what the brokers enforce:
+
+```bash
+kubectl -n kafka get kafkauser analytics -o json | jq '.spec, .status'
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-acls.sh --bootstrap-server localhost:9092 --list --principal User:analytics
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type users --entity-name analytics --describe
+```
+
+Change users by editing their files and applying them (`kubectl -n kafka apply -f levels/L16-protect-the-neighbors/users/`). The User Operator owns these users: an ACL or quota you change by hand with `kafka-acls.sh` or `kafka-configs.sh` is put back at its next reconciliation.
+
 ## Why this way? / Other options
 
 - **Why not deny by default with `allow.everyone.if.no.acl.found`?** That setting opens every resource without ACLs to everyone: convenient for migrations and dangerous after them.

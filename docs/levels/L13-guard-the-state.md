@@ -63,6 +63,18 @@ quest kills the TaskManager 15 s and 40 s into the traffic. Kubernetes starts a 
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+## Inspect and change settings
+
+Checkpoint settings are session settings in `make flink-sql` (`SET 'execution.checkpointing.interval' = '<interval>';`), taken by the jobs you submit after them. A running job's checkpoints, and the configuration it runs with, are in Flink's REST API:
+
+```bash
+JOB=$(curl -s http://localhost:30881/jobs/overview | jq -r '.jobs[] | select(.state=="RUNNING") | .jid' | head -1)
+curl -s http://localhost:30881/jobs/$JOB/checkpoints/config | jq .
+curl -s http://localhost:30881/jobs/$JOB/checkpoints | jq '.counts, .latest.completed.external_path'
+```
+
+An Iceberg table's properties (`write.upsert.enabled`, format version) are part of its `CREATE TABLE`: `SHOW CREATE TABLE` shows them in Flink, `SHOW TBLPROPERTIES` in Spark.
+
 ## Why this way? / Other options
 
 - **Why not upsert with Kafka Connect?** The Apache Iceberg sink appends only (L11). Flink keeps the aggregation state and writes upserts natively.
