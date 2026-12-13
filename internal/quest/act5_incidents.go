@@ -220,11 +220,18 @@ func (r *Runner) startIncident(ctx context.Context, name string, live *liveOps, 
 	}
 	switch name {
 	case "broker_down":
-		// Strimzi starts a new pod; the broker is back once it caught up.
-		if err := r.Cluster.KillBroker(ctx, 2); err != nil {
-			r.printf("   could not kill broker 2: %v\n", err)
+		// Frozen, not killed: a killed broker's container restarts within
+		// seconds, sometimes before the cluster (and the exporter) notice.
+		// A frozen one stops answering, the controller fences it after its
+		// session timeout, and it stays out until the incident ends.
+		if err := r.Cluster.SignalBrokers(ctx, "STOP", []int32{2}); err != nil {
+			r.printf("   could not freeze broker 2: %v\n", err)
 		}
-		return func() {}
+		return func() {
+			if err := r.Cluster.SignalBrokers(context.WithoutCancel(ctx), "CONT", []int32{2}); err != nil {
+				r.printf("   could not resume broker 2: %v\n", err)
+			}
+		}
 	case "consumer_stalled":
 		live.stalled.Store(true)
 		return func() { live.stalled.Store(false) }

@@ -22,10 +22,14 @@ type Suspect struct {
 
 func (s Suspect) String() string { return s.PlayerID + " (" + s.Reason + ")" }
 
-// Truth lists the cheaters that sent at least after suspicious events in
-// the ledger, with when the after-th of them reached Kafka: the earliest a
-// detector can be sure. Cheaters with fewer events are left out of both
-// sides of the grade.
+// DetectWindow is how close together a cheater's suspicious events must be
+// to count as evidence: the levels' rule is "after of them within a minute".
+const DetectWindow = time.Minute
+
+// Truth lists the cheaters that sent at least after suspicious events
+// within DetectWindow, with when the last of the first such group reached
+// Kafka: the earliest a detector can be sure. Cheaters that never did (too
+// few events, or too far apart) are left out of both sides of the grade.
 func Truth(rows []ledger.Row, after int, arrived func(ledger.Row) time.Time) (detectable map[Suspect]time.Time, tooFew map[Suspect]bool) {
 	var times = map[Suspect][]time.Time{}
 	for _, r := range rows {
@@ -47,7 +51,17 @@ func Truth(rows []ledger.Row, after int, arrived func(ledger.Row) time.Time) (de
 			continue
 		}
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Before(ts[j]) })
-		detectable[s] = ts[after-1]
+		found := false
+		for i := after - 1; i < len(ts); i++ {
+			if ts[i].Sub(ts[i-after+1]) < DetectWindow {
+				detectable[s] = ts[i]
+				found = true
+				break
+			}
+		}
+		if !found {
+			tooFew[s] = true
+		}
 	}
 	return detectable, tooFew
 }

@@ -59,7 +59,7 @@ kafka_consumergroup_members
 
 ### 🔵 L15-2 Page on what matters
 
-Fix `alerts/rules.yaml`. quest sends 500 events/s and runs the consumer group `live-ops` on `game.events`. It then causes three incidents, 50 s each: live-ops stops reading (`consumer_stalled`), the game servers go silent (`producers_stopped`), and a broker crashes (`broker_down`). Each needs an alert with the label `incident: <name>` that fires during the incident or up to 60 s after it.
+Fix `alerts/rules.yaml`. quest sends 500 events/s and runs the consumer group `live-ops` on `game.events`. It then causes three incidents, 50 s each: live-ops stops reading (`consumer_stalled`), the game servers go silent (`producers_stopped`), and a broker stops answering (`broker_down`: frozen, so the controller fences it until the incident ends). Each needs an alert with the label `incident: <name>` that fires during the incident or up to 60 s after it.
 
 ### 🗺️ L15-3 KIP-714 client metrics
 
