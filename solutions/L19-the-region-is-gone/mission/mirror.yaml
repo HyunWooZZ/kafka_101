@@ -1,0 +1,52 @@
+# The L19-2 answer: same names, no group offset sync. Passes L19-2; fails L19-4.
+# MirrorMaker 2 from the studio cluster to the DR cluster. quest applies
+# this file for L19-2 and L19-4, waits for it, and fails over to the DR
+# cluster after the game.
+# Docs: https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: studio-to-dr
+spec:
+  version: 4.3.2
+  replicas: 1
+  # MirrorMaker 2 runs on Kafka Connect, next to (and storing its state in)
+  # the target cluster.
+  target:
+    alias: dr
+    bootstrapServers: dr-kafka-bootstrap:9092
+    groupId: mirrormaker2
+    configStorageTopic: mm2-configs
+    offsetStorageTopic: mm2-offsets
+    statusStorageTopic: mm2-status
+    config:
+      config.storage.replication.factor: 1
+      offset.storage.replication.factor: 1
+      status.storage.replication.factor: 1
+  mirrors:
+    - source:
+        alias: studio
+        bootstrapServers: studio-kafka-bootstrap:9092
+      topicsPattern: "game.events"
+      groupsPattern: ".*"
+      sourceConnector:
+        tasksMax: 2
+        config:
+          replication.factor: 1
+          offset-syncs.topic.replication.factor: 1
+          # Keep topic names, so live-ops' code works unchanged on the DR
+          # cluster (one-way mirroring only).
+          replication.policy.class: org.apache.kafka.connect.mirror.IdentityReplicationPolicy
+      checkpointConnector:
+        config:
+          checkpoints.topic.replication.factor: 1
+          replication.policy.class: org.apache.kafka.connect.mirror.IdentityReplicationPolicy
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m

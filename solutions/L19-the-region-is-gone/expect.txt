@@ -1,0 +1,6 @@
+# variant   quest   want
+starter     L19-2   fail
+mission     L19-2   pass
+final       L19-2   pass
+mission     L19-4   fail
+final       L19-4   pass
