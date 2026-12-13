@@ -1,4 +1,4 @@
--- Wrong variant for CI (L13-4): a 2 s checkpoint interval keeps the table
+-- Wrong variant for CI (L13-4): a 1 s checkpoint interval keeps the table
 -- fresh but commits far too many snapshots.
 -- Player activity for the analysts: one row per player in the Iceberg
 -- table studio.player_activity, kept up to date while players play. quest
@@ -8,7 +8,7 @@
 -- freshness and its snapshot count. Every 15 s keeps it within the SLA
 -- and makes about one snapshot per 15 s; a crashed TaskManager resumes
 -- from the last checkpoint, exactly once.
-SET 'execution.checkpointing.interval' = '2s';
+SET 'execution.checkpointing.interval' = '1s';
 
 CREATE TABLE game_events (
   event_id    STRING,
