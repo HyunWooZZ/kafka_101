@@ -7,9 +7,12 @@
 #   a push to a pull      only what changed since the previous push, if the
 #   request               run for that push passed. Every level the earlier
 #                         commits affected has passed on one of them since.
-#                         Otherwise (first push, failed or cancelled run,
-#                         force push, rebase) everything the pull request
-#                         changes against its base.
+#                         If that run failed, also the levels whose verify
+#                         job did not pass there: the others passed on it
+#                         (or before it, by the same rule). Otherwise
+#                         (first push, cancelled run, force push, rebase)
+#                         everything the pull request changes against its
+#                         base.
 #   a push to main        nothing if it is a squash merge whose tree is the
 #                         pull request's head, that head was up to date with
 #                         main, and its run passed: that run already played
@@ -30,6 +33,19 @@ passed() {
   [ "${n:-0}" -gt 0 ]
 }
 
+# unpassed prints the levels whose verify job did not pass in the latest
+# failed levels run for commit $1 (event $2). It prints nothing and fails if
+# there is no such run, or its plan did not finish.
+unpassed() {
+  local id jobs
+  id=$(gh run list -R "$REPO" --workflow levels.yml --commit "$1" --event "$2" --limit 1 \
+    --json databaseId,conclusion -q 'map(select(.conclusion == "failure")) | .[0].databaseId // empty' 2>/dev/null) || return 1
+  [ -n "$id" ] || return 1
+  jobs=$(gh run view -R "$REPO" "$id" --json jobs -q '.jobs[] | "\(.name)\t\(.conclusion)"') || return 1
+  printf '%s\n' "$jobs" | grep -q $'^plan\tsuccess$' || return 1
+  printf '%s\n' "$jobs" | sed -nE 's/^verify \((.+)\)\t(.*)$/\1 \2/p' | awk '$2 != "success" {print $1}'
+}
+
 # ancestor reports whether commit $1 is in the history of commit $2.
 ancestor() {
   git -C "$ROOT" merge-base --is-ancestor "$1" "$2" 2>/dev/null
@@ -42,6 +58,12 @@ case "$EVENT" in
     if [ "${ACTION:-}" = synchronize ] && [ -n "${BEFORE:-}" ] && ancestor "$BEFORE" HEAD && passed "$BEFORE" pull_request; then
       echo "the run for the previous push ($BEFORE) passed: playing what changed since" >&2
       exec "$levels" "$BEFORE" HEAD
+    fi
+    if [ "${ACTION:-}" = synchronize ] && [ -n "${BEFORE:-}" ] && ancestor "$BEFORE" HEAD && failed=$(unpassed "$BEFORE" pull_request); then
+      echo "the run for the previous push ($BEFORE) failed: playing its unpassed levels (${failed//$'\n'/ }) and what changed since" >&2
+      changed=$("$levels" "$BEFORE" HEAD)
+      { jq -r '.[]' <<<"$changed"; printf '%s\n' "$failed"; } | sed '/^$/d' | sort -u | jq -Rsc 'split("\n") | map(select(length > 0))'
+      exit 0
     fi
     echo "playing everything this pull request changes against its base" >&2
     exec "$levels" "$BASE" HEAD ;;

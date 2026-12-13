@@ -181,54 +181,64 @@ func (r *Runner) readMirror(path string) (string, bool, error) {
 
 // resetMirror removes earlier attempts: MirrorMaker 2 itself, every topic
 // and the group on the DR cluster, and MirrorMaker's topics and the group
-// on the studio cluster.
+// on the studio cluster. A MirrorMaker 2 pod that is still shutting down
+// recreates its topics, so quest waits for the pods first and deletes
+// again until the topics stay gone.
 func (r *Runner) resetMirror(ctx context.Context, run *Run) error {
 	r.printf("🧹 Removing MirrorMaker 2 and the DR cluster's topics from earlier attempts\n")
 	r.Cluster.kubectl(ctx, "delete", "kafkamirrormaker2", "--all", "--wait")
-	for _, c := range []struct {
+	r.Cluster.kubectl(ctx, "wait", "--for=delete", "pod", "-l", "strimzi.io/kind=KafkaMirrorMaker2", "--timeout=180s")
+	clusters := []struct {
 		brokers []string
 		drop    func(string) bool
 	}{
 		{DRBrokers, func(t string) bool { return !strings.HasPrefix(t, "__") }},
 		{r.Cluster.Brokers, func(t string) bool { return strings.HasPrefix(t, "mm2-") || t == "heartbeats" }},
-	} {
-		cl, err := kgo.NewClient(kgo.SeedBrokers(c.brokers...))
-		if err != nil {
-			return err
-		}
-		adm := kadm.NewClient(cl)
-		topics, err := listTopics(ctx, c.brokers)
-		if err == nil {
+	}
+	var left []string
+	err := waitFor(ctx, 3*time.Minute, func() (bool, error) {
+		left = nil
+		for _, c := range clusters {
+			topics, err := listTopics(ctx, c.brokers)
+			if err != nil {
+				return false, nil
+			}
 			var drop []string
 			for _, t := range topics {
 				if c.drop(t) {
 					drop = append(drop, t)
 				}
 			}
-			if len(drop) > 0 {
-				_, err = adm.DeleteTopics(ctx, drop...)
+			if len(drop) == 0 {
+				continue
 			}
-		}
-		if err == nil {
-			// A cluster without the group, or without any group yet (no
-			// __consumer_offsets on a fresh DR cluster), has nothing to delete.
-			_, err = adm.DeleteGroups(ctx, run.Group)
-			if errors.Is(err, kerr.GroupIDNotFound) || errors.Is(err, kerr.CoordinatorNotAvailable) {
-				err = nil
+			left = append(left, drop...)
+			cl, err := kgo.NewClient(kgo.SeedBrokers(c.brokers...))
+			if err != nil {
+				return false, err
 			}
+			kadm.NewClient(cl).DeleteTopics(ctx, drop...)
+			cl.Close()
 		}
-		cl.Close()
+		return len(left) == 0, nil
+	})
+	if err != nil {
+		return fmt.Errorf("topics from earlier attempts do not go away (%s): %w", strings.Join(left, ", "), err)
+	}
+	for _, brokers := range [][]string{DRBrokers, r.Cluster.Brokers} {
+		cl, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
 		if err != nil {
-			return fmt.Errorf("reset %v: %w", c.brokers, err)
+			return err
+		}
+		// A cluster without the group, or without any group yet (no
+		// __consumer_offsets on a fresh DR cluster), has nothing to delete.
+		_, err = kadm.NewClient(cl).DeleteGroups(ctx, run.Group)
+		cl.Close()
+		if err != nil && !errors.Is(err, kerr.GroupIDNotFound) && !errors.Is(err, kerr.CoordinatorNotAvailable) {
+			return fmt.Errorf("reset group %s on %v: %w", run.Group, brokers, err)
 		}
 	}
-	return waitFor(ctx, 2*time.Minute, func() (bool, error) {
-		topics, err := listTopics(ctx, DRBrokers)
-		if err != nil {
-			return false, nil
-		}
-		return !slices.ContainsFunc(topics, func(t string) bool { return !strings.HasPrefix(t, "__") }), nil
-	})
+	return nil
 }
 
 func listTopics(ctx context.Context, brokers []string) ([]string, error) {
