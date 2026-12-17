@@ -32,7 +32,7 @@ Then read the level guide, write your prediction in the level's `NOTES.md`, do t
 | `quest status` | Levels, quests, score |
 | `quest show <id>` | Quest goal, SLA, and SLOs |
 | `quest check <id>` | Build, run, inject failures, and grade |
-| `quest hint <id>` | Reveal the next hint (−5 points when you pass) |
+| `quest hint <id>` | Reveal the next hint (costs points when you pass; later hints cost more) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |
 | `quest doctor` | Diagnose the lab environment |
 | `quest pledge` | Declare a no-AI run (shown as a badge) |

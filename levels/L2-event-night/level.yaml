@@ -66,6 +66,7 @@ quests:
       - "send puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the producer closes with a zero timeout?"
       - "Compare flush(), close(), and close(Duration) on KafkaProducer: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
       - "Pseudocode: in the callback, if exception != null, increment a failure counter (it runs on another thread) and log it -> after the loop, flush and close -> System.exit(1) if anything failed."
+      - "Last resort, the contract and the Java you need. Done when: every failed send is logged with its exception; nothing is left in the buffer when main ends (flush(), or close() with enough time); and the process exits non-zero if any send failed. Java: the callback lambda runs on the producer's I/O thread and can only capture effectively final locals, so keep the count in an AtomicLong (incrementAndGet, get); System.exit(1) sets the exit code."
     review: |
       send means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
       instead of hiding them. The exit code is the only way a scheduler (Airflow, cron, Kubernetes Jobs) learns that a run failed.

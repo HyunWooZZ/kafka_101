@@ -66,7 +66,7 @@ Each level states an **SLA** (the promise to another team in the story). Each qu
 | traffic | a topic configured by the learner | produces with `acks=all` while freezing brokers | acknowledged records that were lost |
 | inspection | a topic created or fixed, or an answer found | prepares data, then inspects | topic layout and configs, data intact, answer correct |
 
-Scores: quest points minus 5 per hint (with a floor), best score kept.
+Scores: hints share the points between the full score and a floor of a quarter, with weights rising from 0.7 to 1.3 (later hints give more away), so opening every hint leaves the floor. The best score is kept.
 
 ## 4. Runtime
 
@@ -170,7 +170,7 @@ The guide lives outside the Codespace so reading does not use free core-hours.
 
 ### Hint ladder
 
-`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code). Reference solutions are on the `solutions` branch, to compare after passing.
+`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code) → **contract**, a last resort where the starter leaves a lot open: the "done when" checklist plus the language features the task needs, so a learner can tell a Kafka gap from a Java gap. Reference solutions are on the `solutions` branch, to compare after passing.
 
 ### Turning AI off
 

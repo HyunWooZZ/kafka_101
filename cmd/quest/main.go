@@ -199,7 +199,9 @@ func hint(q *quest.Quest, prog *quest.Progress) error {
 		return nil
 	}
 	r.HintsUsed++
-	fmt.Printf("💡 Hint %d/%d (-5 pts when you pass)\n%s\n", r.HintsUsed, len(q.Hints), strings.TrimSpace(q.Hints[r.HintsUsed-1]))
+	n := len(q.Hints)
+	cost := quest.HintCost(q.Points, n, r.HintsUsed) - quest.HintCost(q.Points, n, r.HintsUsed-1)
+	fmt.Printf("💡 Hint %d/%d (-%d pts when you pass)\n%s\n", r.HintsUsed, n, cost, strings.TrimSpace(q.Hints[r.HintsUsed-1]))
 	if err := prog.Save(); err != nil {
 		return err
 	}
@@ -227,7 +229,7 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 		r.LastSLI = sli
 	}
 	if passed {
-		r.Pass(q.Points)
+		r.Pass(q.Points, len(q.Hints))
 		fmt.Printf("\n🏆 %s passed! %d pts (%d hints used)\n", q.ID, r.Score, r.HintsUsed)
 		if q.Review != "" {
 			fmt.Printf("\n🔍 Review\n%s\n", indent(strings.TrimSpace(q.Review)))
