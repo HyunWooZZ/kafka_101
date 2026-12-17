@@ -80,4 +80,6 @@ A transient failure (a 504 or 429 while downloading tools) needs no commit: once
 
 A level is done when CI proves it is fair: the starter code fails, wrong variants fail, and the reference solution on the `solutions` branch passes (`solutions/<level>/expect.txt`). See [the design](docs/design.md) for how levels are built and graded.
 
+**Quest IDs never change.** Learners' records (`record/progress.json`) and `NOTES.md` headings are keyed by quest ID, so a new quest takes the next free number in its level, even after the quiz (L4-5 came after the L4-4 quiz), and a removed quest's number is not reused. A change learners must act on (new quests, new lab pieces, new files, changed scoring) gets an entry in [Course updates](docs/updates.md) in the same pull request.
+
 **Learner programs are Java** ([design, section 9](docs/design.md#9-learner-code-in-java-decided-2026-12)). Each program is a Gradle subproject at `levels/<level>/<program>/` with its own `build.gradle.kts`, found by `settings.gradle.kts`; shared code for programs is in `java/studio`. `./gradlew build` compiles every program and runs the studio tests. Producer programs read the game servers' events with `studio.GameServer.events()`. A variant under `solutions/<level>/<variant>/` mirrors the level's layout, for example `final/shipper/src/main/java/shipper/Shipper.java`.

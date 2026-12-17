@@ -30,7 +30,7 @@ func TestLevelFiles(t *testing.T) {
 		t.Fatal("no levels found")
 	}
 
-	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames, StorageSLINames, FailoverSLINames)
+	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames, StorageSLINames, FailoverSLINames, ZoneSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
 	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
@@ -271,6 +271,13 @@ func TestLevelFiles(t *testing.T) {
 									t.Errorf("%s: case %s: %v", q.ID, c.Name, err)
 								}
 							}
+						}
+					case "zones":
+						if r.Zone == "" || r.DrainTimeout.Duration <= 0 {
+							t.Errorf("%s: zones run needs zone and drain_timeout", q.ID)
+						}
+						if _, err := os.Stat(filepath.Join(root, r.ConsumerConfig)); err != nil {
+							t.Errorf("%s: consumer_config: %v", q.ID, err)
 						}
 					case "consumer", "processor":
 						if r.Kind == "processor" && r.Output.Name == "" {

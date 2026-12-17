@@ -17,8 +17,15 @@
 | [L1 First Events](../levels/L1-first-events.md) | 1~2장 | 토픽, 파티션, 오프셋, 키, KRaft | (없음: 명령줄 도구로 플레이어의 이벤트 위치 찾기) |
 | [L2 Event Night](../levels/L2-event-night.md) | 3장 | 프로듀서 버퍼, acks, 멱등성, 전달 타임아웃, 배치 | 트래픽 도중 파티션 리더 크래시 |
 | [L3 The Dashboard Lies](../levels/L3-the-dashboard-lies.md) | 4장 | 컨슈머 그룹, 파티션 단위 병렬 처리, 멱등 쓰기, 커밋 시점, static membership, 키가 있는 토픽에 파티션 추가, KIP-848 그룹 프로토콜 | 피크 시간에 컨슈머 Pod 크래시와 재시작 |
-| [L4 The Payment Topic](../levels/L4-the-payment-topic.md) | 6~7장 | 복제, ISR, high watermark, `min.insync.replicas`, unclean election, 재할당 | 결제가 흐르는 동안 브로커 두 대가 멈추고, 이어서 마지막 ISR 브로커가 크래시 |
+| [L4 The Payment Topic](../levels/L4-the-payment-topic.md) | 6~7장 | 복제, ISR, high watermark, `min.insync.replicas`, unclean election, 재할당, 존과 follower fetching | 결제가 흐르는 동안 브로커 두 대가 멈추고, 이어서 마지막 ISR 브로커가 크래시 |
 | [L5 Exactly Once](../levels/L5-exactly-once.md) | 8장 | 트랜잭션, consume-transform-produce, `read_committed`, 좀비 펜싱 | 프로세서가 멈췄다가 좀비로 깨어남 |
+
+### L4-5, L4-6: 세 개의 존
+
+존(availability zone) 세 곳에 Kafka 노드를 하나씩 둔 작은 클러스터를 따로 띄운다(`k8s/zones.yaml`). Strimzi는 랙을 Kubernetes 노드에서 읽는데 랩은 노드가 하나라서 Apache Kafka 이미지를 쓴다.
+
+- **내 존에서 읽기** 🔵: zone-a에 있는 라이브옵스 대시보드는 리더에서 읽는데, 리더의 3분의 2가 다른 존에 있고 존 간 트래픽은 과금된다. 브로커에 `broker.rack`과 랙 인식 replica selector를, 컨슈머에 `client.rack`을 설정한다(follower fetching, KIP-392). `quest`가 컨슈머를 직접 돌리며 어느 브로커가 몇 바이트를 줬는지 센다. 존을 넘은 읽기 비율(10% 이하)과 유실 이벤트로 채점
+- **존, 랙, 그리고 청구서** 🗺️: 브로커가 존보다 많을 때의 랙 인식 레플리카 배치, 세 존과 두 존에 걸친 KRaft 쿼럼 비교, follower fetching으로도 줄지 않는 존 간 트래픽
 
 ### L3-4, L3-5: 컨슈머 그룹 하나를 넘어서
 

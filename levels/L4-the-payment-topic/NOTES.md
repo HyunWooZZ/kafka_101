@@ -33,3 +33,11 @@
 ## L4-4 Quiz 3
 
 > What does unclean leader election trade, and when would you turn it on?
+
+## L4-5 Prediction
+
+> The dashboard in zone-a reads all six partitions. Without any change, what share of the bytes it reads comes from another zone? After your change, which replica serves each partition, and what still crosses zones?
+
+## L4-6 Exploration
+
+> The studio grows to six brokers, two per zone. What does broker.rack change about where a new topic's replicas go, and what happens to RF 3 topics when a whole zone fails? Why three controllers in three zones rather than two zones?

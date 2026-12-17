@@ -83,6 +83,7 @@ act_of() {
   case "$1" in
     */act[0-9]/* | act[0-9]/*) echo "$1" | sed -E 's#(^|.*/)act([0-9])/.*#\2#' ;;
     */act[0-9]_* | act[0-9]_*) echo "$1" | sed -E 's#(^|.*/)act([0-9])_[^/]*$#\2#' ;;
+    k8s/zones.yaml) echo 1 ;;
     java/studio/src/*/java/studio/Schemas*.java | java/studio/src/*/java/studio/Fraud*.java) echo 2 ;;
     k8s/rustfs.yaml | k8s/lakekeeper.yaml | k8s/connect.yaml | k8s/connect/* | scripts/lake.sql | scripts/lab-smoke.sh | .github/workflows/lab.yml) echo 3 ;;
     k8s/flink.yaml | k8s/flink/*) echo 4 ;;
