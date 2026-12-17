@@ -79,6 +79,35 @@ expect "levels workflow"      all .github/workflows/levels.yml
 expect "Go modules"           all go.mod
 expect "shared beats a level" all levels/L1-first-events/NOTES.md internal/referee/topic.go
 
+# --hints-only: a level.yaml whose hints alone changed plays nothing.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat >"$tmp/base.yaml" <<'YAML'
+id: L9
+quests:
+  - id: L9-1
+    goal: Do it.
+    hints:
+      - "First hint."
+    review: Done.
+YAML
+# hints_only <name> <0 if hints-only, 1 if not> <sed script applied to base.yaml>
+hints_only() {
+  local got=0
+  sed "$3" "$tmp/base.yaml" >"$tmp/new.yaml"
+  "$PICK" --hints-only "$tmp/base.yaml" "$tmp/new.yaml" || got=1
+  cases=$((cases + 1))
+  if [ "$got" != "$2" ]; then
+    echo "✗ --hints-only $1: got $got, want $2"
+    failures=$((failures + 1))
+  fi
+}
+hints_only "hint added"      0 '/First hint/a\
+      - "Second hint."'
+hints_only "hint reworded"   0 's/First hint/Better hint/'
+hints_only "goal changed"    1 's/Do it/Do more/'
+hints_only "after the hints" 1 's/review: Done/review: Redone/'
+
 # --list, for dispatched runs.
 cases=$((cases + 1))
 got="$("$PICK" --list "L3-the-dashboard-lies, L1-first-events")"

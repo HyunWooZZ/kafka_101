@@ -111,6 +111,7 @@ quests:
       - "A CI check should ask the registry, not reimplement it. Which endpoint answers 'would you accept this?' without registering anything?"
       - "The compatibility endpoints, with and without a version: https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility and RestService.testCompatibility, where a null version means every version the mode covers."
       - "Pseudocode: read the file -> check against the versions the subject's mode requires (not just latest) -> 404 subject: nothing to break -> 422 or any other error: fail the build -> exit code from is_compatible."
+      - "Last resort, the contract and the Java you need. Done when: the check asks the registry, against every version the subject's compatibility covers; it exits 0 if the registry would accept the schema or the subject does not exist yet (404); it exits non-zero, printing the registry's reasons, for an incompatible schema or any other error (including an unreachable registry). Java: new RestService(registry).testCompatibility(request, subject, null, false, true) returns the list of problems (a null version means every version, and the last true asks for the reasons). The request is a RegisterSchemaRequest with setSchema(text). A RestClientException carries the HTTP status in getStatus()."
     review: |
       /compatibility/subjects/{s}/versions/latest checks one version; /compatibility/subjects/{s}/versions
       checks every version the subject's compatibility requires, which is what a transitive mode
@@ -187,6 +188,7 @@ quests:
       - "The processor already moves records exactly once (L5). What has to change between reading a record and producing it?"
       - "v3 is Schemas.gameEvent(3); a KafkaAvroSerializer on the output topic registers it under that topic's subject. price is a union: its record schema is the union's second branch. amount is in cents, amount_micros in millionths of a dollar."
       - "Pseudocode: decode v2 (cache schemas by ID, as in L6) -> build v3: price = {amount * 10000, \"USD\"} on purchases, null otherwise -> encode with the v3 ID -> produce inside the transaction."
+      - "Last resort, the contract and the Java you need. Done when: every record is read as v2 and written as v3 inside L5's transaction; a purchase gets price {amount_micros: amount * 10000, currency: \"USD\"} and every other event gets null; v3 is registered under the output topic's subject, never under game.events-value. Java: a v3 record is new GenericData.Record(Schemas.gameEvent(3)); copy each shared field with put(name, in.get(name)). price is a union, so its record schema is V3.getField(\"price\").schema().getTypes().get(1). amount comes back as an Object: cast it to Long before multiplying."
     review: |
       An incompatible change becomes a new contract: a new topic (or a new subject) that readers
       move to at their own pace, fed by an upcaster from the old one. Doing it exactly once is L5's

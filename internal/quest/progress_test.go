@@ -13,27 +13,44 @@ func TestPassScoring(t *testing.T) {
 		name   string
 		points int
 		hints  int
+		used   int
 		want   int
 	}{
-		{"no hints", 30, 0, 30},
-		{"two hints", 30, 2, 20},
-		{"floor at a quarter", 30, 10, 7},
+		{"no hints", 30, 4, 0, 30},
+		// 30 points, floor 7: 23 points over weights 0.7, 0.9, 1.1, 1.3.
+		{"first hint is cheapest", 30, 4, 1, 26},
+		{"two hints", 30, 4, 2, 21},
+		{"every hint leaves the floor", 30, 4, 4, 7},
+		{"three hints", 50, 3, 3, 12},
+		{"one hint", 30, 1, 1, 7},
+		{"more used than exist", 30, 3, 10, 7},
 	}
 	for _, c := range cases {
-		r := &QuestRecord{HintsUsed: c.hints}
-		r.Pass(c.points)
+		r := &QuestRecord{HintsUsed: c.used}
+		r.Pass(c.points, c.hints)
 		if !r.Passed || r.Score != c.want || r.PassedAt == nil {
 			t.Errorf("%s: passed=%v score=%d, want score %d", c.name, r.Passed, r.Score, c.want)
 		}
 	}
 }
 
+func TestHintCostRises(t *testing.T) {
+	prev := 0
+	for used := 1; used <= 4; used++ {
+		step := HintCost(30, 4, used) - HintCost(30, 4, used-1)
+		if step < prev {
+			t.Errorf("hint %d costs %d, less than the one before (%d)", used, step, prev)
+		}
+		prev = step
+	}
+}
+
 func TestPassKeepsBestScore(t *testing.T) {
 	r := &QuestRecord{}
-	r.Pass(30)
+	r.Pass(30, 3)
 	first := *r.PassedAt
 	r.HintsUsed = 3
-	r.Pass(30)
+	r.Pass(30, 3)
 	if r.Score != 30 {
 		t.Errorf("score dropped to %d after a worse pass", r.Score)
 	}
@@ -49,7 +66,7 @@ func TestProgressRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.NoAI = true
-	p.Record("L2-2").Pass(30)
+	p.Record("L2-2").Pass(30, 3)
 	if err := p.Save(); err != nil {
 		t.Fatal(err)
 	}

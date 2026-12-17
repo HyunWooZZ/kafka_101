@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -36,7 +37,33 @@ type QuestRecord struct {
 	LastSLI   map[string]float64 `json:"last_sli,omitempty"`
 }
 
-const hintPenalty = 5
+// Hints cost the points between the full score and the floor (a quarter of
+// the points), spread over a quest's hints with weights rising linearly from
+// 0.7 to 1.3: later hints give more away, so they cost more. Opening every
+// hint leaves exactly the floor.
+const (
+	firstHintWeight = 0.7
+	lastHintWeight  = 1.3
+)
+
+// HintCost is the points lost after opening the first used of n hints.
+func HintCost(points, n, used int) int {
+	used = min(used, n)
+	if used <= 0 {
+		return 0
+	}
+	sum := 0.0
+	for i := range used {
+		w := 1.0
+		if n > 1 {
+			w = firstHintWeight + (lastHintWeight-firstHintWeight)*float64(i)/float64(n-1)
+		}
+		sum += w
+	}
+	return int(math.Round(float64(points-floorScore(points)) * sum / float64(n)))
+}
+
+func floorScore(points int) int { return points / 4 }
 
 func LoadProgress(root string) (*Progress, error) {
 	p := &Progress{Quests: map[string]*QuestRecord{}, path: filepath.Join(root, RecordDir, "progress.json")}
@@ -106,9 +133,10 @@ func (p *Progress) Total() int {
 	return t
 }
 
-// Pass marks the quest passed and keeps the best score.
-func (r *QuestRecord) Pass(points int) {
-	score := max(points-r.HintsUsed*hintPenalty, points/4)
+// Pass marks the quest passed and keeps the best score. hints is the
+// quest's number of hints.
+func (r *QuestRecord) Pass(points, hints int) {
+	score := points - HintCost(points, hints, r.HintsUsed)
 	if !r.Passed || score > r.Score {
 		r.Score = score
 	}

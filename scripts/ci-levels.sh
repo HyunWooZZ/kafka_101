@@ -6,9 +6,13 @@
 #   scripts/ci-levels.sh --list <a,b|all>         named levels, checked to exist
 #   scripts/ci-levels.sh --files < paths          levels affected by these changed
 #                                                 paths (one per line); for tests
+#   scripts/ci-levels.sh --hints-only old new     exit 0 if two level.yaml files
+#                                                 differ only in hints; for tests
 #
 # Rules for a changed file:
 #   levels/<L>/...                           verify level L
+#   levels/<L>/level.yaml, hints only        nothing (hints change no grading;
+#                                             needs a base and head to compare)
 #   docs (level guides too), *.md,           nothing (the docs workflow builds them;
 #   mkdocs.yml, the docs workflow             a guide's text changes no grading, and
 #                                             CI's guide smoke tests live in the
@@ -50,6 +54,30 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
+# without_hints prints a level.yaml (stdin) without its quests' hints lists.
+# Every hint is one line, so a hints list ends at the first line indented
+# less than its items.
+without_hints() {
+  awk '/^    hints:[[:space:]]*$/ { skip = 1; next } skip && /^      / { next } { skip = 0; print }'
+}
+
+if [ "${1:-}" = "--hints-only" ]; then
+  [ "$(without_hints <"$2")" = "$(without_hints <"$3")" ]
+  exit
+fi
+
+# hints_only reports whether level.yaml path $1 changed only in its hints
+# between $BASE_REF and $HEAD_REF.
+BASE_REF=""
+HEAD_REF=""
+hints_only() {
+  local old new
+  [ -n "$BASE_REF" ] || return 1
+  old=$(git -C "$ROOT" show "$BASE_REF:$1" 2>/dev/null) || return 1
+  new=$(git -C "$ROOT" show "$HEAD_REF:$1" 2>/dev/null) || return 1
+  [ "$(without_hints <<<"$old")" = "$(without_hints <<<"$new")" ]
+}
+
 # act_of prints the act that owns path, or nothing if it is shared.
 act_of() {
   case "$1" in
@@ -83,6 +111,13 @@ classify() {
     fi
     case "$f" in
       levels/*)
+        case "$f" in
+          levels/*/level.yaml)
+            if hints_only "$f"; then
+              echo "$f: only hints changed" >&2
+              continue
+            fi ;;
+        esac
         l="${f#levels/}"; l="${l%%/*}"; picked+=("$l")
         # The raid replays these levels' code.
         case "$l" in
@@ -121,4 +156,6 @@ if [ -z "$base" ] || ! git -C "$ROOT" cat-file -e "$base^{commit}" 2>/dev/null; 
   json "${ALL[@]}"
   exit 0
 fi
+BASE_REF="$base"
+HEAD_REF="$head"
 git -C "$ROOT" diff --name-only "$base" "$head" | classify

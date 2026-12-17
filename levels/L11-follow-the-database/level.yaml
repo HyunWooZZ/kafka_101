@@ -126,6 +126,7 @@ quests:
       - "Two writes to two systems can never be atomic. Make it one write: what else can the database transaction that saves the order also save?"
       - "The outbox pattern: insert the event into an outbox table in the same transaction, and let CDC publish the table. Debezium's outbox event router turns each row into a record for the topic its aggregatetype names. https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
       - "Pseudocode: Java: begin -> insert order -> charge (declined -> rollback) -> insert outbox(aggregatetype 'purchase', aggregateid player, type, payload JSON) -> commit; no producer. Connector: transforms outbox -> io.debezium.transforms.outbox.EventRouter -> route.topic.replacement game.${routedByValue}s."
+      - "Last resort, the contract and the Java you need. Done when: no KafkaProducer is left in PurchaseService; each accepted purchase inserts its order and one outbox row (aggregatetype 'purchase', aggregateid the player, a type, and the purchase JSON as payload) in one database transaction; a declined charge rolls back and leaves neither; the connector routes outbox rows to game.purchases with Debezium's EventRouter. Java: the transaction is c.setAutoCommit(false) ... c.commit(), or c.rollback() on a decline; use a PreparedStatement with ? placeholders and executeUpdate()."
     review: |
       The dual write fails both ways: the event can go out for an order that rolls back (here:
       declined payments), or the order commits and the event is lost when the service dies in
