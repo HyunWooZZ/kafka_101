@@ -140,3 +140,73 @@ quests:
       3. It trades durability for availability: an out-of-sync replica becomes leader so writes resume, and
          every record only the old leader had is lost. Enable it only where availability matters more than
          completeness, such as metrics.
+
+  # L4-5 and L4-6 came after the quiz: quest IDs never change, so learners'
+  # records and notes stay valid (docs/updates.md).
+  - id: L4-5
+    type: mission
+    title: Read in your own zone
+    points: 30
+    goal: |
+      The studio now runs Kafka across three availability zones, one node in each (`make zones`
+      starts that cluster). The live-ops dashboard runs in zone-a, and every byte it reads from a
+      broker in another zone shows up on the cloud bill. Fix TODO(L4-5) in
+      levels/L4-the-payment-topic/zones/broker.properties and consumer.properties so the dashboard
+      reads from its own zone, without losing an event.
+    predict: ["L4-5 Prediction"]
+    run:
+      kind: zones
+      consumer_config: levels/L4-the-payment-topic/zones/consumer.properties
+      zone: zone-a
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 30000
+      rate: 3000
+      seed: 45
+      timeout: 240s
+      drain_timeout: 60s
+    slos:
+      - sli: cross_zone_read_ratio
+        op: "<="
+        target: 0.1
+        unit: ""
+        why: Consumers read from partition leaders, and two of every three leaders sit in another zone. Cross-zone bytes are billed both ways.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Reading closer must not mean reading less.
+    hints:
+      - "A consumer fetches from each partition's leader, wherever it is. Since Kafka 2.4 (KIP-392) a leader can point a consumer to another replica instead, if it knows where the consumer and every replica are."
+      - "Docs: broker.rack and replica.selector.class in https://kafka.apache.org/documentation/#brokerconfigs, client.rack in https://kafka.apache.org/documentation/#consumerconfigs, and KIP-392: https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica"
+      - "Pseudocode: brokers: name each broker's zone (use ${ZONE}) and turn on the rack-aware replica selector -> consumer: name the consumer's zone."
+      - "Last resort, the contract. Done when: every broker reports broker.rack equal to its zone (quest prints them at the start); the brokers use org.apache.kafka.common.replica.RackAwareReplicaSelector; and the dashboard's client.rack is zone-a, its real zone. A broker.rack the consumer's client.rack does not match exactly sends it back to the leader."
+    review: |
+      broker.rack tells Kafka each broker's zone. On its own it makes new topics spread their replicas
+      across zones. With replica.selector.class=RackAwareReplicaSelector, a partition's leader answers a
+      fetch from a consumer whose client.rack matches a follower's rack with "read from that replica"
+      (the preferred read replica), and the consumer fetches there until the next metadata refresh.
+      Followers serve only up to the high watermark, so reading from them adds a little latency, never
+      unreplicated data. Producers still write to the leader: follower fetching cuts the read half of
+      cross-zone traffic, which is usually the bigger half (many consumer groups read each byte).
+
+  - id: L4-6
+    type: exploration
+    title: Zones, racks, and the bill
+    points: 10
+    goal: |
+      Read the guide's section on rack-aware placement, a controller quorum across zones, and
+      cross-zone traffic, then answer in NOTES.md.
+    answer: ["L4-6 Exploration"]
+    review: |
+      With broker.rack set, Kafka places a partition's replicas in as many different racks as it can,
+      so RF 3 across three zones survives losing a zone with min.insync.replicas=2 still met. Hand-written
+      replica assignments and reassignments must keep that property themselves (Cruise Control has a
+      rack-aware goal). Three KRaft controllers, one per zone, keep a majority when one zone fails; two
+      zones cannot (lose the zone with two controllers and the quorum is gone). What remains cross-zone is
+      replication (each write goes to two other zones) and producer traffic to leaders; diskless topics
+      (KIP-1150) aim at those.

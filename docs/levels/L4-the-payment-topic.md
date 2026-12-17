@@ -44,6 +44,12 @@ When every in-sync replica is down, Kafka can wait for one of them to come back 
 
 Replication factor is not a config: it is the length of each partition's replica list. To go from 2 to 3 you **reassign** partitions with a new replica list. The new replicas copy the log from the leader, join the ISR when they catch up, and only then is the change complete.
 
+### 5. Zones: where replicas live, and where consumers read
+
+Cloud regions have availability zones: separate buildings with their own power and network. A cluster spread over three zones survives losing one, if every partition has a replica in each zone. `broker.rack` tells Kafka which zone (rack) a broker is in, and then it spreads a new topic's replicas over as many racks as it can.
+
+Zones cost money too: clouds bill traffic between zones, in both directions. A consumer fetches from each partition's leader, and with leaders spread evenly over three zones, two thirds of what it reads crosses a zone. Since Kafka 2.4 ([KIP-392](https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica)) a consumer can read from a follower instead: it sends its `client.rack`, and a leader whose brokers run `replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector` answers "read from the replica in your rack". Followers serve only up to the high watermark, so the consumer never sees unreplicated data; it may see new records a little later.
+
 ## Quests
 
 ### 🟢 L4-1 Inside a broker
@@ -101,6 +107,29 @@ Write **L4-3 Prediction** first: with the previous owner's settings, what happen
 
 Three questions in `NOTES.md`.
 
+### 🔵 L4-5 Read in your own zone
+
+The studio's new cluster runs in three zones, one Kafka node in each: node 0 in zone-a, node 1 in zone-b, node 2 in zone-c. It is a separate cluster from the studio's, on `localhost:30292`. `make zones` starts it, and `quest check L4-5` does too. Strimzi reads a broker's rack from the Kubernetes node it runs on, and the lab has a single node, so this cluster runs Apache Kafka's own image: each node knows its zone as `ZONE`.
+
+Two files are yours:
+
+- `zones/broker.properties` is added to every node's configuration, with `${ZONE}` replaced by that node's zone. When it changes, `quest` restarts the three nodes with an empty cluster (a few seconds).
+- `zones/consumer.properties` configures the live-ops dashboard's consumer, which runs in zone-a. `quest` runs that consumer itself and counts which broker served every byte it read.
+
+```bash
+# Racks the brokers report, and where each partition's replicas are
+kubectl -n kafka exec zones-0 -- /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 | grep rack
+kubectl -n kafka exec zones-0 -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic game.events
+# A node's full configuration, with your file at the end
+kubectl -n kafka exec zones-1 -- tail -5 /tmp/server.properties
+```
+
+### 🗺️ L4-6 Zones, racks, and the bill
+
+- **Rack-aware placement.** With `broker.rack` set, a new topic's replicas go to different racks round-robin. With six brokers in three zones, RF 3 puts one replica in each zone; without racks, two can land in the same zone, and that zone's outage takes two of three replicas, below `min.insync.replicas=2`. Replica assignments you write by hand (as in L4-2) and reassignments must keep the rule themselves; Cruise Control's rack-aware goal (Act 5) does.
+- **The controller quorum.** KRaft needs a majority of controllers. Three controllers in three zones keep a majority when one zone fails. With two zones, one of them holds two controllers, and losing it stops the quorum.
+- **What still crosses zones.** Producers write to leaders, and every write is replicated to the two other zones. Follower fetching only fixes reads. Diskless topics ([KIP-1150](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150%3A+Diskless+Topics), Act 5) replace broker replication with object storage, which zones share.
+
 ## Why this way? / Other options
 
 **What we chose:** replication factor 3, `min.insync.replicas=2`, unclean leader election off, and producers with `acks=all` that retry until acknowledged.
@@ -111,6 +140,7 @@ Three questions in `NOTES.md`.
 | RF 3, min ISR 1 | Acknowledged writes can exist on one copy | Writes continue with 1 broker | Logs and metrics where a gap is acceptable |
 | Unclean election on | Acknowledged writes can be dropped on failover | Partitions come back faster | Availability matters more than completeness |
 | RF 3 across 3 availability zones (rack awareness) | Survives losing a whole zone | Same as above | Production clusters in the cloud |
+| Follower fetching (`client.rack`, rack-aware replica selector) | Unchanged | Unchanged; reads lag the leader slightly | Consumers in several zones, where cross-zone traffic is billed |
 
 **In production today:** RF 3 with `min.insync.replicas=2` is the common default for important topics, replicas are spread across availability zones with rack awareness, and unclean election stays off (it has been off by default since Kafka 0.11).
 
@@ -119,10 +149,13 @@ Three questions in `NOTES.md`.
 - **KRaft.** Leader election is done by the KRaft controller quorum, not by a ZooKeeper-based controller. Brokers that stop heartbeating are **fenced** after `broker.session.timeout.ms` and removed from the ISR.
 - **Eligible Leader Replicas ([KIP-966](https://cwiki.apache.org/confluence/display/KAFKA/KIP-966%3A+Eligible+Leader+Replicas)).** Kafka 4 remembers replicas that left the ISR while it was below `min.insync.replicas` (the ELR): they still hold every acknowledged record, so the controller can elect one of them safely instead of going offline or electing an unclean leader. A broker that **crashes** is dropped from the ELR when it restarts, because a crash can lose unflushed data. That is why this boss crashes broker 2 instead of freezing it: frozen, it would stay eligible and come back as a safe leader. Compare this with chapter 7's description of unclean election.
 - **Tiered storage (KIP-405)** moves old segments to object storage. Act 5 covers it.
+- **Follower fetching (KIP-392, Kafka 2.4)** came after the book's first edition and is a standard cost control in the cloud: consumers read from the replica in their own zone.
 
 ## Official docs
 
 - [Replication design](https://kafka.apache.org/documentation/#replication)
 - [Topic configs: min.insync.replicas, unclean.leader.election.enable](https://kafka.apache.org/documentation/#topicconfigs)
 - [Increasing the replication factor](https://kafka.apache.org/documentation/#basic_ops_increase_replication_factor)
+- [Broker configs: broker.rack, replica.selector.class](https://kafka.apache.org/documentation/#brokerconfigs) and [consumer configs: client.rack](https://kafka.apache.org/documentation/#consumerconfigs)
+- [KIP-392: Fetch from the closest replica](https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica)
 - [KIP-966: Eligible Leader Replicas](https://cwiki.apache.org/confluence/display/KAFKA/KIP-966%3A+Eligible+Leader+Replicas)

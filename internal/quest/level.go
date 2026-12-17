@@ -218,6 +218,13 @@ type Run struct {
 	Mirror        string   `yaml:"mirror"`
 	ConsumeRate   float64  `yaml:"consume_rate"`
 	FailoverAfter Duration `yaml:"failover_after"`
+
+	// Zone runs only (Act 1, L4): quest's dashboard consumer runs in Zone
+	// with the learner's ConsumerConfig (a properties file) and reads Topic
+	// from the three-zone cluster while the game servers write it, until
+	// DrainTimeout after the last event.
+	ConsumerConfig string `yaml:"consumer_config"`
+	Zone           string `yaml:"zone"`
 }
 
 // Inspect describes a quest graded by looking at the cluster rather than by

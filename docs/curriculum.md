@@ -14,7 +14,7 @@ Quest types: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🧠 quiz · �
 | [L1 First Events](levels/L1-first-events.md) | Ch. 1-2 | Topics, partitions, offsets, keys, KRaft | (none: find a player's events from the command line) |
 | [L2 Event Night](levels/L2-event-night.md) | Ch. 3 | Producer buffering, acks, idempotence, delivery timeouts, batching | The partition leader crashes mid-traffic |
 | [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership, adding partitions to a keyed topic, the KIP-848 group protocol | Consumer pods crash and restart at peak |
-| [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment | Two brokers freeze, then the last in-sync one crashes, while payments flow |
+| [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment, zones and follower fetching | Two brokers freeze, then the last in-sync one crashes, while payments flow |
 | [L5 Exactly Once](levels/L5-exactly-once.md) | Ch. 8 | Transactions, consume-transform-produce, `read_committed`, zombie fencing | A processor freezes and wakes up as a zombie |
 
 ### L3-4 and L3-5: past one consumer group
@@ -23,6 +23,13 @@ Two things a developer runs into as soon as one consumer group is not enough:
 
 - **More partitions, please** 🔵: traffic doubles and six partitions cap the group at six consumers. Adding partitions to `game.events` moves players to new partitions while older events still wait in the old ones, so a player's last-known state (online, offline, current match) is applied out of order. Scale out without breaking per-player order: make the write order-safe (apply an event only if it is newer than the stored one), or drain and cut over to a new topic. Graded on wrong player states and lag.
 - **The new group protocol** 🗺️: replay the L3 crash fight with the classic protocol and with KIP-848 (`group.protocol=consumer`) and compare how long partitions stay unowned. Write down when the difference matters.
+
+### L4-5 and L4-6: three zones
+
+A second, small cluster runs one Kafka node in each of three availability zones (`k8s/zones.yaml`, Apache Kafka's image, because Strimzi takes racks from Kubernetes nodes and the lab has one).
+
+- **Read in your own zone** 🔵: the live-ops dashboard in zone-a reads from leaders, two thirds of them in other zones, and cross-zone traffic is billed. Set `broker.rack` and the rack-aware replica selector on the brokers and `client.rack` on the consumer (follower fetching, KIP-392). `quest` runs the consumer and counts which broker served each byte. Graded on the cross-zone share of reads (≤ 10%) and lost events.
+- **Zones, racks, and the bill** 🗺️: rack-aware replica placement when brokers outnumber zones, a KRaft quorum across three zones versus two, and the cross-zone traffic follower fetching does not remove.
 
 ## Act 2 · Data contracts: schema evolution ✅ playable
 

@@ -156,6 +156,13 @@ jobs:
             --topic perf --num-records 20000 --record-size 1024 --throughput -1 \
             --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=5 compression.type=lz4
 
+      - name: Smoke-test guide commands (L4-5)
+        if: matrix.level == 'L4-the-payment-topic'
+        run: |
+          kubectl -n kafka exec zones-0 -- /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 | grep rack
+          kubectl -n kafka exec zones-0 -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic game.events
+          kubectl -n kafka exec zones-1 -- tail -5 /tmp/server.properties
+
       - name: Smoke-test guide commands (L5-1)
         if: matrix.level == 'L5-exactly-once'
         run: |
@@ -175,6 +182,9 @@ jobs:
           kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments || true
           kubectl -n kafka logs studio-controller-3 --tail=300 | grep -iE 'unclean|elr|eligible|fenc' | tail -60 || true
           kubectl -n kafka logs deployment/schema-registry --tail=100 || true
+          for p in zones-0 zones-1 zones-2; do
+            kubectl -n kafka get pod "$p" >/dev/null 2>&1 && kubectl -n kafka logs "$p" --tail=40 || true
+          done
           # Act 5 components, when the level started them.
           for d in studio-cruise-control studio-kafka-exporter prometheus studio-to-dr-mirrormaker2; do
             kubectl -n kafka get deployment "$d" >/dev/null 2>&1 && kubectl -n kafka logs deployment/"$d" --tail=60 --all-containers || true

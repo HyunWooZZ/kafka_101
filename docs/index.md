@@ -39,7 +39,7 @@ Then read the level's guide here, write your prediction in the level's `NOTES.md
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
-| `make schema-registry`, `make lakehouse`, `make connect`, `make flink`, `make monitoring`, `make security`, `make cruise-control`, `make tiered-storage`, `make dr` | Start one lab component by hand, for a guide's tutorial (`quest check` starts what a level needs) |
+| `make schema-registry`, `make lakehouse`, `make connect`, `make flink`, `make monitoring`, `make security`, `make cruise-control`, `make tiered-storage`, `make dr`, `make zones` | Start one lab component by hand, for a guide's tutorial (`quest check` starts what a level needs) |
 | `make duckdb` / `make flink-sql` | Query the Iceberg tables / open the Flink SQL client |
 
 ## Grading and your record
@@ -55,6 +55,10 @@ git push                                     # afterwards
 ```
 
 Commit your code and `NOTES.md` the usual way if you want to keep them too.
+
+## Course updates
+
+The course keeps getting new quests and fixes. Your record and scores survive updates, because quest IDs never change. To take one: commit your work, `git pull` (or merge `upstream/main` in a fork), and `make build`. [Course updates](updates.md) has the details and what each update asks of you.
 
 ## Levels
 

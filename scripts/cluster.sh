@@ -99,7 +99,8 @@ start() {
     cruise-control) start_cruise_control ;;
     tiered-storage) start_tiered_storage ;;
     dr) start_dr ;;
-    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage, dr)" >&2; return 2 ;;
+    zones) start_zones ;;
+    *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage, dr, zones)" >&2; return 2 ;;
   esac
 }
 
@@ -319,6 +320,38 @@ start_dr() {
   done
   kubectl -n "$NS" wait kafka/dr --for=condition=Ready --timeout=600s
   echo "The DR cluster is ready: localhost:30192 (in the cluster, dr-kafka-bootstrap:9092)"
+}
+
+# start_zones starts the three-zone cluster (Act 1, L4), reached on
+# localhost:30292, with the learner's zones/broker.properties added to every
+# node. The nodes keep their data in memory, so a changed file restarts all
+# three at once with an empty cluster.
+start_zones() {
+  local conf="$ROOT/levels/L4-the-payment-topic/zones/broker.properties" hash running
+  kubectl -n "$NS" create configmap zones-config --from-file=broker.properties="$conf" \
+    --dry-run=client -o yaml | kubectl_apply -f - >/dev/null
+  hash=$(sha256sum "$conf" | cut -c1-16)
+  local manifest
+  manifest=$(mktemp --suffix=.yaml)
+  sed "s/@CONFIG_HASH@/$hash/" "$ROOT/k8s/zones.yaml" >"$manifest"
+  kubectl_apply -f "$manifest" >/dev/null
+  rm -f "$manifest"
+  running=$(kubectl -n "$NS" get pods -l app=zones -o jsonpath='{range .items[*]}{.metadata.annotations.config-hash}{"\n"}{end}' 2>/dev/null)
+  if [ -n "$running" ] && echo "$running" | grep -qv "^$hash\$"; then
+    echo "zones/broker.properties changed: restarting the three zone nodes"
+    kubectl -n "$NS" delete pods -l app=zones --wait >/dev/null
+  fi
+  local deadline=$((SECONDS + 60))
+  until kubectl -n "$NS" get pods -l app=zones -o name 2>/dev/null | grep -q .; do
+    (( SECONDS < deadline )) || { echo "the zones pods did not appear" >&2; return 1; }
+    sleep 2
+  done
+  if ! kubectl -n "$NS" wait pods -l app=zones --for=condition=Ready --timeout=300s; then
+    echo "A zone node is not ready. Its log (a bad line in zones/broker.properties stops the broker):" >&2
+    kubectl -n "$NS" logs zones-0 --tail=30 >&2 || true
+    return 1
+  fi
+  echo "The three-zone cluster is ready: localhost:30292 (nodes 0, 1, 2 in zone-a, zone-b, zone-c)"
 }
 
 # wait_for_url waits up to two minutes until url has answered through its

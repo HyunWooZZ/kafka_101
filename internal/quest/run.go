@@ -118,6 +118,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	if run.Kind == "cdc" {
 		return r.runCDC(ctx, q, runDir)
 	}
+	if run.Kind == "zones" {
+		// It runs on the three-zone cluster, not the studio cluster.
+		return r.runZones(ctx, q, runDir)
+	}
 	if run.Kind == "failover" {
 		return r.runFailover(ctx, q, runDir)
 	}

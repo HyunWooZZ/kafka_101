@@ -57,6 +57,7 @@ act4=$(levels_of 4)
 act5=$(levels_of 5)
 expect "Act 1 Go file"        "$act1" internal/quest/act1_inspect.go
 expect "Act 1 referee test"   "$act1" internal/referee/act1_status_test.go
+expect "Act 1 zone cluster"   "$act1" k8s/zones.yaml internal/quest/act1_zones.go
 expect "Act 2 package"        "$act2" internal/act2/schema/schema.go internal/act2/schema/avsc/game_event_v2.avsc
 expect "Act 2 Go files"       "$act2" internal/quest/act2_share.go internal/referee/act2_dlq.go
 expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.java java/studio/src/test/java/studio/FraudTest.java
