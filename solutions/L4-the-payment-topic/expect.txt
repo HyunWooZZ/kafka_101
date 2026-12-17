@@ -8,3 +8,8 @@ partial  L4-3  fail
 # final: all three fixes.
 final    L4-2  pass
 final    L4-3  pass
+# L4-5 (zones): the starter reads from leaders, two thirds in other zones.
+starter  L4-5  fail
+# noclient: broker.rack and the rack-aware selector, but no client.rack.
+noclient L4-5  fail
+final    L4-5  pass
