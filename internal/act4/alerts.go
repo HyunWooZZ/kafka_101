@@ -71,8 +71,11 @@ type AlertReport struct {
 	Records, Unique, TruePos, Duplicates int
 	Precision, Recall                    float64
 	Delay                                time.Duration // worst time from detectable to the first alert
-	Sample                               []string
-	Bad                                  int // records without player_id and a known reason
+	// Worst is the suspect behind Delay, and WorstAt when it became detectable.
+	Worst   Suspect
+	WorstAt time.Time
+	Sample  []string
+	Bad     int // records without player_id and a known reason
 }
 
 // GradeAlerts reads the alerts (JSON values with player_id and reason) in
@@ -111,7 +114,7 @@ func GradeAlerts(emits []Emit, detectable map[Suspect]time.Time, tooFew map[Susp
 		}
 		r.TruePos++
 		if d := e.At.Sub(at); d > r.Delay {
-			r.Delay = d
+			r.Delay, r.Worst, r.WorstAt = d, s, at
 		}
 	}
 	var missed []string

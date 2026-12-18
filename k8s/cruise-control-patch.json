@@ -1,17 +1,20 @@
 [
   {"op": "add", "path": "/spec/cruiseControl", "value": {
     "config": {
-      "metric.sampling.interval.ms": 60000,
-      "partition.metrics.window.ms": 60000,
+      "metadata.max.age.ms": 10000,
+      "metric.sampling.interval.ms": 15000,
+      "partition.metrics.window.ms": 15000,
       "num.partition.metrics.windows": 1,
       "min.samples.per.partition.metrics.window": 1,
-      "broker.metrics.window.ms": 60000,
+      "broker.metrics.window.ms": 15000,
       "num.broker.metrics.windows": 1,
       "min.samples.per.broker.metrics.window": 1,
-      "min.valid.partition.ratio": 0.5
+      "min.valid.partition.ratio": 0.5,
+      "execution.progress.check.interval.ms": 5000
     },
     "resources": {"requests": {"memory": "512Mi", "cpu": "100m"}, "limits": {"memory": "768Mi"}}
   }},
+  {"op": "add", "path": "/spec/kafka/config/cruise.control.metrics.reporter.metrics.reporting.interval.ms", "value": 10000},
   {"op": "add", "path": "/spec/kafka/listeners/1/configuration/brokers/-", "value":
     {"broker": 4, "nodePort": 30089, "advertisedHost": "localhost", "advertisedPort": 30089}}
 ]

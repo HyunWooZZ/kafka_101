@@ -344,7 +344,11 @@ func (r *Runner) runFlinkAlerts(ctx context.Context, q *Quest, runDir string) (b
 		return false, nil, err
 	}
 	arrival := map[int32]map[int64]time.Time{}
+	var first time.Time
 	if err := referee.ReadTopic(ctx, r.Cluster.Brokers, run.Topic.Name, func(rec *kgo.Record) {
+		if first.IsZero() || rec.Timestamp.Before(first) {
+			first = rec.Timestamp
+		}
 		if arrival[rec.Partition] == nil {
 			arrival[rec.Partition] = map[int64]time.Time{}
 		}
@@ -387,6 +391,11 @@ func (r *Runner) runFlinkAlerts(ctx context.Context, q *Quest, runDir string) (b
 	}
 	r.printf("\n   cheaters %d · alerts %d (players %d, duplicates %d) · caught %d · precision %.2f · recall %.2f · worst delay %.1fs\n",
 		len(detectable), rep.Records, rep.Unique, rep.Duplicates, rep.TruePos, rep.Precision, rep.Recall, delay)
+	if rep.Delay > 0 {
+		// When the slowest alert's cheater appeared, so a long delay can be
+		// traced to the chaos step that caused it.
+		r.printf("   slowest alert: %s, detectable %.1fs into the traffic\n", rep.Worst, rep.WorstAt.Sub(first).Seconds())
+	}
 	for _, s := range rep.Sample {
 		r.printf("   e.g. %s\n", s)
 	}

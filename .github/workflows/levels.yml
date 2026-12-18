@@ -173,6 +173,15 @@ jobs:
               --topic game.purchases --from-beginning --timeout-ms 5000 --isolation-level $iso | wc -l
           done
 
+      # Where L17's time goes: Cruise Control's own view of each execution
+      # (the step from ProposalReady to Ready took about 2 minutes, whatever
+      # the number of moves).
+      - name: Cruise Control timeline (L17)
+        if: always() && matrix.level == 'L17-scaling-out'
+        run: |
+          kubectl -n kafka logs deployment/studio-cruise-control --tail=2000 \
+            | grep -iE "executor|execution|task .*(started|finished|completed)|proposal|anomaly" | tail -120 || true
+
       - name: Cluster state on failure
         if: failure()
         run: |
