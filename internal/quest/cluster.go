@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os/exec"
 	"strings"
 	"time"
@@ -185,6 +186,37 @@ func (c *Cluster) WaitWarm(ctx context.Context, timeout time.Duration) error {
 	}
 	if waited := time.Since(start); waited > 2*time.Second {
 		c.logf("⏳ Waited %s for every broker to serve acks=all writes at full speed\n", waited.Round(100*time.Millisecond))
+	}
+	return c.waitIPv4(ctx)
+}
+
+// waitIPv4 waits until every broker address accepts TCP connections over
+// IPv4. Go's resolver may reach "localhost" over IPv6 while the learner's
+// Java client uses 127.0.0.1, and right after a broker restarts the two
+// paths are not ready at the same moment: Java's first connection failed,
+// and its one-second backoff broke L2's latency SLO.
+func (c *Cluster) waitIPv4(ctx context.Context) error {
+	for _, addr := range c.Brokers {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return err
+		}
+		if host == "localhost" {
+			host = "127.0.0.1"
+		}
+		target := net.JoinHostPort(host, port)
+		for {
+			conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp4", target)
+			if err == nil {
+				conn.Close()
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("broker %s not reachable over IPv4: %w", target, err)
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
 	}
 	return nil
 }
