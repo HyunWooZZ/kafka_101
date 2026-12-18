@@ -4,3 +4,8 @@ mission     L19-2   pass
 final       L19-2   pass
 mission     L19-4   fail
 final       L19-4   pass
+# L19-6 (active-active): identity naming both ways loops (duplicates);
+# one direction only leaves the studio without DR's events.
+starter     L19-6   fail
+oneway      L19-6   fail
+final       L19-6   pass

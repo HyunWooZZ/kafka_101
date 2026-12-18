@@ -1,0 +1,39 @@
+# Wrong variant for L19-6: only the studio mirrors to DR, so the studio's
+# region never sees what players in the DR region did.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: studio-to-dr
+spec:
+  version: 4.4.0
+  replicas: 1
+  target:
+    alias: dr
+    bootstrapServers: dr-kafka-bootstrap:9092
+    groupId: mirrormaker2
+    configStorageTopic: mm2-configs
+    offsetStorageTopic: mm2-offsets
+    statusStorageTopic: mm2-status
+    config:
+      config.storage.replication.factor: 1
+      offset.storage.replication.factor: 1
+      status.storage.replication.factor: 1
+  mirrors:
+    - source:
+        alias: studio
+        bootstrapServers: studio-kafka-bootstrap:9092
+      topicsPattern: "game.events"
+      sourceConnector:
+        tasksMax: 2
+        config:
+          replication.factor: 1
+          offset-syncs.topic.replication.factor: 3
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m

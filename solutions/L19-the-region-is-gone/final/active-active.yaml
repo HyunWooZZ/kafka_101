@@ -1,0 +1,74 @@
+# Reference solution for L19-6: both directions use the default replication
+# policy, which names each copy after its source (studio.game.events on DR,
+# dr.game.events on the studio) and so never copies a copy back.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: studio-to-dr
+spec:
+  version: 4.4.0
+  replicas: 1
+  target:
+    alias: dr
+    bootstrapServers: dr-kafka-bootstrap:9092
+    groupId: mirrormaker2
+    configStorageTopic: mm2-configs
+    offsetStorageTopic: mm2-offsets
+    statusStorageTopic: mm2-status
+    config:
+      config.storage.replication.factor: 1
+      offset.storage.replication.factor: 1
+      status.storage.replication.factor: 1
+  mirrors:
+    - source:
+        alias: studio
+        bootstrapServers: studio-kafka-bootstrap:9092
+      topicsPattern: "game.events"
+      sourceConnector:
+        tasksMax: 2
+        config:
+          replication.factor: 1
+          offset-syncs.topic.replication.factor: 3
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: dr-to-studio
+spec:
+  version: 4.4.0
+  replicas: 1
+  target:
+    alias: studio
+    bootstrapServers: studio-kafka-bootstrap:9092
+    groupId: mirrormaker2
+    configStorageTopic: mm2-configs
+    offsetStorageTopic: mm2-offsets
+    statusStorageTopic: mm2-status
+  mirrors:
+    - source:
+        alias: dr
+        bootstrapServers: dr-kafka-bootstrap:9092
+      topicsPattern: "game.events"
+      sourceConnector:
+        tasksMax: 2
+        config:
+          replication.factor: 3
+          offset-syncs.topic.replication.factor: 1
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 768Mi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m
