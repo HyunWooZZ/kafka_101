@@ -101,7 +101,7 @@ spec:
       terminationGracePeriodSeconds: 10
       containers:
         - name: kafka
-          image: apache/kafka:4.3.2
+          image: apache/kafka:4.4.0
           command:
             - bash
             - -ec

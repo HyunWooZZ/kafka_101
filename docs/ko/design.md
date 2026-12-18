@@ -213,7 +213,7 @@ Act 1과 2는 Go 시작 코드로 만들었다. 누군가 플레이하기 전에
 |---|---|
 | JDK | 25 (LTS), Temurin, dev container의 Java feature |
 | 빌드 | Gradle(저장소에 wrapper). 멀티 프로젝트 빌드 하나: 레벨 프로그램마다 하위 프로젝트(`levels/<레벨>/<프로그램>/build.gradle.kts`), 공용 라이브러리 `java/studio` |
-| 클라이언트 | 브로커에 맞춘 `kafka-clients`(지금 4.3.2), L6~L8에는 Confluent `kafka-avro-serializer`, PostgreSQL JDBC |
+| 클라이언트 | 브로커에 맞춘 `kafka-clients`(지금 4.4.0), L6~L8에는 Confluent `kafka-avro-serializer`, PostgreSQL JDBC |
 | 실행 | `quest`가 프로그램을 `./gradlew installDist`로 빌드하고 `build/install/<프로그램>/bin/<프로그램>`을 지금과 같은 플래그(`-brokers`, `-topic`, `-group`, `-instance`, ...)로 실행 |
 | 프로듀서 퀘스트 | Go 게임 서버가 별도 프로세스로 돌면서 이벤트를 프로그램의 **stdin**에 `key<TAB>json` 한 줄씩 쓰고 ledger를 남긴다. 프로그램은 읽은 것을 보내고 stdin이 닫히면 끝난다. Java에 시뮬레이션을 따로 둘 필요가 없다 |
 | Java용 `studio` | 작다: 실습 환경 주소(`DSN`, `REGISTRY_URL`), `fraudCheck` / `checkFraud`(실패할 이벤트를 Go와 똑같이 고르고, 공용 테스트 벡터로 확인), advisory lock을 쓰는 `ensureSchema`, `internal/act2/schema/avsc/`에서 읽는 `gameEventSchema(v)`(스키마는 한 벌), JSON `GameEvent` record |
@@ -270,14 +270,14 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 | Cruise Control (L17) | Strimzi `cruiseControl`. 15초마다 샘플링해 15초 구간에 담고(CC의 `metadata.max.age.ms`와 브로커의 `cruise.control.metrics.reporter.metrics.reporting.interval.ms`는 10초), `min.valid.partition.ratio`는 0.5. 브로커 4번은 풀의 노드 ID와 NodePort(30089)를 받는다 | Cruise Control은 메타데이터 갱신 주기나 브로커의 보고 주기(기본 55초, 60초. 처음 랩은 60초 구간을 썼다)보다 짧은 샘플링을 거부한다. 새 브로커는 자기 메타데이터 갱신과 Strimzi의 capacity 파일 갱신이 끝나야 알기 때문에, quest가 그때까지 제안을 새로 요청한다. Strimzi는 참인 조건을 모두 보고한다(`NotReady Warning`). `KafkaRebalance`를 지워도 실행은 멈추지 않아서 quest가 먼저 멈춘다. 이동 한 번에 약 5분(제안 2~3분, 완료 약 2분)이라 L17이 가장 느리다. CI에서 약 30분 |
 | Tiered storage (L18) | Strimzi Kafka 이미지에 Aiven tiered storage 1.2.1(`core`, `s3`)을 넣은 이미지(`k8s/kafka-tiered`), RustFS 버킷 `tiered`, 10초마다 보존 확인, 5초마다 복사 | 닫힌 세그먼트만 옮겨지므로 랩은 시간으로 세그먼트를 굴린다(`segment.ms`). quest는 ListOffsets `earliest-local`(`-4`, KIP-1005)로 로컬 비율을 채점한다 |
 | DR (L19) | 두 번째 Strimzi 클러스터 `dr`. dual-role 노드 하나, ephemeral 저장소, localhost:30192(`k8s/dr.yaml`). 학습자의 `KafkaMirrorMaker2`가 그 옆에서 돈다 | 갓 뜬 DR 클러스터에는 `__consumer_offsets`가 없어서 그룹을 지우면 `COORDINATOR_NOT_AVAILABLE`이 온다. 종료 중인 MirrorMaker 2 Pod가 토픽을 다시 만들어서, quest는 Pod가 사라진 뒤 토픽을 초기화한다. identity 명명과 체크포인트 오프셋 동기화로 로컬에서 페일오버했을 때 재처리도 건너뜀도 없었다 |
-| 존 (L4-5, 2026-12-18 추가) | Apache Kafka 4.3.2 노드 세 개(StatefulSet, KRaft 역할 겸용, emptyDir)를 zone-a/b/c에 하나씩, localhost:30292(`k8s/zones.yaml`). 학습자의 `broker.properties`는 ConfigMap으로 들어가고, 파일이 바뀌면 세 노드를 모두 다시 띄운다. `needs:`가 아니라 `zones` 실행이 직접 띄운다(L4의 다른 퀘스트는 쓰지 않으므로). `make zones`로도 띄울 수 있다 | Strimzi는 설정에서 `broker.rack`을 금지하고 랙을 Kubernetes 노드 라벨에서 읽는데, 랩의 k3d는 노드가 하나(host networking이라 더 늘릴 수 없음)라서 Strimzi로는 브로커를 서로 다른 존에 둘 수 없다. 힙 256 MB는 초당 3,000 이벤트에서 메모리가 부족했고 320 MB면 된다. 로컬에서 브로커 설정 없이 `client.rack`만 두면 읽은 바이트의 66%가 다른 존에서 왔고, `client.rack` 없이 브로커 설정만 67%, 참고 구현은 0% |
+| 존 (L4-5, 2026-12-18 추가) | Apache Kafka 4.4.0 노드 세 개(StatefulSet, KRaft 역할 겸용, emptyDir)를 zone-a/b/c에 하나씩, localhost:30292(`k8s/zones.yaml`). 학습자의 `broker.properties`는 ConfigMap으로 들어가고, 파일이 바뀌면 세 노드를 모두 다시 띄운다. `needs:`가 아니라 `zones` 실행이 직접 띄운다(L4의 다른 퀘스트는 쓰지 않으므로). `make zones`로도 띄울 수 있다 | Strimzi는 설정에서 `broker.rack`을 금지하고 랙을 Kubernetes 노드 라벨에서 읽는데, 랩의 k3d는 노드가 하나(host networking이라 더 늘릴 수 없음)라서 Strimzi로는 브로커를 서로 다른 존에 둘 수 없다. 힙 256 MB는 초당 3,000 이벤트에서 메모리가 부족했고 320 MB면 된다. 로컬에서 브로커 설정 없이 `client.rack`만 두면 읽은 바이트의 66%가 다른 존에서 왔고, `client.rack` 없이 브로커 설정만 67%, 참고 구현은 0% |
 | 레이드 (L20) | 새 랩 구성 요소 없음. L5, L8, L14, L15의 코드를 Schema Registry, Flink, 모니터링과 함께 다시 돌린다 | 정답 변형은 그 레벨들의 정답을 복사해 온다(`setup.sh`). L20-2의 브로커 크래시가 live-ops의 그룹 코디네이터까지 데려가면 커밋이 약 18초 멈춘다 |
 
 ## 기술 기준 (2026-12)
 
 | 영역 | 선택 | 메모 |
 |---|---|---|
-| Kafka | Apache Kafka 4.3.2 on Strimzi 1.3.1, KRaft 전용 | 최신은 4.4.0(2026-10-22)이지만 Strimzi 안정판은 4.3.2까지 지원. 4.4.0은 Strimzi 1.4.0(현재 RC)부터. 이 업그레이드는 나중에 퀘스트로 만들 수 있다 |
+| Kafka | Apache Kafka 4.4.0 on Strimzi 1.4.0, KRaft 전용 | 2026-12-18에 Strimzi 1.4.0(2026-12-14)이 4.4.0을 지원하면서 4.3.2 on Strimzi 1.3.1에서 올렸다. Strimzi 1.4는 Kafka Exporter(L15)를 deprecated하고 `spec.extraMetrics`를 권한다. L15는 아직 exporter를 쓴다. 이 업그레이드는 나중에 퀘스트로 만들 수 있다 |
 | 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 L18에서 실습(RustFS 위에 Aiven remote storage manager 1.2.1, S3), Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
@@ -293,7 +293,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 | 미러링 | Strimzi `KafkaMirrorMaker2`를 통한 MirrorMaker 2(`v1`: `target`과 `mirrors`) | 클러스터 링킹과 스트레치 클러스터는 L19 탐험에서 비교 |
 | 조회 | Iceberg REST 카탈로그에 붙인 DuckDB | 확장이 experimental이라 버전 고정 |
 | 도구의 클라이언트 | franz-go | 순수 Go, 기본 멱등, 트랜잭션, Schema Registry(`pkg/sr`), Share Group |
-| 학습자 코드 | Java 25 (LTS), Gradle, `kafka-clients` 4.3.2, Confluent `kafka-avro-serializer` | `kafka-clients`는 브로커를 따른다(4.4.0이 나와 있고, Kafka 4.4 / Strimzi 1.4와 함께) |
+| 학습자 코드 | Java 25 (LTS), Gradle, `kafka-clients` 4.4.0, Confluent `kafka-avro-serializer` | `kafka-clients`는 브로커를 따른다 |
 
 ### 출처
 
