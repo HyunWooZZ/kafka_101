@@ -33,7 +33,7 @@ jobs:
     outputs:
       levels: ${{ steps.pick.outputs.levels }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Pick levels
@@ -58,8 +58,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-java@v5
@@ -87,7 +87,7 @@ jobs:
       matrix:
         level: ${{ fromJSON(needs.plan.outputs.levels) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # `solutions` matches main. A pull request that changes a level and its
       # solution together pushes the solution to solutions-pr/<its branch>,
@@ -106,7 +106,7 @@ jobs:
           git checkout FETCH_HEAD -- solutions
           git reset -q solutions
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 

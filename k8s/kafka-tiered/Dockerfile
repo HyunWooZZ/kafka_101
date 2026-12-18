@@ -2,7 +2,7 @@
 # plus Aiven's remote storage manager for S3 (tiered-storage-for-apache-
 # kafka), which offloads closed log segments to RustFS.
 # `scripts/cluster.sh start tiered-storage` builds it and loads it into k3d.
-FROM quay.io/strimzi/kafka:1.3.1-kafka-4.3.2
+FROM quay.io/strimzi/kafka:1.4.0-kafka-4.4.0
 USER root
 ARG TS_VERSION=1.2.1
 RUN mkdir -p /opt/kafka/plugins/tiered-storage \

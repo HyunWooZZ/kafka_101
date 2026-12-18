@@ -101,7 +101,7 @@ A share group's behavior (where a new group starts, how long a record stays lock
 ## What changed since the book
 
 - **Share groups** (KIP-932): early access in Kafka 4.0, production-ready in 4.2. The Java client has `KafkaShareConsumer`.
-- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. This lab runs Kafka 4.3, so you write that part yourself for now.
+- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. The lab runs Kafka 4.4, so the broker can do it: set `errors.deadletterqueue.topic.name` on the share group with `kafka-configs.sh --entity-type groups`. L8-3 still grades the dead letters your code writes, so try the broker-side DLQ after you pass and compare.
 - **KIP-848** (L3) and share groups both move assignment to the broker; the classic protocol remains available.
 
 ## Official docs

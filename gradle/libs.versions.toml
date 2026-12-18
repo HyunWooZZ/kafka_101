@@ -1,6 +1,6 @@
 [versions]
 # kafka-clients follows the brokers (Strimzi's Kafka version).
-kafka = "4.3.2"
+kafka = "4.4.0"
 # Confluent's serializers follow the Schema Registry image (k8s/schema-registry.yaml).
 confluent = "8.4.1"
 slf4j = "2.0.17"

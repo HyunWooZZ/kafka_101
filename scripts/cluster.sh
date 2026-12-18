@@ -11,7 +11,7 @@ set -euo pipefail
 
 CLUSTER=kafka-quest
 NS=kafka
-STRIMZI_VERSION=1.3.1
+STRIMZI_VERSION=1.4.0
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 up() {
