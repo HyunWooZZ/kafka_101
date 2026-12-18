@@ -257,7 +257,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance", "storage", "failover":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance", "storage", "failover", "active_active":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

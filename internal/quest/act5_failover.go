@@ -193,7 +193,11 @@ func (r *Runner) resetMirror(ctx context.Context, run *Run) error {
 		drop    func(string) bool
 	}{
 		{DRBrokers, func(t string) bool { return !strings.HasPrefix(t, "__") }},
-		{r.Cluster.Brokers, func(t string) bool { return strings.HasPrefix(t, "mm2-") || t == "heartbeats" }},
+		// Also what a MirrorMaker 2 back to the studio leaves there
+		// (active-active): copies prefixed "dr." and its internal topics.
+		{r.Cluster.Brokers, func(t string) bool {
+			return strings.HasPrefix(t, "mm2-") || t == "heartbeats" || strings.HasPrefix(t, "dr.") || strings.HasSuffix(t, ".internal")
+		}},
 	}
 	var left []string
 	err := waitFor(ctx, 3*time.Minute, func() (bool, error) {

@@ -159,3 +159,80 @@ quests:
          transaction markers, retention), so committed offsets must be translated.
       3. Fail back: mirror DR to the studio cluster again (reverse direction), let it catch up, stop
          producers, move consumers back the same way. Plan it before you need it.
+
+  # L19-6 and L19-7 came after the quiz: quest IDs never change, so learners'
+  # records and notes stay valid (docs/updates.md).
+  - id: L19-6
+    type: boss
+    title: Both regions live
+    points: 50
+    goal: |
+      The studio now serves players from both regions: game servers in each region write game.events
+      to their own cluster, and each region's live-ops reads game.events plus the other region's
+      copy. Fix TODO(L19-6) in levels/L19-the-region-is-gone/active-active.yaml (two
+      KafkaMirrorMaker2, one per direction) so that each region holds every event of both regions
+      exactly once, even though the studio's region drops off the network for 20 seconds mid-game.
+    predict: ["L19-6 Prediction"]
+    answer: ["L19-6 Retrospective"]
+    run:
+      kind: active_active
+      mirror: levels/L19-the-region-is-gone/active-active.yaml
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          message.timestamp.type: LogAppendTime
+      events: 6000
+      rate: 200
+      seed: 196
+      drain_timeout: 300s
+      settle: 20s
+      timeout: 900s
+    chaos:
+      - {at: 10s, action: freeze_brokers, brokers: [0, 1, 2]}
+      - {at: 30s, action: thaw_brokers, brokers: [0, 1, 2]}
+    slos:
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Each region's live-ops must see every player's events, wherever they played.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: A purchase counted twice in one region is a purchase charged twice.
+    hints:
+      - "Run it and read the topics quest lists for each region. How many copies of one event does a region hold, and where did the extra ones come from?"
+      - "MirrorMaker 2 prevents cycles by name: DefaultReplicationPolicy prefixes a copy with its source alias (studio.game.events), and a mirror never copies a topic that already carries its target's alias. IdentityReplicationPolicy keeps names, so nothing tells a copy from an original. https://kafka.apache.org/documentation/#georeplication-replication-policy"
+      - "Pseudocode: in both resources, drop replication.policy.class (the default policy prefixes) -> each region's game servers write game.events, each region also holds <other alias>.game.events -> consumers subscribe to both."
+      - "Last resort, the contract. Done when: neither resource sets IdentityReplicationPolicy; studio-to-dr mirrors the studio's game.events into dr as studio.game.events, and dr-to-studio mirrors dr's game.events into the studio as dr.game.events; the aliases stay studio and dr; each topicsPattern matches the local game.events only."
+    review: |
+      Identity naming is for one-way mirroring. Both ways, every copy looks like an original and
+      crosses back, forever. The default policy names each copy after where it came from, so a
+      mirror can see a cycle and stop it, and a region's consumers read their own topic plus the
+      other region's prefixed copy (a pattern subscription). When the studio's region dropped off,
+      each side kept its own events, and MirrorMaker 2 caught up from its committed source offsets
+      when the region came back: a region's return is the failback, with nothing to move.
+      The price: consumers read two topics, per-key order holds only within one region, and the
+      same entity updated in both regions needs a conflict rule (last writer wins, or one home
+      region per player).
+
+  - id: L19-7
+    type: exploration
+    title: Coming home
+    points: 20
+    goal: |
+      Read the guide's section on failing back after a one-way failover (L19-4) and write the
+      failback runbook in NOTES.md.
+    answer: ["L19-7 Runbook"]
+    review: |
+      After a one-way failover the studio cluster's game.events is stale and the DR cluster's has
+      everything. Mirroring DR back with identity naming would append DR's whole topic to the stale
+      one, duplicating every event the studio already had, so the reverse mirror needs a clean
+      target (an emptied or new topic) or must start from the failover point. Then: let the
+      reverse mirror catch up, stop the producers in DR, wait for lag zero, move producers and
+      consumers back (with the reverse checkpoint connector translating offsets), stop the reverse
+      mirror, and restart the forward one. With active-active mirroring there is nothing to
+      reverse: clients simply move back.

@@ -81,6 +81,30 @@ kubectl -n kafka exec dr-node-0 -- bin/kafka-console-consumer.sh --bootstrap-ser
 
 Answer the quiz in `NOTES.md`, then read the next section.
 
+### 💀 L19-6 Both regions live
+
+Failover keeps one region idle until disaster. **Active-active** serves players from both: each region's game servers write `game.events` to their own cluster, and two MirrorMaker 2 resources copy each region to the other. `active-active.yaml` holds both, one per direction (a `KafkaMirrorMaker2` has one target cluster, so two directions need two resources).
+
+quest plays both regions' game servers at once. Ten seconds in, the studio's region drops off the network (its brokers freeze) for 20 seconds, then comes back. At the end, each region must hold every event of both regions exactly once, counting its own `game.events` and the other region's copy. quest removes your MirrorMaker 2 resources after grading.
+
+```bash
+# Both regions' topics while it runs (how many game.events-like topics, how many records?)
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic-partitions '.*game\.events' | awk -F: '{s[$1]+=$3} END {for (t in s) print t, s[t]}'
+kubectl -n kafka exec dr-node-0 -- bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic-partitions '.*game\.events' | awk -F: '{s[$1]+=$3} END {for (t in s) print t, s[t]}'
+```
+
+### 🗺️ L19-7 Coming home
+
+The region is back after L19-4's one-way failover. The studio cluster's `game.events` stops where the region died; the DR cluster's has that, plus everything written since. Failing back is a second failover, in the other direction, planned instead of forced:
+
+1. **A clean target.** Mirroring DR back with identity naming appends DR's whole `game.events` (including every event that came from the studio) to the studio's old one: every old event twice. Empty or recreate the studio's topic first, or mirror into a new topic.
+2. **Reverse mirror and catch up.** A `KafkaMirrorMaker2` targeting the studio, with checkpoints, so that groups' offsets translate back.
+3. **Quiet the writers.** Stop producers in DR, wait until the reverse mirror's lag is zero.
+4. **Move clients back.** Producers first, then consumers with their translated offsets.
+5. **Restore the forward mirror** (studio to DR) and remove the reverse one.
+
+With active-active mirroring (L19-6) there is nothing to reverse: both regions already hold everything, and clients just move back.
+
 ## Inspect and change settings
 
 MirrorMaker 2 runs as connectors on its own Connect cluster. Strimzi reports their state in the resource's status:
