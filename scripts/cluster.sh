@@ -201,8 +201,11 @@ start_flink() {
 # start_monitoring adds Strimzi's Kafka Exporter to the cluster (its own
 # Deployment; the brokers do not restart) and starts Prometheus and Grafana.
 start_monitoring() {
+  # Kafka Exporter 1.11.0, from Strimzi 1.3.1's image: 1.12.0 (Strimzi 1.4)
+  # blocks its first scrape for 30 s once a broker stops answering, longer
+  # than Prometheus waits (5 s), so L15's broker_down alert never fired.
   kubectl -n "$NS" patch kafka studio --type=merge \
-    -p '{"spec":{"kafkaExporter":{"topicRegex":".*","groupRegex":".*"}}}' >/dev/null
+    -p '{"spec":{"kafkaExporter":{"topicRegex":".*","groupRegex":".*","image":"quay.io/strimzi/kafka:1.3.1-kafka-4.3.2"}}}' >/dev/null
   kubectl -n "$NS" apply -f "$ROOT/k8s/monitoring.yaml" >/dev/null
   local deadline=$((SECONDS + 300))
   until kubectl -n "$NS" get deployment studio-kafka-exporter >/dev/null 2>&1; do

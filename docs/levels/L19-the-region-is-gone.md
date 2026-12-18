@@ -85,7 +85,9 @@ Answer the quiz in `NOTES.md`, then read the next section.
 
 Failover keeps one region idle until disaster. **Active-active** serves players from both: each region's game servers write `game.events` to their own cluster, and two MirrorMaker 2 resources copy each region to the other. `active-active.yaml` holds both, one per direction (a `KafkaMirrorMaker2` has one target cluster, so two directions need two resources).
 
-quest plays both regions' game servers at once. Ten seconds in, the studio's region drops off the network (its brokers freeze) for 20 seconds, then comes back. At the end, each region must hold every event of both regions exactly once, counting its own `game.events` and the other region's copy. quest removes your MirrorMaker 2 resources after grading.
+quest plays both regions' game servers at once. Ten seconds in, the studio's region drops off the network (its brokers freeze) for 20 seconds, then comes back. At the end, each region must hold every event of both regions exactly once, counting its own `game.events` and the other region's copy (quest reads committed records only). quest removes your MirrorMaker 2 resources after grading.
+
+Two things break "exactly once" here: names (a copy that looks like an original crosses back) and restarts (a MirrorMaker task that restarts copies again what it sent since its last offset commit). Connect's exactly-once source support ([KIP-618](https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors)) commits the copied records and the source offsets in one transaction.
 
 ```bash
 # Both regions' topics while it runs (how many game.events-like topics, how many records?)
