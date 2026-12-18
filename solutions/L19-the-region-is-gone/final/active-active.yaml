@@ -1,6 +1,9 @@
 # Reference solution for L19-6: both directions use the default replication
 # policy, which names each copy after its source (studio.game.events on DR,
-# dr.game.events on the studio) and so never copies a copy back.
+# dr.game.events on the studio) and so never copies a copy back. And both
+# mirror exactly once (KIP-618): when the studio's region drops off, the
+# mirror writing to it restarts its task, and without transactions it would
+# copy again the records it had sent since its last offset commit.
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaMirrorMaker2
 metadata:
@@ -19,6 +22,7 @@ spec:
       config.storage.replication.factor: 1
       offset.storage.replication.factor: 1
       status.storage.replication.factor: 1
+      exactly.once.source.support: enabled
   mirrors:
     - source:
         alias: studio
@@ -29,6 +33,8 @@ spec:
         config:
           replication.factor: 1
           offset-syncs.topic.replication.factor: 3
+          exactly.once.support: required
+          consumer.isolation.level: read_committed
   resources:
     requests:
       memory: 512Mi
@@ -53,6 +59,8 @@ spec:
     configStorageTopic: mm2-configs
     offsetStorageTopic: mm2-offsets
     statusStorageTopic: mm2-status
+    config:
+      exactly.once.source.support: enabled
   mirrors:
     - source:
         alias: dr
@@ -63,6 +71,8 @@ spec:
         config:
           replication.factor: 3
           offset-syncs.topic.replication.factor: 1
+          exactly.once.support: required
+          consumer.isolation.level: read_committed
   resources:
     requests:
       memory: 512Mi
