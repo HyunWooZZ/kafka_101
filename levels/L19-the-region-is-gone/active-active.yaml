@@ -6,9 +6,10 @@
 # other region's alias as a prefix (studio.game.events, dr.game.events).
 # Docs: https://kafka.apache.org/documentation/#georeplication-replication-policy
 #
-# TODO(L19-6): This is L19-2's answer, used in both directions. Question:
+# TODO(L19-6): This is L19-2's answer, used in both directions. Questions:
 # after a record has crossed to the other region once, what stops it from
-# crossing back?
+# crossing back? And when a region drops off and MirrorMaker's task
+# restarts, which records does it copy a second time?
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaMirrorMaker2
 metadata:

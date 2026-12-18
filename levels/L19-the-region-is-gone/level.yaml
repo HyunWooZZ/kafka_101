@@ -204,17 +204,20 @@ quests:
         unit: events
         why: A purchase counted twice in one region is a purchase charged twice.
     hints:
-      - "Run it and read the topics quest lists for each region. How many copies of one event does a region hold, and where did the extra ones come from?"
-      - "MirrorMaker 2 prevents cycles by name: DefaultReplicationPolicy prefixes a copy with its source alias (studio.game.events), and a mirror never copies a topic that already carries its target's alias. IdentityReplicationPolicy keeps names, so nothing tells a copy from an original. https://kafka.apache.org/documentation/#georeplication-replication-policy"
-      - "Pseudocode: in both resources, drop replication.policy.class (the default policy prefixes) -> each region's game servers write game.events, each region also holds <other alias>.game.events -> consumers subscribe to both."
-      - "Last resort, the contract. Done when: neither resource sets IdentityReplicationPolicy; studio-to-dr mirrors the studio's game.events into dr as studio.game.events, and dr-to-studio mirrors dr's game.events into the studio as dr.game.events; the aliases stay studio and dr; each topicsPattern matches the local game.events only."
+      - "Two problems. Run it and read the topics quest lists for each region: how many copies of one event does a region hold, and where did they come from? Once that is fixed, a few extra copies can remain in the region that dropped off: what does a Connect task do when it restarts?"
+      - "MirrorMaker 2 prevents cycles by name: DefaultReplicationPolicy prefixes a copy with its source alias (studio.game.events), and a mirror never copies a topic that already carries its target's alias. IdentityReplicationPolicy keeps names, so nothing tells a copy from an original (https://kafka.apache.org/documentation/#georeplication-replication-policy). A restarted task resends what it copied since its last offset commit, unless the worker runs exactly-once source connectors (KIP-618: https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors)."
+      - "Pseudocode: in both resources, drop replication.policy.class (the default policy prefixes); target config: exactly.once.source.support enabled; source connector config: exactly.once.support required, and its consumer reading committed records only (consumer.isolation.level)."
+      - "Last resort, the contract. Done when: neither resource sets IdentityReplicationPolicy; studio-to-dr mirrors the studio's game.events into dr as studio.game.events, and dr-to-studio mirrors dr's game.events into the studio as dr.game.events; the aliases stay studio and dr; each topicsPattern matches the local game.events only; both target configs set exactly.once.source.support: enabled; both source connectors set exactly.once.support: required and consumer.isolation.level: read_committed."
     review: |
       Identity naming is for one-way mirroring. Both ways, every copy looks like an original and
       crosses back, forever. The default policy names each copy after where it came from, so a
       mirror can see a cycle and stop it, and a region's consumers read their own topic plus the
       other region's prefixed copy (a pattern subscription). When the studio's region dropped off,
       each side kept its own events, and MirrorMaker 2 caught up from its committed source offsets
-      when the region came back: a region's return is the failback, with nothing to move.
+      when the region came back: a region's return is the failback, with nothing to move. Without
+      exactly-once, the mirror writing to the lost region restarted its task and copied again what
+      it had sent since its last commit; with it, records and source offsets commit in one
+      transaction, and consumers read committed records only.
       The price: consumers read two topics, per-key order holds only within one region, and the
       same entity updated in both regions needs a conflict rule (last writer wins, or one home
       region per player).

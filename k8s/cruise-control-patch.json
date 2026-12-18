@@ -2,6 +2,7 @@
   {"op": "add", "path": "/spec/cruiseControl", "value": {
     "config": {
       "metadata.max.age.ms": 10000,
+      "cruise.control.metrics.reporter.metrics.reporting.interval.ms": 10000,
       "metric.sampling.interval.ms": 15000,
       "partition.metrics.window.ms": 15000,
       "num.partition.metrics.windows": 1,
