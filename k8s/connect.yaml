@@ -15,6 +15,9 @@ metadata:
     # Without it Strimzi ignores KafkaConnector resources for this cluster.
     strimzi.io/use-connector-resources: "true"
 spec:
+  # The image's Kafka version (k8s/connect/Dockerfile says why it is not the
+  # brokers' 4.4.0).
+  version: 4.3.2
   image: IMAGE
   replicas: 1
   bootstrapServers: studio-kafka-bootstrap:9092

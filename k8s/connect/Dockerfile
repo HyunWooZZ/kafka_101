@@ -16,6 +16,10 @@ ARG DEBEZIUM_VERSION=3.7.1.Final
 RUN curl -sSfL "https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/${DEBEZIUM_VERSION}/debezium-connector-postgres-${DEBEZIUM_VERSION}-plugin.tar.gz" \
       | tar xz -C /plugins
 
-FROM quay.io/strimzi/kafka:1.4.0-kafka-4.4.0
+# Kafka 4.3.2, not the brokers' 4.4.0: Kafka 4.4 moved AppInfoParser to
+# org.apache.kafka.common.utils.internals, and the Iceberg sink (1.12.0, the
+# latest) still loads it from its old package. Older Connect workers talk to
+# newer brokers fine.
+FROM quay.io/strimzi/kafka:1.4.0-kafka-4.3.2
 COPY --from=plugins /plugins /opt/kafka/plugins/
 USER 1001
