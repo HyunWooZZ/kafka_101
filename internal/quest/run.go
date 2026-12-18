@@ -122,6 +122,10 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		// It runs on the three-zone cluster, not the studio cluster.
 		return r.runZones(ctx, q, runDir)
 	}
+	if run.Kind == "active_active" {
+		// It resets the topics on both clusters itself.
+		return r.runActiveActive(ctx, q, runDir)
+	}
 	if run.Kind == "failover" {
 		return r.runFailover(ctx, q, runDir)
 	}

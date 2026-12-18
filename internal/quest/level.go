@@ -215,6 +215,8 @@ type Run struct {
 	// quest's live-ops consumer reads Topic in Group at ConsumeRate on the
 	// studio cluster, and moves to the DR cluster FailoverAfter the traffic
 	// ends.
+	// Active-active runs (Act 5) use Mirror too, a file of several
+	// KafkaMirrorMaker2, and Settle to watch for looping copies.
 	Mirror        string   `yaml:"mirror"`
 	ConsumeRate   float64  `yaml:"consume_rate"`
 	FailoverAfter Duration `yaml:"failover_after"`

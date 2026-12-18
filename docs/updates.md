@@ -33,6 +33,12 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-18 (2): Kafka 4.4, active-active, failback
+
+- **The lab runs Kafka 4.4.0 on Strimzi 1.4.0** (was 4.3.2 on 1.3.1). After merging, run `make down` and `make up` once: the operator and the brokers move to the new versions, and `quest` expects them. Your record and code are not affected; the Java programs rebuild with `kafka-clients` 4.4.0 the next time `quest check` builds them.
+- **L19-6 Both regions live** (💀, 50 points) and **L19-7 Coming home** (🗺️, 20 points) are new, after the L19-5 quiz. New file: `levels/L19-the-region-is-gone/active-active.yaml`. `NOTES.md` of L19 gains three sections at the end.
+- **L17 is faster**: Cruise Control samples every 15 seconds, so proposals come within a minute.
+
 ### 2026-12-18: zones, contract hints, weighted hint costs
 
 - **L4-5 Read in your own zone** (🔵, 30 points) and **L4-6 Zones, racks, and the bill** (🗺️, 10 points) are new, after the L4-4 quiz. L4-5 runs on a new three-zone cluster that `quest check L4-5` (or `make zones`) starts next to the studio's; it needs about 2 GB more memory, which the 4-core Codespace has. New files: `levels/L4-the-payment-topic/zones/`. `NOTES.md` of L4 gains two sections at the end.
