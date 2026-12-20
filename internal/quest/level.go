@@ -3,6 +3,7 @@
 package quest
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -325,7 +326,8 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	return err
 }
 
-// LoadLevels reads every levels/*/level.yaml under root, ordered by ID.
+// LoadLevels reads every levels/*/level.yaml under root, ordered by level
+// number (L2 before L10).
 func LoadLevels(root string) ([]*Level, error) {
 	paths, err := filepath.Glob(filepath.Join(root, "levels", "*", "level.yaml"))
 	if err != nil {
@@ -344,7 +346,10 @@ func LoadLevels(root string) ([]*Level, error) {
 		l.dir = filepath.Dir(p)
 		levels = append(levels, &l)
 	}
-	slices.SortFunc(levels, func(a, b *Level) int { return strings.Compare(a.ID, b.ID) })
+	// IDs are "L<n>" without leading zeros, so a shorter ID is a smaller number.
+	slices.SortFunc(levels, func(a, b *Level) int {
+		return cmp.Or(cmp.Compare(len(a.ID), len(b.ID)), strings.Compare(a.ID, b.ID))
+	})
 	return levels, nil
 }
 
