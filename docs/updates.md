@@ -16,7 +16,7 @@ Commit your work, then merge the course's `main`:
 git add -A && git commit -m "my progress"   # your code and NOTES.md (record/ is ignored)
 quest save                                  # optional: commit record/ too
 
-git pull                                    # if you opened the course repository itself
+git fetch origin && git merge origin/main       # if you opened the course repository itself (on any branch)
 git fetch upstream && git merge upstream/main   # if you work in a fork (gh repo fork --remote sets upstream)
 
 make build                                  # rebuild quest with the new levels and rules
@@ -32,6 +32,10 @@ The lab needs nothing: `quest check` starts any new lab piece the first time a q
 Then `git add` the files and `git commit`.
 
 ## Updates
+
+### 2026-12-20: levels in number order
+
+- **`quest status` lists levels in number order** (L2 before L10; it listed L10-L19 right after L1). Run `make build` after merging; nothing else changes.
 
 ### 2026-12-18 (2): Kafka 4.4, active-active, failback
 

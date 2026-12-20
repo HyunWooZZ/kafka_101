@@ -57,7 +57,7 @@ Commit your code and `NOTES.md` the usual way if you want to keep them too.
 
 ## Course updates
 
-The course keeps getting new quests and fixes. Your record and scores survive updates, because quest IDs never change. To take one: commit your work, `git pull` (or merge `upstream/main` in a fork), and `make build`. [Course updates](docs/updates.md) has the details and what each update asks of you.
+The course keeps getting new quests and fixes. Your record and scores survive updates, because quest IDs never change. To take one: commit your work, merge the course's `main` (`git fetch origin && git merge origin/main`, or `upstream` instead of `origin` in a fork), and `make build`. [Course updates](docs/updates.md) has the details and what each update asks of you.
 
 ## Levels
 
