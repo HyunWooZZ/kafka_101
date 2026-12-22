@@ -33,6 +33,12 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-22: L3 in smaller steps, with more ideas
+
+- **L3-2 and L3-4 are split into steps a and b**, each with the SLO to watch (`quest show L3-2`). The quests, their IDs, the traffic, and the grading are the same, so a pass you have still counts.
+- **The hints of L3-2, L3-3, and L3-4 offer several designs** instead of one. Their number is the same; hints you already opened show their new text in `quest show`.
+- **Only comments changed in the starter** `DashboardConsumer.java`: the `TODO`s now say which part of the code they are about. If the merge conflicts there, keep your version (`git checkout --ours <file>`).
+
 ### 2026-12-20: levels in number order
 
 - **`quest status` lists levels in number order** (L2 before L10; it listed L10-L19 right after L1). Run `make build` after merging; nothing else changes.

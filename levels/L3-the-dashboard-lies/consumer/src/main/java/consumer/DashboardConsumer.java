@@ -17,6 +17,10 @@
 // Rules: keep Fraud.fraudCheck for every event, keep the player_stats and
 // player_status columns as they are, and do not change the flag names. If you
 // need tables of your own, create them at startup with Database.ensureSchema.
+//
+// Everything else is yours to change. The code below is a starting point, not
+// a frame to fill in: split methods, add classes, or replace the loop. There
+// are many good designs. Each TODO says which part of the code it is about.
 package consumer;
 
 import java.io.IOException;
@@ -57,7 +61,7 @@ public class DashboardConsumer {
             props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
             props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
             props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-            // TODO(L3-4): Operations may add partitions to the topic while this
+            // TODO(L3-4a), consumer settings: Operations may add partitions to the topic while this
             // program runs. Question: how does a client find out that a topic has
             // new partitions, and how long can that take by default?
 
@@ -70,11 +74,12 @@ public class DashboardConsumer {
             System.err.printf("instance %d joined group %s (%s protocol)%n", instance, group, protocol);
 
             try {
-                // TODO(L3-2): This loop handles one record at a time, and every record
-                // costs about a millisecond in fraudCheck. How many records per second
-                // can one instance handle? How fast do the game servers send them?
-                // Question: what is the unit of parallelism in Kafka, and what order
-                // must you keep?
+                // TODO(L3-2a), this loop: it handles one record at a time, and every
+                // record costs about a millisecond in fraudCheck, plus the database
+                // writes. The game servers send 3,000 events per second to two
+                // instances. How many can this loop handle?
+                // Question: which records may be processed at the same time, and which
+                // must stay in order?
                 while (true) {
                     ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                     for (ConsumerRecord<byte[], byte[]> r : records) {
@@ -92,7 +97,7 @@ public class DashboardConsumer {
                             System.err.printf("apply %s: %s%n", ev.eventId(), e.getMessage());
                         }
                     }
-                    // TODO(L3-3): Offsets are committed in the background every few
+                    // TODO(L3-3), commits and settings: Offsets are committed in the background every few
                     // seconds (autocommit). Question: if this instance is killed right
                     // now, which records will the next owner of its partitions read
                     // again, and which will it never read?
@@ -122,12 +127,15 @@ public class DashboardConsumer {
 
     // apply adds one event's effect to player_stats and player_status.
     //
-    // TODO(L3-2): The game servers deliver at least once: the same event_id can
-    // arrive twice. Question: what makes applying an event idempotent, and what
-    // must happen atomically with the update?
+    // TODO(L3-2b), the two player_stats statements (player_status is L3-4b's
+    // problem): the game servers deliver at least once, so the same event_id can
+    // arrive twice, and these statements add to the totals every time. Question:
+    // what makes counting an event idempotent, and what must happen atomically
+    // with the update?
     static void apply(DataSource db, GameEvent ev) throws SQLException {
         try (Connection c = db.getConnection()) {
-            // TODO(L3-4): The last write wins here, whatever order events arrive in.
+            // TODO(L3-4b), only this player_status statement: the last write wins
+            // here, whatever order events arrive in.
             // Question: can an older event of a player be applied after a newer one?
             // Within one partition no, but what if the player's events are spread
             // over two partitions?

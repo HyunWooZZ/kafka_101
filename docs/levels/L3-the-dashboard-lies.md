@@ -33,7 +33,7 @@ group "dashboard":
 Each partition is read by exactly one member of the group. Order is guaranteed only inside a partition. So:
 
 - A group can use at most as many members as there are partitions. Extra members wait as standbys.
-- Within one instance you can process **different partitions in parallel**, but records of **one partition in order**.
+- Within one instance you can always process **different partitions in parallel**. Inside one partition, keep the order **where it matters**: here, between events of the same player.
 
 ### 2. The offset you commit is a promise
 
@@ -110,15 +110,36 @@ Try 1, 3, and 7 instances, and record what you see under **L3-1 Observation**.
 
 ### 🔵 L3-2 Make the dashboard honest
 
-Two instances, Event Night traffic, about 2% of events delivered twice by the game servers. Fill in the `TODO(L3-2)` items in `levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java`.
+Two instances share 6 partitions. The game servers send 60,000 events at 3,000 per second and deliver about 2% of them twice. `Fraud.fraudCheck` takes about 1 ms per event. The code is in `levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java`.
+
+Two independent problems, so take them one at a time and run `quest check L3-2` after each. The quest passes when both are solved, but each has its own SLO to watch:
+
+| Step | Problem | Where | SLO to watch |
+|---|---|---|---|
+| **a. Keep up** | One record at a time is too slow | `TODO(L3-2a)`: the poll loop | `drain_seconds` ≤ 15 |
+| **b. Count once** | A repeated `event_id` counts twice | `TODO(L3-2b)`: the `player_stats` statements | `duplicate_effects` = 0 |
+
+`missing_effects` must be 0 after both steps: going faster must not drop events.
+
+**There is no single right answer.** A pool of threads, queues with workers, and batches are all reasonable, and you may restructure the code as you like. Whatever you build, be able to answer:
+
+1. Which events can now be applied out of order, and does it matter?
+2. How do you know that a record is finished? (L3-3 builds on this.)
+3. What happens when one worker fails?
+4. What stops work from piling up in memory?
+
+If you need a table of your own, create it with `Database.ensureSchema`: several instances start at the same moment, PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements, and `ensureSchema` runs them one instance at a time.
 
 ### 💀 L3-3 Rolling restart at peak
 
-Three instances. One is killed, comes back with a backlog, and is killed again while it is still catching up, like a pod in a crash loop; then another one is killed. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
+Three instances, 75,000 events at 3,000 per second. One is killed, comes back with a backlog, and is killed again while it is still catching up, like a pod in a crash loop; then another one is killed. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
 
 ### 🔵 L3-4 More partitions, please
 
-Three instances, then six. Midway, the consumers stall for a few seconds (so the old partitions hold a backlog), operations grows `game.events` to 12 partitions, and three more instances start. Every player's `player_status` must match their latest event, and the group must catch up within the SLA. This is about the `TODO(L3-4)` items.
+Three instances, then six. Midway, the consumers stall for a few seconds (so the old partitions hold a backlog), operations grows `game.events` to 12 partitions, and three more instances start. Every player's `player_status` must match their latest event, and the group must catch up within the SLA. The traffic is 48,000 events at 3,000 per second. Two steps again:
+
+- **a. Find the new partitions** (`TODO(L3-4a)`, the consumer settings): watch `drain_seconds`.
+- **b. Keep the latest status** (`TODO(L3-4b)`, only the `player_status` statement): watch `wrong_player_status`.
 
 ### 🗺️ L3-5 The new group protocol
 
@@ -143,9 +164,20 @@ With the consumer protocol (KIP-848), some timeouts are group settings on the br
 
 ## Why this way? / Other options
 
-**What we chose:** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing (rebalances happen only inside `poll()`, so partitions cannot move away while a poll's records are being processed), and static membership.
+> 🚧 **Spoilers.** This section describes one complete design for L3-2 to L3-4. Read it after you pass them, and compare it with yours.
 
-Several instances start at the same moment, and PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements. Create your own tables with `Database.ensureSchema`, which runs them one instance at a time.
+**What the reference solution does (one of many good designs):** per-partition parallel processing, idempotent writes (an applied-events table updated in the same transaction as the stats), manual commits after processing (rebalances happen only inside `poll()`, so partitions cannot move away while a poll's records are being processed), and static membership.
+
+**Processing in parallel (L3-2a):**
+
+| Option | What you get | What it costs | When it is the right choice |
+|---|---|---|---|
+| A task per partition, wait for the whole poll (our choice) | Simple commits: after the wait, everything is done | A poll takes as long as its slowest partition | Records cost about the same |
+| A queue and a worker per partition | A slow partition does not hold up the others | Bounded queues (`pause`/`resume`), commits per partition, cleanup on a rebalance | Uneven or slow partitions |
+| A pool split by key | More parallelism than partitions; order kept per key | Offsets finish out of order: commit only up to the first unfinished one | Slow work per record, few partitions |
+| One thread, large batches | No concurrency to reason about | Helps only when the database is the slow part, not `fraudCheck` | Cheap processing, expensive writes |
+
+**Counting once and committing (L3-2b, L3-3):**
 
 | Option | What you get | What it costs | When it is the right choice |
 |---|---|---|---|
