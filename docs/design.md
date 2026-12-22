@@ -170,7 +170,7 @@ The guide lives outside the Codespace so reading does not use free core-hours.
 
 ### Hint ladder
 
-`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code) → **contract**, a last resort where the starter leaves a lot open: the "done when" checklist plus the language features the task needs, so a learner can tell a Kafka gap from a Java gap. Reference solutions are on the `solutions` branch, to compare after passing.
+`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code), or, where many designs work, several **ideas** with what each costs (L3) → **contract**, a last resort where the starter leaves a lot open: the "done when" checklist plus the language features the task needs, so a learner can tell a Kafka gap from a Java gap. Reference solutions are on the `solutions` branch, to compare after passing.
 
 ### Turning AI off
 
