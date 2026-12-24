@@ -1,8 +1,12 @@
 # variant   quest   want
 # starter: the earlier levels' starter code (the L5 processor stands in
-# for all four; each level proves its own starter fails).
+# for all four; each level proves its own starter fails). The other wrong
+# variants are earlier levels' too, one per fight.
 starter     L20-1   fail
 final       L20-1   pass
+skip        L20-2   fail
 final       L20-2   pass
+tumbling    L20-3   fail
 final       L20-3   pass
+messages    L20-4   fail
 final       L20-4   pass
