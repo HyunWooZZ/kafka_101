@@ -379,7 +379,7 @@ func runFacts(r *Run) []string {
 	}
 	var f []string
 	switch {
-	case r.Kind == "cdc":
+	case r.Kind == "cdc" || r.Kind == "masking":
 		f = append(f, fmt.Sprintf("%s rows, %s changes at %s/s", thousands(int64(r.Players)), thousands(int64(r.Changes)), thousands(int64(r.Rate))))
 	case r.Kind == "active_active":
 		f = append(f, fmt.Sprintf("%s events at %s/s in each region", thousands(r.Events), thousands(int64(r.Rate))))

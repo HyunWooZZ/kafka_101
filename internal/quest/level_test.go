@@ -33,7 +33,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames, StorageSLINames, FailoverSLINames, ZoneSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager", "add_column"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -97,6 +97,9 @@ func TestLevelFiles(t *testing.T) {
 					}
 					if strings.HasSuffix(c.Action, "_connector") && c.Connector == "" {
 						t.Errorf("%s: %s needs a connector", q.ID, c.Action)
+					}
+					if c.Action == "add_column" && (q.Run == nil || q.Run.Kind != "masking") {
+						t.Errorf("%s: add_column needs a masking run", q.ID)
 					}
 					if c.Action == "kill_taskmanager" && !slices.Contains(l.Needs, "flink") {
 						t.Errorf("%s: %s needs flink in the level's needs", q.ID, c.Action)
@@ -188,9 +191,9 @@ func TestLevelFiles(t *testing.T) {
 				if q.Run != nil && q.Run.Kind == "outbox" && (len(q.Run.Connectors) != 1 || q.Run.Program == "") {
 					t.Errorf("%s: an outbox run needs one connector and the learner's service as program", q.ID)
 				}
-				if q.Run != nil && q.Run.Kind == "cdc" {
+				if q.Run != nil && (q.Run.Kind == "cdc" || q.Run.Kind == "masking") {
 					if len(q.Run.Connectors) == 0 || q.Run.Players == 0 || q.Run.Changes == 0 || q.Run.Rate == 0 {
-						t.Errorf("%s: a cdc run needs connectors, players, changes, and rate", q.ID)
+						t.Errorf("%s: a %s run needs connectors, players, changes, and rate", q.ID, q.Run.Kind)
 					}
 					for _, c := range q.Run.Connectors {
 						if _, err := os.Stat(filepath.Join(root, c)); err != nil {
@@ -245,9 +248,9 @@ func TestLevelFiles(t *testing.T) {
 							t.Errorf("%s: program %s: %v", q.ID, r.Program, err)
 						}
 					}
-					// schema_check runs and cdc runs (whose topics the learner's
-					// connector names) have no topic or traffic of quest's.
-					noTraffic := r.Kind == "schema_check" || r.Kind == "cdc"
+					// schema_check runs and cdc and masking runs (whose topics the
+					// learner's connector names) have no topic or traffic of quest's.
+					noTraffic := r.Kind == "schema_check" || r.Kind == "cdc" || r.Kind == "masking"
 					// A storage run's partitions and replicas come from the learner's KafkaTopic.
 					fromFile := r.Kind == "storage"
 					if !noTraffic && (r.Topic.Name == "" || (!r.KeepTopic && !fromFile && (r.Topic.Partitions <= 0 || r.Topic.ReplicationFactor <= 0))) {
@@ -257,7 +260,7 @@ func TestLevelFiles(t *testing.T) {
 						t.Errorf("%s: run needs events, rate, and timeout", q.ID)
 					}
 					switch r.Kind {
-					case "", "producer", "traffic", "connector", "maintenance", "cdc", "outbox", "flink", "incidents", "tenants", "rebalance", "storage", "failover", "active_active":
+					case "", "producer", "traffic", "connector", "maintenance", "cdc", "masking", "outbox", "flink", "incidents", "tenants", "rebalance", "storage", "failover", "active_active":
 					case "schema_check":
 						if len(r.Cases) == 0 {
 							t.Errorf("%s: schema_check needs cases", q.ID)

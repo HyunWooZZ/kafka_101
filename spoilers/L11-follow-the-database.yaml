@@ -57,3 +57,35 @@ L11-5:
     3. max_slot_wal_keep_size caps the WAL a slot can hold. Past it, PostgreSQL invalidates the
        slot to save the disk, and the connector must start over with a new snapshot: you trade
        an outage of the database for a gap in the pipeline you have to repair.
+
+L11-6:
+  hints:
+    - "Read the topic the way another team would: consume a few records of crm.public.accounts and look at before and after. Which connector wrote them, and which one hides the values?"
+    - "Ideas for the source. (1) Leave a column out: column.exclude.list, or column.include.list for the ones you want. (2) Replace it with a fixed string: column.mask.with.<n>.chars; safe, but every row looks alike. (3) Replace it with a salted hash: column.mask.hash.v2.<algorithm>.with.salt.<salt>; equal values stay equal. (4) Never send it out of PostgreSQL: a publication with a column list, created by hand. Which fits a value nobody needs, and which one fits a value people are counted by? https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-connector-properties"
+    - "Done when: the source drops phone and hashes email with a long random salt of your own (not the one in the documentation's example); column names are written schema.table.column (public.accounts.email); the sink no longer empties email, and country, plan, version, and player_id still arrive."
+  review: |
+    Masking in the sink protects one table. The topic had already kept every value, in `after`
+    and, with REPLICA IDENTITY FULL, in `before`, for as long as its retention, and any new
+    consumer would have read it. Debezium's column settings run inside the source task, on the
+    snapshot and on the stream, so nothing in the clear is written anywhere.
+
+    Drop what nobody needs, and pseudonymize what is only compared or counted. A salted hash
+    keeps equality, so joins and distinct counts work, but it is not anonymous: whoever knows
+    the salt can hash a list of addresses, so under laws like the GDPR it is still personal
+    data. The salt is a secret, and it sits in a property name, which Kafka's config providers
+    do not fill in: everyone who can read the connector's configuration can read it.
+
+L11-7:
+  hints:
+    - "Run quest check L11-7 with your L11-6 connectors and read which topic and which column it names. Did you ever decide about that column?"
+    - "A list of what to hide is right until the table changes. What is the other way to write the list, and what happens then to a column nobody has reviewed?"
+    - "Done when: column.include.list names the reviewed columns (public.accounts.player_id and the others analytics needs, the hashed email among them), and column.exclude.list is gone: Debezium accepts only one of the two."
+  review: |
+    A deny list fails open: a column nobody reviewed is published. An allow list fails closed:
+    the new column stays in the database until somebody asks for it and somebody else decides.
+    The price is a ticket for every new column, which is the review you want. Teams back it up
+    with a check in the backend's CI (L7) that flags new columns of captured tables, and with a
+    scanner that looks for shapes of personal data in topics, as quest did here.
+
+    Once a value has leaked, fixing the connector does not take it back: the topic keeps it until
+    retention or a delete, and an Iceberg table keeps it in old snapshots until they expire (L10).
