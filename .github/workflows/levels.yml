@@ -211,7 +211,7 @@ jobs:
             kubectl -n kafka get pod "$p" >/dev/null 2>&1 && kubectl -n kafka logs "$p" --tail=40 || true
           done
           # Act 5 components, when the level started them.
-          for d in studio-cruise-control studio-kafka-exporter prometheus studio-to-dr-mirrormaker2; do
+          for d in studio-cruise-control studio-extra-metrics prometheus studio-to-dr-mirrormaker2; do
             kubectl -n kafka get deployment "$d" >/dev/null 2>&1 && kubectl -n kafka logs deployment/"$d" --tail=60 --all-containers || true
           done
           kubectl -n kafka get kafkarebalance,kafkamirrormaker2,kafkauser -o wide 2>/dev/null || true
