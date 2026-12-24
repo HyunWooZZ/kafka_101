@@ -99,7 +99,7 @@ classify() {
         esac ;;
       docs/* | spoilers/* | .vscode/* | *.md | mkdocs.yml | .github/workflows/docs.yml | .devcontainer/* | LICENSE | .gitignore)
         ;;
-      .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
+      .github/workflows/conventions.yml | scripts/check-title.sh | scripts/hooks/*)
         ;;
       scripts/ci-levels.sh | scripts/ci-levels_test.sh | scripts/ci-plan.sh | scripts/ci-shards.*)
         ;;

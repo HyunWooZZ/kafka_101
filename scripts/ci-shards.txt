@@ -15,3 +15,5 @@ L15-make-it-visible L15-2
 L15-make-it-visible L15-4
 L19-the-region-is-gone L19-2,L19-4
 L19-the-region-is-gone L19-6
+L20-the-raid L20-1,L20-2,L20-3
+L20-the-raid L20-4

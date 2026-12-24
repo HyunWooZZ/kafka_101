@@ -37,9 +37,10 @@ expectations() {
 }
 
 # A level split into several CI jobs must not lose a quest between them.
-if grep -q "^$LEVEL " scripts/ci-shards.txt; then
+sharded=$(awk -v l="$LEVEL" '$1 == l {gsub(",", "\n", $2); print $2}' scripts/ci-shards.txt)
+if [[ -n "$sharded" ]]; then
   for q in $(QUESTS="" expectations | awk '{print $2}' | sort -u); do
-    if ! awk -v l="$LEVEL" '$1 == l {print $2}' scripts/ci-shards.txt | tr ',' '\n' | grep -qxF "$q"; then
+    if ! grep -qxF "$q" <<<"$sharded"; then
       echo "::error::$q is in $LEVEL's expect.txt, but no job in scripts/ci-shards.txt plays it"
       exit 1
     fi
