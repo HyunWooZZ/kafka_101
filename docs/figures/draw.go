@@ -8,6 +8,7 @@ package figures
 import (
 	"fmt"
 	"html"
+	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -87,7 +88,12 @@ func New(name, title string, rows ...string) *Fig {
 	return f
 }
 
-func at(t float64) float64 { return left + t/100*(right-left) }
+func at(t float64) float64 { return lerp(left, right, t/100) }
+
+// lerp is the point t of the way from a to b. The conversion matters: without
+// it, Go may fuse the multiplication and the addition on arm64 but not on
+// amd64, and the last digit of a picture would depend on who drew it.
+func lerp(a, b, t float64) float64 { return a + float64((b-a)*t) }
 
 func (f *Fig) y(row string) float64 {
 	y, ok := f.rows[row]
@@ -129,7 +135,7 @@ func (f *Fig) text(x, y float64, anchor, class, s string) {
 func (b box) crosses(l box) bool {
 	for i := range 101 {
 		t := float64(i) / 100
-		x, y := l.x0+(l.x1-l.x0)*t, l.y0+(l.y1-l.y0)*t
+		x, y := lerp(l.x0, l.x1, t), lerp(l.y0, l.y1, t)
 		if x > b.x0-2 && x < b.x1+2 && y > b.y0-1 && y < b.y1+1 {
 			return true
 		}
@@ -137,7 +143,7 @@ func (b box) crosses(l box) bool {
 	return false
 }
 
-func round(x float64) float64 { return float64(int(x*10+0.5)) / 10 }
+func round(x float64) float64 { return math.Round(float64(x*10)) / 10 }
 
 // Bar is something that takes time, from t0 to t1, with a label inside.
 func (f *Fig) Bar(row string, t0, t1 float64, tone Tone, label string) *Fig {
@@ -212,7 +218,7 @@ func (f *Fig) Arrow(row0 string, t0 float64, row1 string, t1 float64, tone Tone)
 // Lost is an arrow that never arrives: it ends in a cross on its way.
 func (f *Fig) Lost(row0 string, t0 float64, row1 string, t1 float64) *Fig {
 	l := f.between(row0, t0, row1, t1)
-	x, y := round(l.x0+(l.x1-l.x0)*0.8), round(l.y0+(l.y1-l.y0)*0.8)
+	x, y := round(lerp(l.x0, l.x1, 0.8)), round(lerp(l.y0, l.y1, 0.8))
 	f.wrong = true
 	fmt.Fprintf(&f.body, `<path class="line red" d="M%g %gL%g %g"/><path class="cross thin" d="M%g %gl10 10m0 -10l-10 10"/>`+"\n", l.x0, l.y0, x, y, x-5, y-5)
 	return f
@@ -233,7 +239,7 @@ func (f *Fig) between(row0 string, t0 float64, row1 string, t1 float64) box {
 // Ticks are n small dots on a row from t0 to t1: something that repeats.
 func (f *Fig) Ticks(row string, t0, t1 float64, n int, tone Tone) *Fig {
 	for i := range n {
-		fmt.Fprintf(&f.body, `<circle class="%s" cx="%g" cy="%g" r="5"/>`+"\n", tone, round(at(t0+(t1-t0)*float64(i)/float64(n-1))), f.y(row))
+		fmt.Fprintf(&f.body, `<circle class="%s" cx="%g" cy="%g" r="5"/>`+"\n", tone, round(at(lerp(t0, t1, float64(i)/float64(n-1)))), f.y(row))
 	}
 	return f
 }

@@ -62,7 +62,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <rect class="gray" x="402" y="296" width="100.8" height="26" rx="5"/>
 <text class="label" x="452.4" y="314" text-anchor="middle">rate() falls</text>
 <rect class="orange" x="509.1" y="296" width="94.5" height="26" rx="5"/>
-<text class="label" x="556.4" y="314" text-anchor="middle">for:</text>
+<text class="label" x="556.3" y="314" text-anchor="middle">for:</text>
 <circle class="mark green" cx="628.8" cy="309" r="11"/><text class="num" x="628.8" y="313.5" text-anchor="middle">4</text>
 <text class="label" x="617.8" y="290" text-anchor="start">page</text>
 <rect class="gray" x="288.6" y="408" width="100.8" height="26" rx="5"/>
@@ -71,7 +71,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <rect class="gray" x="402" y="482" width="100.8" height="26" rx="5"/>
 <text class="label" x="452.4" y="500" text-anchor="middle">rate() falls</text>
 <rect class="orange" x="509.1" y="482" width="56.7" height="26" rx="5"/>
-<text class="label" x="537.5" y="500" text-anchor="middle">for:</text>
+<text class="label" x="537.4" y="500" text-anchor="middle">for:</text>
 <circle class="mark red" cx="553.2" cy="421" r="11"/><text class="num" x="553.2" y="425.5" text-anchor="middle">5</text>
 <text class="label" x="542.2" y="402" text-anchor="start">scrape fails</text>
 <path class="line red" d="M559.5 436L578.4 480" marker-end="url(#l15-delay-red)"/>
