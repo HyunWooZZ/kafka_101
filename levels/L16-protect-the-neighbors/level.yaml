@@ -84,7 +84,7 @@ quests:
     hints:
       - "Run the checks and read the errors: GROUP_AUTHORIZATION_FAILED is not TOPIC_AUTHORIZATION_FAILED. Which resource types does a consumer group touch?"
       - "ACLs name a resource type (topic, group, cluster, transactionalId), a name, and a pattern type: literal matches one name, prefix matches every name that starts with it."
-      - "Pseudocode: live-ops: + group live-ops Read. analytics: topic analytics. (prefix) Read, Write, Describe, Create + group analytics (prefix) Read; no wildcards."
+      - "Pseudocode: live-ops: + group live-ops Read. analytics: topic analytics. (prefix) Read, Write, Describe, Create + group analytics- (prefix) Read; no wildcards."
     review: |
       Least privilege in Kafka is topics and groups, by literal name or prefix, plus the few
       cluster-level permissions some clients need (IdempotentWrite for older idempotent

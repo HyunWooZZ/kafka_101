@@ -68,7 +68,7 @@ Write keyed messages, one per line as `room:message`, and end with Ctrl-D:
 
 ```bash
 kubectl -n kafka exec -i studio-broker-0 -- bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
-  --topic lobby.chat --property parse.key=true --property key.separator=:
+  --topic lobby.chat --reader-property parse.key=true --reader-property key.separator=:
 room-1:hello
 room-2:anyone here?
 room-1:gg
@@ -79,7 +79,7 @@ Read them back, with each record's partition and key, and run the same command t
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic lobby.chat --from-beginning --timeout-ms 5000 \
-  --property print.partition=true --property print.key=true
+  --formatter-property print.partition=true --formatter-property print.key=true
 ```
 
 When no new message arrives for 5 seconds (`--timeout-ms 5000`), the consumer stops and prints a `TimeoutException`. That is expected: it is how the console consumer ends a bounded read.

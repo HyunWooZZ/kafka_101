@@ -11,6 +11,8 @@ spec:
   partitions: 6
   replicas: 3
   config:
+    # An acknowledged record is on two brokers (L2, L4).
+    min.insync.replicas: 2
     # TODO(L18-4): the SLA asks for 30 days.
     retention.ms: 604800000
     # TODO(L18-2): the brokers' disks are small. Keep the history without

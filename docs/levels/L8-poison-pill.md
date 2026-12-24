@@ -42,10 +42,10 @@ A **share group** (KIP-932, production-ready in Kafka 4.2) hands out **records**
 | Ack | Meaning |
 |---|---|
 | `ACCEPT` | done |
-| `RELEASE` | give it to someone (maybe me) again later |
+| `RELEASE` | give it to someone (maybe me) again, at once |
 | `REJECT` | never: drop it (Kafka 4.4 can send it to a DLQ, KIP-1191) |
 
-A record released too often hits the **delivery-count limit** (`group.share.delivery.count.limit`, default 5) and is dropped as well. There are no offsets to commit; the broker tracks each record's state. The cost: no order. Two events of one player may be processed at the same time, in either order.
+A record released too often hits the **delivery-count limit** (`group.share.delivery.count.limit`, default 5) and is dropped as well. A released record comes back without a delay, so an outage of a few seconds can use up all five deliveries of a good record. `RELEASE` suits a failure of this member; a record that has to wait belongs in a retry topic, in a share group too. There are no offsets to commit; the broker tracks each record's state. The cost: no order. Two events of one player may be processed at the same time, in either order.
 
 ## Quests
 
@@ -57,7 +57,7 @@ To look at what you parked:
 
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
-  --topic game.events.dlq --from-beginning --timeout-ms 5000 --property print.headers=true | head -c 2000
+  --topic game.events.dlq --from-beginning --timeout-ms 5000 --formatter-property print.headers=true | head -c 2000
 ```
 
 ## Inspect and change settings
@@ -67,7 +67,7 @@ The topics and groups of this level, from a broker pod:
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group live-ops
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic game.events.dlq --from-beginning \
-  --max-messages 3 --property print.headers=true
+  --max-messages 3 --formatter-property print.headers=true
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group <share group>
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name <share group> --describe --all
 ```
@@ -78,7 +78,7 @@ A share group's behavior (where a new group starts, how long a record stays lock
 
 > 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
-**What we chose:** classify errors by "will it work later?"; permanent ones go to a DLQ with the original bytes and error headers; transient per-record ones go through a retry topic with a delay, so the main partition keeps moving; everything parked is acknowledged before the offset commits. For work where order does not matter, a share group does the retrying (release) and giving up (delivery-count limit) for you.
+**What we chose:** classify errors by "will it work later?"; permanent ones go to a DLQ with the original bytes and error headers; transient per-record ones go through a retry topic with a delay, so the main partition keeps moving; everything parked is acknowledged before the offset commits. For work where order does not matter, a share group spreads single records over any number of members. Records that must wait still go through the retry topic, because a released record comes back at once and is dropped after five deliveries.
 
 | Option | Keeps the partition moving | Keeps order | Cost |
 |---|---|---|---|

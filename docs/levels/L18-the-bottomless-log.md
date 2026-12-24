@@ -45,7 +45,7 @@ make tiered-storage
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --create \
   --topic tiered.demo --partitions 1 --config remote.storage.enable=true --config segment.ms=10000 --config local.retention.ms=10000
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-producer-perf-test.sh --topic tiered.demo --num-records 200000 \
-  --record-size 200 --throughput 5000 --producer-props bootstrap.servers=localhost:9092
+  --record-size 200 --throughput 5000 --bootstrap-server localhost:9092
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic tiered.demo --time -4
 kubectl -n kafka exec studio-broker-0 -- bash -c 'ls -l /var/lib/kafka/data-0/kafka-log*/tiered.demo-0/'
 ```

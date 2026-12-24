@@ -59,13 +59,14 @@ The alerts land in `alerts.players`. Read them as trust and safety would:
 
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
-  --topic alerts.players --from-beginning --max-messages 10 --property print.timestamp=true
+  --topic alerts.players --from-beginning --max-messages 10 --formatter-property print.timestamp=true
 ```
 
 ## Why this way? / Other options
 
 > 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
+- **Checkpoints for a job that only sends alerts:** without them Flink does not restart a failed job, and detection stays off until someone notices. The reference checkpoints every 10 s (L13).
 - **Over-aggregations** (`COUNT(*) OVER (PARTITION BY player_id ORDER BY event_time RANGE BETWEEN INTERVAL '1' MINUTE PRECEDING AND CURRENT ROW)`) evaluate the rule on every event, which is the lowest delay at the cost of per-key state.
 - **MATCH_RECOGNIZE** expresses sequences: five purchases followed by a chargeback, a login from a new device followed by a large purchase.
 - **Scores instead of rules:** production systems combine many signals (devices, payment instruments, account graphs) into a score, often with a model served next to the stream, and keep humans in the loop.

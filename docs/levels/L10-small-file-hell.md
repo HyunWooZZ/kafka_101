@@ -22,7 +22,7 @@ Your job and the sink commit to the same table. Each commit is based on the snap
 
 ### 3. Snapshots and manifests pile up too
 
-Each snapshot keeps every file it references alive: time travel has a storage price. **Expiring** snapshots drops old ones and deletes files only they referenced. Every commit also adds a manifest; **rewriting manifests** merges them, so planning reads a few manifests instead of hundreds.
+Each snapshot keeps every file it references alive: time travel has a storage price. **Expiring** snapshots drops old ones and deletes files only they referenced. One of them is special: the Iceberg sink keeps its committed Kafka offsets in the summary of its own snapshots (L9), so its newest one must survive, however many snapshots compaction adds after it. Every commit also adds a manifest; **rewriting manifests** merges them, so planning reads a few manifests instead of hundreds. In the Java API that needs `clusterBy`: without it, `rewriteManifests().commit()` merges nothing and only adds a snapshot.
 
 ### 4. Late data lands in old partitions
 

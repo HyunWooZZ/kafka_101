@@ -56,7 +56,7 @@ security.protocol=SASL_PLAINTEXT
 sasl.mechanism=SCRAM-SHA-512
 sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="live-ops" password="<password>";
 EOF
-bin/kafka-console-consumer.sh --bootstrap-server localhost:9095 --consumer.config /tmp/live-ops.properties \
+bin/kafka-console-consumer.sh --bootstrap-server localhost:9095 --command-config /tmp/live-ops.properties \
   --topic game.events --group live-ops --max-messages 3
 ```
 
