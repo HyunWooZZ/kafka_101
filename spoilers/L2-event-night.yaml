@@ -35,3 +35,19 @@ L2-4:
     1. No. If min.insync.replicas is 1 and the ISR shrinks to the leader alone, acks=all is acknowledged by the leader alone.
     2. Prevents: duplicates from producer retries within one producer session. Does not prevent: the application re-sending the same data after a restart -> transactions or idempotent consumers (L5).
     3. Throughput favors bigger batches (linger.ms, batch.size); latency favors smaller ones. The latency SLO sets the upper bound on batching.
+
+L2-5:
+  hints:
+    - "Work out one star player's share of the traffic. Where do all those records go, and does a 13th partition change it?"
+    - "Ideas for a key. (1) No key at all: perfectly even, and no order whatsoever. (2) The player plus a random number (salting): even, but which records must still meet? (3) A smaller thing than the player that the event already names. For each one, ask which records it still keeps together. https://kafka.apache.org/documentation/#producerconfigs_partitioner.class"
+    - "Done when: every event of a match gets the same key, no key stands for more than a sliver of the traffic, and events outside a match (login, purchase, logout) do not all share their player's key. Java: GameEvent.parse(bytes) gives the event's fields; the value is a String, so ev.value().getBytes(StandardCharsets.UTF_8)."
+  review: |
+    A key is a promise: these records stay in order, so one partition, one broker, and one
+    consumer carry all of them. A key that grows without limit cannot be fixed by scaling:
+    more partitions and brokers only spread the other keys. The smallest unit that needs order is
+    the right key; here a match, or the session around it, which every event names.
+
+    It is a trade. Whoever needs a player's whole history in order (L3's player status) cannot
+    use this topic any more. That is why the key belongs to the topic's contract, and why
+    changing it on a live topic is a migration, not a setting. L15 shows how to notice a hot
+    partition.

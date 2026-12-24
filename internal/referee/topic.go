@@ -37,22 +37,25 @@ func orJSON(d Decode) Decode {
 // Report holds raw counts plus the SLI values derived from them. SLI names
 // are the keys quests use in their SLO definitions.
 type Report struct {
-	Expected    int                `json:"expected"`
-	Records     int                `json:"records"`
-	Lost        int                `json:"lost"`
-	Duplicates  int                `json:"duplicates"`
-	Unknown     int                `json:"unknown"`
-	Unparseable int                `json:"unparseable"`
-	LostSample  []string           `json:"lost_sample,omitempty"`
-	Partitions  []PartitionStats   `json:"partitions"`
-	SLI         map[string]float64 `json:"sli"`
+	Expected    int      `json:"expected"`
+	Records     int      `json:"records"`
+	Lost        int      `json:"lost"`
+	Duplicates  int      `json:"duplicates"`
+	Unknown     int      `json:"unknown"`
+	Unparseable int      `json:"unparseable"`
+	LostSample  []string `json:"lost_sample,omitempty"`
+	// SplitMatches counts the matches whose reader cannot rely on order: their
+	// events are in different partitions, or the end is stored before the start.
+	SplitMatches int                `json:"split_matches"`
+	Partitions   []PartitionStats   `json:"partitions"`
+	SLI          map[string]float64 `json:"sli"`
 }
 
 // SLINames lists every SLI a Report carries, for validating level files.
 var SLINames = []string{
 	"lost_events", "duplicate_events", "unparseable_events", "delivered_ratio",
 	"latency_p50_ms", "latency_p99_ms", "latency_max_ms", "unexpected_records",
-	"wrong_subject_records",
+	"wrong_subject_records", "busiest_partition_share", "split_matches",
 }
 
 // PartitionStats shows where latency came from: a slow partition usually
@@ -107,9 +110,12 @@ func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath str
 	seen := make(map[string]int, len(expected))
 	var latencies []float64
 	perPart := map[int32][]float64{}
+	perPartRecords := map[int32]int{}
+	matches := map[string]*matchOrder{}
 	rep := Report{Expected: len(expected)}
 	err = ReadTopicFrom(ctx, brokers, topic, from, func(r *kgo.Record) {
 		rep.Records++
+		perPartRecords[r.Partition]++
 		v, err := decode(ctx, r.Value)
 		if err != nil || v.EventID == "" {
 			rep.Unparseable++
@@ -118,6 +124,12 @@ func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath str
 		if _, ok := expected[v.EventID]; !ok {
 			rep.Unknown++
 			return
+		}
+		if v.MatchID != "" {
+			if matches[v.MatchID] == nil {
+				matches[v.MatchID] = &matchOrder{partition: r.Partition}
+			}
+			matches[v.MatchID].add(r.Partition, v.Type)
 		}
 		seen[v.EventID]++
 		if seen[v.EventID] == 1 {
@@ -149,6 +161,20 @@ func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath str
 	}
 	slices.SortFunc(rep.Partitions, func(a, b PartitionStats) int { return int(a.Partition - b.Partition) })
 
+	for _, m := range matches {
+		if m.broken {
+			rep.SplitMatches++
+		}
+	}
+	busiest := 0
+	for _, n := range perPartRecords {
+		busiest = max(busiest, n)
+	}
+	busiestShare := 0.0
+	if rep.Records > 0 {
+		busiestShare = float64(busiest) / float64(rep.Records)
+	}
+
 	delivered := 1.0
 	if rep.Expected > 0 {
 		delivered = float64(rep.Expected-rep.Lost) / float64(rep.Expected)
@@ -161,8 +187,25 @@ func CheckTopicFrom(ctx context.Context, brokers []string, topic, ledgerPath str
 		"latency_p50_ms":     percentile(latencies, 0.50),
 		"latency_p99_ms":     percentile(latencies, 0.99),
 		"latency_max_ms":     percentile(latencies, 1),
+
+		"busiest_partition_share": busiestShare,
+		"split_matches":           float64(rep.SplitMatches),
 	}
 	return rep, nil
+}
+
+// matchOrder follows one match through the topic.
+type matchOrder struct {
+	partition int32
+	ended     bool
+	broken    bool
+}
+
+func (m *matchOrder) add(partition int32, t sim.EventType) {
+	if partition != m.partition || (t == sim.MatchStart && m.ended) {
+		m.broken = true
+	}
+	m.ended = m.ended || t == sim.MatchEnd
 }
 
 func percentile(xs []float64, p float64) float64 {

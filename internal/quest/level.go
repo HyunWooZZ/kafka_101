@@ -104,6 +104,8 @@ type Run struct {
 	// to LateMaxDelayMs before sending (out of order by event time).
 	LateRatio      float64 `yaml:"late_ratio"`
 	LateMaxDelayMs int     `yaml:"late_max_delay_ms"`
+	// HotKeyRatio is the share of events three players produce (chaos.Dials).
+	HotKeyRatio float64 `yaml:"hot_key_ratio"`
 	// BotRatio and AbuseRatio are generator v4's cheaters (chaos.Dials).
 	BotRatio   float64 `yaml:"bot_ratio"`
 	AbuseRatio float64 `yaml:"abuse_ratio"`
