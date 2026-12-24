@@ -18,10 +18,10 @@ You join **Partition Studio** as the on-call data engineer. Game servers emit a 
 quest doctor          # is the lab healthy?
 quest pledge          # optional: declare a no-AI run
 quest status          # levels and progress
-quest show L1-1       # goal, SLA, SLOs
+quest show            # what to do now: the quest you are on
 ```
 
-Then read the level's guide here, write your prediction in the level's `NOTES.md`, do the work, and run `quest check <quest>`.
+`quest show` is the page to work from. It links to the guide section to read first, asks for a prediction in the level's `NOTES.md`, and says what to build, where, and how it is graded. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
 
 !!! tip "Save your Codespaces hours"
     The free tier gives about 30 hours a month on a 4-core machine. Read the guides here, outside the Codespace, and stop it when you are not running quests.
@@ -31,7 +31,7 @@ Then read the level's guide here, write your prediction in the level's `NOTES.md
 | Command | What it does |
 |---|---|
 | `quest status` | Levels, quests, score |
-| `quest show <id>` | Quest goal, SLA, and SLOs |
+| `quest show [id]` | What to do in a quest: the traffic, what to read, the steps, your code, and the SLOs. Without an ID, the quest you are on; `--full` adds the SLA and why each SLO has its target |
 | `quest check <id>` | Build, run, inject failures, and grade |
 | `quest hint <id>` | Reveal the next hint (costs points when you pass; later hints cost more) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |

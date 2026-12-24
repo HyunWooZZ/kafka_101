@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 8 "Exactly-Once Semantics"
 > 🎯 Quests: L5-1 🟢 · L5-2 🔵 · L5-3 💀 · L5-4 🧠
-> 📜 SLA and SLOs: see `quest show L5-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -45,6 +45,8 @@ Transactions cover Kafka to Kafka. A side effect outside Kafka, such as a databa
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L5-1 Committed and uncommitted
 
 Write **L5-1 Prediction**. Then, after you have a transactional processor running (L5-2), start some traffic and your processor in separate terminals:
@@ -70,18 +72,6 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstr
 
 Kill the processor in the middle of a batch with `pkill -9 -f processor.PurchaseProcessor` (SIGKILL; Ctrl-\ only makes a JVM print a thread dump) and compare the counts again.
 
-### 🔵 L5-2 Count every purchase once
-
-Two instances; one is killed and restarted during the run. Fill in `TODO(L5-2)` in `levels/L5-exactly-once/processor/src/main/java/processor/PurchaseProcessor.java`.
-
-### 💀 L5-3 The zombie processor
-
-One instance freezes for 15 seconds, long enough for the group to move its partitions, then wakes up. Later another crashes. This is about `TODO(L5-3)`: what makes the woken-up instance harmless.
-
-### 🧠 L5-4 Interview prep
-
-Three questions in `NOTES.md`.
-
 ## Inspect and change settings
 
 Producer settings live in its `Properties`; the Java client logs them at startup (`ProducerConfig values:`), including the ones it changed for you, such as idempotence. Beyond L5-1's `list`, one transactional ID can be inspected while your processor runs:
@@ -94,6 +84,8 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh --bootstrap-s
 `describe` shows the producer epoch, which grows each time a new instance takes over the transactional ID (and fences the old one). `find-hanging` lists transactions that stay open, which hold back every `read_committed` consumer of their partitions.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** a transactional consume-transform-produce loop (`beginTransaction`, `send`, `sendOffsetsToTransaction` with the consumer's group metadata, `commitTransaction`), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
 

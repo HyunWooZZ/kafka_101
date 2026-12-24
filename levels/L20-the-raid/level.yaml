@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L20
 act: 6
 title: The Raid
@@ -19,8 +21,9 @@ quests:
     title: Exactly once, under fire
     points: 60
     goal: |
-      Your L5 processor (levels/L5-exactly-once/processor) at launch-night volume, while one instance
-      freezes, another crashes, and a partition leader's broker dies.
+      Your L5 processor at launch-night volume, while one instance freezes, another crashes, and a
+      partition leader's broker dies.
+    read: ["How the raid works"]
     predict: ["L20-1 Prediction"]
     run:
       kind: processor
@@ -81,8 +84,9 @@ quests:
     title: Poison at peak
     points: 60
     goal: |
-      Your L8 consumer (levels/L8-poison-pill/consumer) with poison, a flaky fraud service, a crashing
-      instance, and a broker crash, at higher volume.
+      Your L8 consumer with poison, a flaky fraud service, a crashing instance, and a broker
+      crash, at higher volume.
+    read: ["How the raid works"]
     predict: ["L20-2 Prediction"]
     run:
       kind: consumer
@@ -162,8 +166,9 @@ quests:
     title: Cheaters in a storm
     points: 60
     goal: |
-      Your L14 detection SQL (levels/L14-strange-players/sql/detect.sql) through a longer night: abusers
-      surge, a broker leading partitions of game.events dies, then the bots double.
+      Your L14 detection SQL through a longer night: abusers surge, a broker leading partitions of
+      game.events dies, then the bots double.
+    read: ["How the raid works"]
     predict: ["L20-3 Prediction"]
     run:
       kind: flink
@@ -218,8 +223,9 @@ quests:
     title: Every page counts
     points: 60
     goal: |
-      Your L15 alert rules (levels/L15-make-it-visible/alerts/rules.yaml) against all five incidents
-      again, in a different order and closer together.
+      Your L15 alert rules against all five incidents again, in a different order and closer
+      together.
+    read: ["How the raid works"]
     predict: ["L20-4 Prediction"]
     run:
       kind: incidents

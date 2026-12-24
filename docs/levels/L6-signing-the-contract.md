@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Serializers" (Avro and Schema Registry)
 > 🎯 Quests: L6-1 🟢 · L6-2 🔵 · L6-3 💀 · L6-4 🧠
-> 📜 SLA and SLOs: see `quest show L6-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -28,6 +28,8 @@ The schema itself is not in the record. A producer registers it (or looks it up)
 
 The registry stores schemas under **subjects**, and each subject is a list of versions. The default **TopicNameStrategy** uses `<topic>-value` (and `<topic>-key`), so one topic has one evolving schema, and compatibility rules (L7) apply per topic. Other strategies (`RecordNameStrategy`, `TopicRecordNameStrategy`) allow several event types per topic, at the cost of weaker per-topic guarantees.
 
+Confluent's `KafkaAvroSerializer` registers the schema and writes the header for you by default. Know that it does: L7 turns automatic registration off.
+
 ### 3. Writer schema and reader schema
 
 Avro bodies carry no field names, only values in schema order, so a reader **must** know the writer's schema to read the bytes. It also has a schema of its own: the shape its code expects. **Schema resolution** maps one onto the other:
@@ -46,6 +48,8 @@ This is how a consumer built for v2 reads v1 records: `platform` was not written
 Producers need the registry to register; consumers need it the first time they see an ID. Once warm, both run without it. A registry outage therefore hurts exactly when something changes: a deploy, a restart, or a new schema version. That is the moment L6-3 picks.
 
 ## Quests
+
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
 
 ### 🟢 L6-1 Read the bytes
 
@@ -84,18 +88,6 @@ Label the magic byte, the schema ID, and where the body starts. Compare the size
 | Wire format extra | magic byte + ID | magic byte + ID + message indexes | magic byte + ID |
 | Common use | data pipelines, lakehouse tables | services and RPC, shared with Kafka | teams starting from JSON |
 
-### 🔵 L6-2 Ship Avro
-
-Your L2 shipper, with L2's fixes in, still ships JSON. Fill in `TODO(L6-2)` in `levels/L6-signing-the-contract/shipper/src/main/java/shipper/AvroShipper.java`: ship every event in the wire format with schema v1 (`Schemas.gameEvent(1)`) registered under `game.events-value`. Confluent's `KafkaAvroSerializer` does both; know what it does for you, since L7 turns automatic registration off. The referee reads the topic back through the registry and checks that every record's schema is a version of `game.events-value`.
-
-### 💀 L6-3 The contract changes mid-match
-
-Three consumer instances keep `player_stats` and `player_platform`. Five seconds in, Schema Registry crashes, and the game servers switch to v2 at the same moment. Your consumers have v1 cached and have never seen v2's ID. Fill in `TODO(L6-3)` in `levels/L6-signing-the-contract/consumer/src/main/java/consumer/LiveOpsConsumer.java`. Before you do, decide what your consumer should do with a record it cannot read yet, and write it down in **L6-3 Prediction**.
-
-### 🧠 L6-4 Interview prep
-
-Three questions in `NOTES.md`.
-
 ## Inspect and change settings
 
 The registry's state is plain REST, at `localhost:30081`:
@@ -110,6 +102,8 @@ curl -s http://localhost:30081/schemas/ids/1 | jq -r .schema | jq .
 The serializer's own settings (`auto.register.schemas`, `use.latest.version`, the subject name strategy) go in the producer's `Properties`, and the client logs them at startup (`KafkaAvroSerializerConfig values:`). Compatibility, the registry's per-subject rule, is L7's topic.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** Avro with Confluent Schema Registry, TopicNameStrategy, producers registering at startup, and consumers caching writer schemas by ID and resolving them into their own reader schema. A consumer that cannot fetch a schema waits and retries instead of skipping the record or exiting.
 

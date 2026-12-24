@@ -3,13 +3,10 @@ package quest
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
-
-var guideHeading = regexp.MustCompile(`(?m)^#{2,3} (.+)$`)
 
 // TestBriefsMatchFiles checks what a brief points at: steps name real SLOs
 // and have a TODO in the starter, headings exist in the guide, and every TODO
@@ -33,7 +30,7 @@ func TestBriefsMatchFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		var headings []string
-		for _, m := range guideHeading.FindAllStringSubmatch(string(guide), -1) {
+		for _, m := range anyHeading.FindAllStringSubmatch(string(guide), -1) {
 			headings = append(headings, m[1])
 		}
 		known := map[string]bool{}
@@ -45,6 +42,9 @@ func TestBriefsMatchFiles(t *testing.T) {
 				if !slices.Contains(headings, h) {
 					t.Errorf("%s: read: %s has no heading %q", q.ID, l.Guide, h)
 				}
+			}
+			if q.Type == "quiz" && len(q.Read) > 0 {
+				t.Errorf("%s: a quiz is answered before reading", q.ID)
 			}
 			if len(q.Steps) > 0 && q.Type == "boss" {
 				t.Errorf("%s: boss fights have no steps: finding the cause is the exercise", q.ID)
@@ -94,6 +94,13 @@ func stepLevel(t *testing.T) (string, *Level) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.MkdirAll(filepath.Join(root, "docs", "levels"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guide := "## Core ideas\n\n### 2. What read_committed readers see\n\n## Quests\n\n### 🔵 L9-1 Go\n"
+	if err := os.WriteFile(filepath.Join(root, "docs", "levels", "L9-x.md"), []byte(guide), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	write("NOTES.md", "# L9\n\n## L9-1 Prediction\n\n> What will the lag do?\n")
 	write("App.java", "class App {\n  // TODO(L9-1a): fast\n  // TODO(L9-1b): once\n  // TODO(L9-1b): and again\n}\n")
 	return root, &Level{ID: "L9", Guide: "docs/levels/L9-x.md", Notes: "NOTES.md", SLA: "Never late.", dir: dir, Quests: []Quest{
@@ -120,7 +127,8 @@ func TestBrief(t *testing.T) {
 	}
 	for _, want := range []string{
 		"60,000 events at 3,000/s · 2% delivered twice · 6 partitions · 2 instances",
-		"#2-what-read_committed-readers-see",
+		"/levels/L9-x/#2-what-read_committed-readers-see\n",
+		"/levels/L9-x/#l9-1-go\n",
 		"⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n      What will the lag do?",
 		"a. Keep up\n      🎯 drain_seconds <= 15 s\n      ✏️  levels/L9-x/App.java:2\n",
 		"b. Count once\n      🎯 duplicate_effects <= 0 events\n      ✏️  levels/L9-x/App.java:3, 4\n",

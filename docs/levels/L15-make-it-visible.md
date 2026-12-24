@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 13, "Monitoring Kafka", then Prometheus's [alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 > 🎯 Quests: L15-1 🟢 · L15-2 🔵 · L15-3 🗺️ · L15-4 💀 · L15-5 🧠
-> 📜 SLA and SLOs: see `quest show L15-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -45,6 +45,8 @@ A rule fires when its expression has been true for `for:`. Detection time adds u
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L15-1 Find the signals
 
 Run `quest check L15-2` once, then try these in Prometheus (Graph tab) or Grafana (Explore):
@@ -57,21 +59,9 @@ sum(kafka_consumergroup_lag{consumergroup="live-ops"}) / sum(rate(kafka_topic_pa
 kafka_consumergroup_members
 ```
 
-### 🔵 L15-2 Page on what matters
-
-Fix `alerts/rules.yaml`. quest sends 500 events/s and runs the consumer group `live-ops` on `game.events`. It then causes three incidents, 50 s each: live-ops stops reading (`consumer_stalled`), the game servers go silent (`producers_stopped`), and a broker stops answering (`broker_down`: frozen, so the controller fences it until the incident ends). Each needs an alert with the label `incident: <name>` that fires during the incident or up to 60 s after it.
-
 ### 🗺️ L15-3 KIP-714 client metrics
 
 Since Kafka 3.7, brokers can collect clients' own metrics (KIP-714): a broker-side `ClientTelemetry` plugin receives metrics that clients push in OpenTelemetry format, for the clients a subscription selects (`kafka-client-metrics.sh`). Producer send latency, consumer poll intervals, and client errors become visible without instrumenting every application. Write in `NOTES.md` which of the incidents it would show sooner or better.
-
-### 💀 L15-4 Five incidents, no false pages
-
-All five now: live-ops disappears (`consumer_gone`), three players flood a few partitions (`hot_partition`), then the three from L15-2. A rule that pages `consumer_stalled` when live-ops is gone is a false page.
-
-### 🧠 L15-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
 
 ## Inspect and change settings
 
@@ -87,6 +77,8 @@ curl -s http://localhost:30990/api/v1/alerts | jq '.data.alerts[] | {name: .labe
 A rule that does not parse fails the reload, and Prometheus keeps the old rules: check `health` and `lastError` after every change.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Broker JMX metrics** (request latency, queue time, ISR changes, controller state) come from the JMX Prometheus exporter that Strimzi configures with `metricsConfig`. The lab skips it so that the brokers do not restart.
 - **Lag in time** is built into Burrow, Kafka UI tools, and managed services. Kafka 4.x consumers expose `records-lag` and fetch latency through client metrics.

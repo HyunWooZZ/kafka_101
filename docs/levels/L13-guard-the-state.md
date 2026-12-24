@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (state and reprocessing), then Flink's [Checkpoints](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/ops/state/checkpoints/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)
 > 🎯 Quests: L13-1 🟢 · L13-2 🔵 · L13-3 🗺️ · L13-4 💀 · L13-5 🧠
-> 📜 SLA and SLOs: see `quest show L13-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,6 +30,8 @@ An aggregate over a stream updates its results. With a primary key and `write.up
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L13-1 Checkpoints and savepoints
 
 In `make flink-sql`, paste the statements of `sql/activity.sql` with checkpointing on (`SET 'execution.checkpointing.interval' = '10s';`), then run `quest check L13-2` in another terminal to send events. Watch **Checkpoints** in the job's page in the web UI. Then:
@@ -47,21 +49,9 @@ Compare a player's counts in `make duckdb` before and after:
 SELECT * FROM lake.studio.player_activity ORDER BY events DESC LIMIT 5;
 ```
 
-### 🔵 L13-2 Nothing reaches the table
-
-Fix `sql/activity.sql`. quest drops the table, submits your script, sends 20,000 events, and compares every player's row with what the game servers sent.
-
 ### 🗺️ L13-3 Parallelism and backpressure
 
 Try `SET 'parallelism.default' = '1'`, `'2'`, and `'6'` before the `INSERT`, and compare the job graph in the web UI while traffic runs: busy and backpressured subtasks, source readers without partitions, checkpoint durations.
-
-### 💀 L13-4 The machine dies, twice
-
-quest kills the TaskManager 15 s and 40 s into the traffic. Kubernetes starts a new one, and Flink restores the last checkpoint. The table must be exact, fresh, and made of few snapshots.
-
-### 🧠 L13-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
 
 ## Inspect and change settings
 
@@ -76,6 +66,8 @@ curl -s http://localhost:30881/jobs/$JOB/checkpoints | jq '.counts, .latest.comp
 An Iceberg table's properties (`write.upsert.enabled`, format version) are part of its `CREATE TABLE`: `SHOW CREATE TABLE` shows them in Flink, `SHOW TBLPROPERTIES` in Spark.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why not upsert with Kafka Connect?** The Apache Iceberg sink appends only (L11). Flink keeps the aggregation state and writes upserts natively.
 - **Unaligned checkpoints** let barriers overtake records under backpressure, so checkpoints finish in time at the cost of storing in-flight data.

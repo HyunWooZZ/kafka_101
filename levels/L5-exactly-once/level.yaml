@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L5
 act: 1
 title: Exactly Once
@@ -17,8 +19,10 @@ quests:
     title: Committed and uncommitted
     points: 10
     goal: |
-      While a transactional processor runs, list the open transactions and read the output topic
-      with read_uncommitted and read_committed. Commands are in the guide.
+      Play L5-2 first: this needs your transactional processor. While it runs, list the open
+      transactions and read the output topic with read_uncommitted and read_committed. Commands
+      are in the guide.
+    read: ["2. What read_committed readers see"]
     predict: ["L5-1 Prediction"]
     answer: ["L5-1 Observation"]
     review: |
@@ -32,9 +36,13 @@ quests:
     title: Count every purchase once
     points: 30
     goal: |
-      Fill in the TODO(L5-2) in levels/L5-exactly-once/processor/src/main/java/processor/PurchaseProcessor.java. One instance crashes
+      The processor copies every purchase from game.events to game.purchases. One instance crashes
       (SIGKILL) during the run and comes back. game.purchases must still hold each purchase
-      exactly once for read_committed readers.
+      exactly once for read_committed readers, and must not fall more than 30 seconds behind.
+    read: ["1. Read-process-write needs one atomic step", "4. A crashed transaction blocks until someone ends it"]
+    steps:
+      - {id: a, title: "Commit the purchases and the input offsets together, or not at all", slos: [lost_events, duplicate_events]}
+      - {id: b, title: "Read a dead instance's partitions again in time", slos: [drain_seconds]}
     predict: ["L5-2 Prediction"]
     run:
       kind: processor
@@ -85,7 +93,7 @@ quests:
     hints:
       - "Two things. The output records and the input offsets must be committed together, or not at all: which Kafka feature makes several writes, including an offset commit, atomic? And how long does the group wait before giving a dead member's partitions to someone else?"
       - "Book chapter 8, 'How Transactions Work' and 'How to Use Transactions'. The KafkaProducer Javadoc shows the transactional loop: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
-      - "Pseudocode: a producer with a transactional.id unique to this instance, initTransactions() once; consumer with autocommit off and isolation.level=read_committed; loop: poll, beginTransaction, send the purchases, sendOffsetsToTransaction(next offsets, consumer.groupMetadata()), commitTransaction. On an error, abortTransaction and seek back to the committed offsets."
+      - "Pseudocode for step a: a producer with a transactional.id unique to this instance, initTransactions() once; consumer with autocommit off and isolation.level=read_committed; loop: poll, beginTransaction, send the purchases, sendOffsetsToTransaction(next offsets, consumer.groupMetadata()), commitTransaction. On an error, abortTransaction and seek back to the committed offsets. Ideas for step b: a shorter session.timeout.ms, so the group notices a dead member sooner; a stable group.instance.id, so a restarted instance gets its partitions back at once; or both. Which one helps when the instance never comes back?"
       - "Last resort, the contract and the Java you need. Done when: a poll's purchases and its input offsets commit in one transaction, or neither does; the consumer has autocommit off and isolation.level=read_committed; each instance has a stable transactional.id (from -group and -instance); after an abort, the consumer seeks back to the committed offsets before it polls again. Java: the offsets are a Map<TopicPartition, OffsetAndMetadata> holding each partition's last offset + 1. consumer.committed(consumer.assignment()) gives the offsets to seek back to; a null entry means nothing committed yet (seekToBeginning)."
     review: |
       A transaction makes the output records and the consumer's offset commit one atomic unit: after a crash,
@@ -100,6 +108,7 @@ quests:
       One instance freezes for 15 seconds, like a stop-the-world GC pause. The group moves its partitions
       to the other instance. Then the frozen one wakes up mid-transaction, believing it still owns them.
       Later another instance crashes. Keep every purchase exactly once.
+    read: ["3. Zombies and fencing", "4. A crashed transaction blocks until someone ends it"]
     predict: ["L5-3 Prediction"]
     answer: ["L5-3 Retrospective"]
     run:

@@ -38,11 +38,8 @@ public class AvroShipper {
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.LINGER_MS_CONFIG, 20);
-        // TODO(L6-2): Ship Avro in the Confluent wire format instead of JSON.
-        // Questions: what are the 5 bytes in front of the Avro body, and who
-        // writes them? Before the first record, the registry must know the
-        // schema: under which subject (TopicNameStrategy), and what does every
-        // record carry instead of the schema itself?
+        // TODO(L6-2): who writes the 5 bytes in front of the Avro body, and who
+        // registers the schema, under which subject?
         // Tools: Schemas.gameEvent(1), toAvro below, and Confluent's
         // KafkaAvroSerializer (https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/serdes-avro.html).
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);

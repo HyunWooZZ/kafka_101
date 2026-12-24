@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L9
 act: 3
 title: Topics into Tables
@@ -21,6 +23,7 @@ quests:
       Create a table with DuckDB through the REST catalog (make duckdb), insert rows a few
       times, and follow the chain in RustFS's console: metadata.json -> manifest list ->
       manifests -> Parquet files. Commands are in the guide.
+    read: ["1. An Iceberg table is an immutable tree behind one pointer"]
     predict: ["L9-1 Prediction"]
     answer: ["L9-1 Observation"]
     review: |
@@ -35,9 +38,11 @@ quests:
     title: Topics into tables
     points: 30
     goal: |
-      Fix the TODO(L9-2) items in levels/L9-topics-into-tables/connect/game-events-sink.yaml:
-      the Iceberg sink must read game.events (Avro, schema v2), create studio.game_events
-      partitioned by day(event_time), and keep it within the 2-minute freshness SLO.
+      Analytics wants game.events as a table. The Iceberg sink must read the topic (Avro, schema
+      v2), create studio.game_events partitioned by day(event_time), and keep it within the
+      2-minute freshness SLO. quest removes any earlier connector and table, applies your file,
+      sends the events, and compares the table with what it sent.
+    read: ["2. Kafka Connect: converters and connectors", "3. The Iceberg sink commits centrally, with the offsets", "4. Hidden partitioning and schema evolution"]
     predict: ["L9-2 Prediction"]
     run:
       kind: connector
@@ -94,9 +99,11 @@ quests:
     title: The worker dies mid-commit
     points: 50
     goal: |
-      quest kills the Kafka Connect worker while the sink is writing, and the game servers move
-      to schema v3 (price replaces amount, from L7). Fix the TODO(L9-3) item in the same file:
-      the table must keep every event exactly once and grow a price column instead of failing.
+      Same file, harder run. Eight seconds in, quest kills the Kafka Connect worker while the sink
+      is writing, and the game servers move to schema v3 (price replaces amount, from L7) while it
+      is down. Strimzi restarts the worker. The table must keep every event exactly once and grow
+      a price column instead of failing.
+    read: ["3. The Iceberg sink commits centrally, with the offsets", "4. Hidden partitioning and schema evolution"]
     predict: ["L9-3 Prediction"]
     answer: ["L9-3 Retrospective"]
     run:

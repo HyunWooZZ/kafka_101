@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (sections on time, state, and windows), then Flink's [Timely Stream Processing](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/concepts/time/)
 > 🎯 Quests: L12-1 🟢 · L12-2 🔵 · L12-3 🗺️ · L12-4 💀 · L12-5 🧠
-> 📜 SLA and SLOs: see `quest show L12-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -34,6 +34,8 @@ A window aggregate with a watermark emits each window once, final: an **append-o
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L12-1 Three clocks
 
 Run `quest check L12-2` once so that `game.events` has data, then in `make flink-sql`:
@@ -49,7 +51,7 @@ Watch the job in the web UI: each operator shows its current watermark.
 
 ### 🔵 L12-2 Count what happened, not what arrived
 
-Fix `sql/dashboard.sql`. quest sends 30,000 events at 500/s (a fifth of them up to 3 s late) and compares every closed window in `dash.events_per_window` with what the game servers sent. Look at the output yourself:
+The results quest compares with what the game servers sent:
 
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh \
@@ -73,14 +75,6 @@ builder.stream("game.events", Consumed.with(Serdes.String(), gameEventSerde)
 
 Compare it with your Flink job in `NOTES.md`: state (local RocksDB plus changelog topics versus Flink's managed state and checkpoints), lateness (grace versus watermarks), emission (updates unless suppressed versus once per window), and what you operate (instances of your service versus a cluster).
 
-### 💀 L12-4 Thirty seconds late
-
-Ten seconds in, one event in ten arrives up to 30 seconds late. The SLA still wants every window right *and* within 15 s of its last event. A watermark cannot give you both; a result that corrects itself can.
-
-### 🧠 L12-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
-
 ## Inspect and change settings
 
 Flink has three layers of settings. In `make flink-sql`:
@@ -96,6 +90,8 @@ ALTER TABLE game_events SET ('<option>' = '<value>');   -- change one option of 
 The cluster's own configuration (memory, checkpoint storage) is read-only here. See it with `curl -s http://localhost:30881/jobmanager/config | jq .`, and running jobs with `curl -s http://localhost:30881/jobs/overview | jq .`. A running job keeps the settings it started with: change them, then submit it again (from a savepoint to keep its state).
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why Flink and not Kafka Streams?** Both are good; the curriculum uses Flink for SQL, connectors beyond Kafka (Iceberg in L13), and a cluster model that matches how platform teams run stream processing in 2026. L12-3 keeps Kafka Streams in view.
 - **Late events:** the DataStream API can send events behind the watermark to a side output, and window operators can have allowed lateness that re-emits windows. Flink SQL's updating aggregates are the declarative version of the same idea.

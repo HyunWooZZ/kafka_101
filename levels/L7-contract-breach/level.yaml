@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L7
 act: 2
 title: Contract Breach
@@ -24,6 +26,7 @@ quests:
       data for replays. Choose the compatibility for game.events-value in Schema Registry (with
       curl) so that the registry accepts exactly the safe changes. Then run `quest check L7-1`:
       it starts the subject over with v1 and replays the release.
+    read: ["1. Two directions, two kinds of reader", "2. Latest only, or every version"]
     predict: ["L7-1 Prediction"]
     answer: ["L7-1 Retrospective"]
     inspect:
@@ -65,9 +68,11 @@ quests:
     title: Catch it before merge
     points: 30
     goal: |
-      Fill in TODO(L7-2) in levels/L7-contract-breach/schemacheck/src/main/java/schemacheck/SchemaCheck.java: a check that a CI job
-      runs on a proposed .avsc file before it merges. Exit 0 if the registry would accept it under
-      the subject's compatibility, non-zero otherwise. quest runs it against five cases.
+      The registry refuses a breaking change only when someone tries to register it, which is in
+      production. Move the refusal earlier: write the check that a CI job runs on a proposed .avsc
+      file before it merges. Exit 0 if the registry would accept the schema under the subject's
+      compatibility, non-zero otherwise. quest runs it against five cases.
+    read: ["2. Latest only, or every version"]
     predict: ["L7-2 Prediction"]
     run:
       kind: schema_check
@@ -110,7 +115,7 @@ quests:
     hints:
       - "A CI check should ask the registry, not reimplement it. Which endpoint answers 'would you accept this?' without registering anything?"
       - "The compatibility endpoints, with and without a version: https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility and RestService.testCompatibility, where a null version means every version the mode covers."
-      - "Pseudocode: read the file -> check against the versions the subject's mode requires (not just latest) -> 404 subject: nothing to break -> 422 or any other error: fail the build -> exit code from is_compatible."
+      - "Ideas for asking. (1) Confluent's RestService: testCompatibility(request, subject, version, ...). (2) Plain java.net.http.HttpClient: POST the schema to /compatibility/subjects/<subject>/versions and read is_compatible. (3) Avro's own SchemaCompatibility, in the program: no call for the check itself, but then you rebuild the registry's rules (which mode, which versions) and must keep them in step. Whichever you pick: check against every version the subject's mode covers, not just the latest; a 404 subject has nothing to break; a 422 or any other error fails the build."
       - "Last resort, the contract and the Java you need. Done when: the check asks the registry, against every version the subject's compatibility covers; it exits 0 if the registry would accept the schema or the subject does not exist yet (404); it exits non-zero, printing the registry's reasons, for an incompatible schema or any other error (including an unreachable registry). Java: new RestService(registry).testCompatibility(request, subject, null, false, true) returns the list of problems (a null version means every version, and the last true asks for the reasons). The request is a RegisterSchemaRequest with setSchema(text). A RestClientException carries the HTTP status in getStatus()."
     review: |
       /compatibility/subjects/{s}/versions/latest checks one version; /compatibility/subjects/{s}/versions
@@ -125,9 +130,9 @@ quests:
     goal: |
       Finance needs prices with a currency: v3 replaces amount (cents) with price { amount_micros,
       currency }. v3 cannot go into game.events without breaking readers, so it goes into a new
-      topic, game.events.v3. Fill in TODO(L7-3) in levels/L7-contract-breach/upcaster/src/main/java/upcaster/Upcaster.java:
-      move every event into game.events.v3 as v3, exactly once, while one instance crashes. Write
-      the decision as an ADR in NOTES.md.
+      topic, game.events.v3. Move every event there as v3, exactly once, while one instance
+      crashes. Then write the decision as an ADR in NOTES.md.
+    read: ["4. A breaking change becomes a new contract"]
     predict: ["L7-3 Prediction"]
     answer: ["L7-3 ADR"]
     run:

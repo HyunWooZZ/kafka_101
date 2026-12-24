@@ -68,9 +68,8 @@ public class LiveOpsConsumer {
         try (var db = Database.open(dsn)) {
             Database.ensureSchema(db, APPLIED_SCHEMA);
 
-            // TODO(L6-3): Set up whatever decode needs: a registry client (or
-            // Confluent's KafkaAvroDeserializer, configured by hand), your
-            // reader schema, and somewhere to keep what you learn about schema IDs.
+            // TODO(L6-3): set up what decode needs. What do you learn about schema
+            // IDs, and where do you keep it?
 
             Properties props = new Properties();
             props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
@@ -103,11 +102,9 @@ public class LiveOpsConsumer {
 
     // decode turns a record value into an event.
     static Event decode(String topic, byte[] value) throws Exception {
-        // TODO(L6-3): The values are Avro in the Confluent wire format now.
-        // Questions: which schema was the record written with, and how do you
-        // get it? You want the event in schema v2's shape even when it was
-        // written with v1: which mechanism fills in what the writer did not
-        // have? What should happen while the registry is down?
+        // TODO(L6-3): the values are Avro now. Which schema was this record
+        // written with, how does it get schema v2's shape, and what should
+        // happen while the registry is down?
         // Tools: Schemas.gameEvent(2), KafkaAvroDeserializer.deserialize(topic, bytes, readerSchema).
         GameEvent ev = GameEvent.parse(value);
         return new Event(ev.eventId(), ev.eventType(), ev.playerId(), ev.amount(), ev.result(), null);
@@ -146,8 +143,8 @@ public class LiveOpsConsumer {
                         }
                         default -> {}
                     }
-                    // TODO(L6-3): Keep player_platform up to date. Question: what should
-                    // a v1 event (written before platform existed) store?
+                    // TODO(L6-3): keep player_platform up to date. What should a v1
+                    // event (written before platform existed) store?
                 }
                 if (skipped > 1) {
                     System.err.printf("skipped %d undecodable records in partition %d%n", skipped, records.get(0).partition());

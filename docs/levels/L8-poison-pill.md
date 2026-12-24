@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4, "Kafka Consumers" (commits and rebalances again, with errors in mind); then [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka)
 > 🎯 Quests: L8-1 🟢 · L8-2 💀 · L8-3 🗺️ · L8-4 🧠
-> 📜 SLA and SLOs: see `quest show L8-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -41,34 +41,24 @@ A **share group** (KIP-932, production-ready in Kafka 4.2) hands out **records**
 
 | Ack | Meaning |
 |---|---|
-| `AckAccept` | done |
-| `AckRelease` | give it to someone (maybe me) again later |
-| `AckReject` | never: drop it (Kafka 4.4 can send it to a DLQ, KIP-1191) |
+| `ACCEPT` | done |
+| `RELEASE` | give it to someone (maybe me) again later |
+| `REJECT` | never: drop it (Kafka 4.4 can send it to a DLQ, KIP-1191) |
 
 A record released too often hits the **delivery-count limit** (`group.share.delivery.count.limit`, default 5) and is dropped as well. There are no offsets to commit; the broker tracks each record's state. The cost: no order. Two events of one player may be processed at the same time, in either order.
 
 ## Quests
 
-### 🟢 L8-1 One record stops a partition
-
-Write **L8-1 Prediction**, then run `quest check L8-2` with the starter code and watch the instances' output. Fill in **L8-1 Observation**.
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
 
 ### 💀 L8-2 Keep the line moving
 
-Fill in `TODO(L8-2)` in `levels/L8-poison-pill/consumer/src/main/java/consumer/LiveOpsConsumer.java` (the decoder in `Decoder.java` is given). To look at what you parked:
+To look at what you parked:
 
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic game.events.dlq --from-beginning --timeout-ms 5000 --property print.headers=true | head -c 2000
 ```
-
-### 🗺️ L8-3 A queue instead of a log
-
-Fill in `TODO(L8-3)`. The fraud service is slower here (4 ms per event), and 12 instances share 6 partitions. `quest` plays the run as a consumer group and as a share group, and prints both side by side. Write **L8-3 Comparison**.
-
-### 🧠 L8-4 Interview prep
-
-Three questions in `NOTES.md`.
 
 ## Inspect and change settings
 
@@ -85,6 +75,8 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server
 A share group's behavior (where a new group starts, how long a record stays locked to one consumer) is a set of group configs, shown by the last command, and changed with `--alter --add-config`. The delivery-count limit is a broker setting. Check the [share group configs](https://kafka.apache.org/documentation/#groupconfigs) before you rely on a default.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** classify errors by "will it work later?"; permanent ones go to a DLQ with the original bytes and error headers; transient per-record ones go through a retry topic with a delay, so the main partition keeps moving; everything parked is acknowledged before the offset commits. For work where order does not matter, a share group does the retrying (release) and giving up (delivery-count limit) for you.
 

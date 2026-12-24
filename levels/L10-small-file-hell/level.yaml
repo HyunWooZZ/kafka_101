@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L10
 act: 3
 title: Small-File Hell
@@ -20,6 +22,7 @@ quests:
     goal: |
       Run L9's sink with a 10-second and then a 5-minute commit interval, and count data files,
       manifests, and snapshots with DuckDB's metadata functions. Commands are in the guide.
+    read: ["3. Snapshots and manifests pile up too"]
     predict: ["L10-1 Prediction"]
     answer: ["L10-1 Observation"]
     review: |
@@ -33,11 +36,14 @@ quests:
     title: Write the maintenance job
     points: 40
     goal: |
-      Fill in the TODO(L10-2) items in
-      levels/L10-small-file-hell/maintenance/src/main/java/maintenance/TableMaintenance.java:
-      compact each partition's small files, expire old snapshots, and rewrite manifests, while
-      the sink keeps committing every 5 seconds. quest runs your job during traffic and once
-      after the sink went idle.
+      The sink commits every 5 seconds, and each commit leaves small files behind. Write the job
+      that compacts each partition's small files, expires old snapshots, and rewrites manifests
+      while the sink keeps committing. quest runs it during traffic and once more after the sink
+      went idle. Files.java gives you reading and writing; you decide what to commit.
+    read: ["1. Compaction is a rewrite commit", "2. Optimistic concurrency next to a streaming writer", "3. Snapshots and manifests pile up too"]
+    steps:
+      - {id: a, title: "Compact: no partition keeps many small files", slos: [max_files_per_partition]}
+      - {id: b, title: "Expire old snapshots, and rewrite manifests", slos: [snapshots]}
     predict: ["L10-2 Prediction"]
     run:
       kind: maintenance
@@ -92,8 +98,8 @@ quests:
     hints:
       - "Iceberg's table API has an operation for each TODO: newRewrite() for replacing files, expireSnapshots(), rewriteManifests(). https://iceberg.apache.org/docs/latest/maintenance/ and https://iceberg.apache.org/javadoc/latest/org/apache/iceberg/RewriteFiles.html"
       - "A rewrite and the sink's append can commit at the same time. Iceberg retries a commit that lost the race, but you must tell it which snapshot your rewrite was based on (validateFromSnapshot), so it can refuse if the files you read were changed."
-      - "Pseudocode: for each partition with >= 2 small files: rows = Files.readAll -> file = Files.writeOne -> table.newRewrite().validateFromSnapshot(base) + deleteFile(each old) + addFile(file) -> commit. Then expireSnapshots().expireOlderThan(now).retainLast(5).commit() and rewriteManifests().commit()."
-      - "Last resort, the contract and the Java you need. Done when: every partition with two or more small files ends up with one file and the same rows; each partition's rewrite is a separate commit, validated against the snapshot it read; only the 5 newest snapshots remain; manifests are rewritten; running the job twice changes nothing more. Java: Files.smallFilesByPartition returns a Map; loop over entrySet(), getKey() is the partition (pass getKey().get() to Files.writeOne) and getValue() the files. Iceberg's operations are builders: chain the calls, then commit(). files.forEach(rewrite::deleteFile) deletes each old file."
+      - "The shape of a rewrite: rows = Files.readAll -> file = Files.writeOne -> table.newRewrite().validateFromSnapshot(base) + deleteFile(each old) + addFile(file) -> commit. Ideas for how to group them. (1) One commit per partition: a conflict costs one partition's work, but every commit is a snapshot. (2) One commit for all partitions: a single snapshot, but a conflict costs everything. Which partitions are worth touching at all? For the history: expireSnapshots().expireOlderThan(now).retainLast(5).commit(), and rewriteManifests().commit()."
+      - "Last resort: what must be true, whatever your design. Every partition with two or more small files ends up with one file and the same rows; every rewrite is validated against the snapshot it read; only the 5 newest snapshots remain; manifests are rewritten; running the job twice changes nothing more. Java for it: Files.smallFilesByPartition returns a Map; loop over entrySet(), getKey() is the partition (pass getKey().get() to Files.writeOne) and getValue() the files. Iceberg's operations are builders: chain the calls, then commit(). files.forEach(rewrite::deleteFile) deletes each old file."
     review: |
       Compaction is a rewrite: new files with the same rows, committed as one snapshot that
       removes the old files. Optimistic concurrency makes it safe next to a streaming writer: the
@@ -120,9 +126,10 @@ quests:
     title: Late data at peak
     points: 50
     goal: |
-      Offline clients sync days of play at peak: a third of the events land in partitions up to
-      five days old, while the sink commits every 5 seconds. Your job runs every 15 seconds. Keep
-      every partition within the file budget, with no lost rows and fresh data.
+      Same job, harder traffic. Ten seconds in, a third of the events start coming from clients
+      that were offline for up to five days, so they land in old partitions. Keep every partition
+      within the file budget, with no lost rows and fresh data.
+    read: ["4. Late data lands in old partitions"]
     predict: ["L10-4 Prediction"]
     answer: ["L10-4 Retrospective"]
     run:

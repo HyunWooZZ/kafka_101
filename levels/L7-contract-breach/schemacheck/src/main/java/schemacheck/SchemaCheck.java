@@ -24,11 +24,10 @@ public class SchemaCheck {
 
         String text = Files.readString(Path.of(file));
 
-        // TODO(L7-2): Ask the registry whether it would accept text under subject.
-        // Questions: against which versions must it be checked: the latest, or
-        // all that the subject's compatibility covers? What does the registry
-        // answer for a subject that does not exist yet, and for a file that is
-        // not a valid schema? Which of those may pass the build?
+        // TODO(L7-2): would the registry accept text under subject? Against
+        // which versions must it be checked? What does the registry answer for
+        // a subject that does not exist yet, and for a file that is not a valid
+        // schema, and which of those may pass the build?
         // Tools: the REST API (https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility),
         // for example through io.confluent.kafka.schemaregistry.client.rest.RestService.
         System.err.printf("%s: looks fine (%d bytes, registry %s, subject %s)%n", file, text.length(), registry, subject);

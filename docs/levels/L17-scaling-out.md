@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 12, "Administering Kafka" (partition management and reassignment), then Strimzi's [Cruise Control for cluster rebalancing](https://strimzi.io/docs/operators/latest/deploying#cruise-control-concepts-str)
 > 🎯 Quests: L17-1 🟢 · L17-2 🔵 · L17-3 🗺️ · L17-4 💀 · L17-5 🧠
-> 📜 SLA and SLOs: see `quest show L17-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -35,6 +35,8 @@ Copying logs competes with producers and followers for network and disk. `replic
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L17-1 Where do the replicas live?
 
 ```bash
@@ -44,10 +46,6 @@ kubectl -n kafka apply -f levels/L17-scaling-out/rebalance/add-broker.yaml
 kubectl -n kafka get kafkarebalance add-broker -o jsonpath='{.status.optimizationResult}'; echo
 kubectl -n kafka delete kafkarebalance add-broker      # a proposal only moves data once approved
 ```
-
-### 🔵 L17-2 The empty broker
-
-Fix `rebalance/add-broker.yaml`. quest starts traffic, adds broker 4, applies your file, approves the proposal, and waits for the moves. It then checks broker 4's share of all replicas and that no event was lost or duplicated.
 
 ### 🗺️ L17-3 What changes without a restart
 
@@ -60,15 +58,9 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server
 
 Try a few settings from the [broker config list](https://kafka.apache.org/documentation/#brokerconfigs) and note their "Update Mode": read-only, per-broker, or cluster-wide.
 
-### 💀 L17-4 Scaling in
-
-Broker 4 holds a share of `game.events`. quest starts traffic, applies `rebalance/remove-broker.yaml`, approves, waits, and scales the pool down to three. If broker 4 still holds replicas, Strimzi keeps it and says why in the Kafka resource's status.
-
-### 🧠 L17-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
-
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **By hand:** `kafka-reassign-partitions.sh` with a JSON plan and `--throttle` does the same moves without a model. It is fine for a few partitions and painful for a cluster.
 - **Self-healing:** Cruise Control can detect broker failures and goal violations and fix them on its own. Strimzi also has an auto-rebalance on scale up and down.

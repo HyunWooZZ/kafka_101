@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L8
 act: 2
 title: Poison Pill
@@ -22,6 +24,7 @@ quests:
       Run `quest check L8-2` with the starter code and watch what happens to the instance that
       meets the first poison record, then to the instances that take over its partitions.
       Describe it in NOTES.md.
+    read: ["1. A partition is a queue with one head"]
     predict: ["L8-1 Prediction"]
     answer: ["L8-1 Observation"]
     review: |
@@ -35,11 +38,13 @@ quests:
     title: Keep the line moving
     points: 50
     goal: |
-      Poison arrives at peak: broken bytes, unknown schemas, and purchases with impossible amounts.
-      The fraud service also says "try again later" for some good events, for up to 10 seconds.
-      Fill in TODO(L8-2) in levels/L8-poison-pill/consumer/src/main/java/consumer/LiveOpsConsumer.java: poison goes to game.events.dlq
-      as it arrived, transient failures are retried without blocking their partition, and every
-      good event counts exactly once. One instance crashes and comes back.
+      Poison arrives at peak: broken bytes, unknown schemas, and purchases with impossible
+      amounts. It belongs in the dead-letter topic game.events.dlq, as it arrived. The fraud
+      service also says "try again later" for some good events, for up to 10 seconds: those need
+      another try without making their partition wait. Every good event counts exactly once, and
+      one instance crashes and comes back. quest creates game.events.dlq and game.events.retry for
+      you; Decoder.java is given.
+    read: ["2. Permanent and transient", "3. Dead-letter and retry topics"]
     predict: ["L8-2 Prediction"]
     answer: ["L8-2 Retrospective"]
     run:
@@ -116,8 +121,8 @@ quests:
     hints:
       - "Sort what can go wrong with a record into two piles: errors that will be gone if you try again later, and errors that will be there forever. Which pile is each kind of poison in, and Fraud.TryAgainException?"
       - "Error handling patterns for consumers, retry topics and DLQs: https://www.confluent.io/blog/error-handling-patterns-in-kafka/; KafkaProducer.send returns a Future: get() it before you commit."
-      - "Pseudocode: permanent -> produce the original bytes to the DLQ (error in a header), then move on -> transient -> produce to game.events.retry with a not-before time, then move on -> a second consumer reads the retry topic, waits until not-before, tries again (again to retry, or DLQ after many attempts) -> commit only after those produces are acknowledged."
-      - "Last resort, the contract and the Java you need. Done when: a record that can never succeed (Decoder.PoisonException, or an impossible value such as a negative purchase amount) goes to -dlq with its original bytes and a header saying why, and does not count; Fraud.TryAgainException sends the record to game.events.retry with a not-before time, and the partition keeps moving; a second consumer group reads the retry topic, waits until not-before, and tries again (back to retry, or to the DLQ after a bounded number of attempts); offsets are committed only after those produces are acknowledged. Java: send() returns a Future: call get() on it before commitSync. Headers are byte arrays: record.headers().add(key, value.getBytes(StandardCharsets.UTF_8)), and lastHeader(key) reads one back. The retry consumer needs its own thread (Thread.ofPlatform().start(...)) and its own KafkaConsumer, because a KafkaConsumer must not be shared between threads; call wakeup() on both at shutdown."
+      - "Poison: produce the original bytes to the DLQ with the error in a header, and move on. Ideas for \"try again later\". (1) A retry topic: produce the record to game.events.retry with a not-before time; a second consumer waits until then and tries again. (2) A table in PostgreSQL: insert the record, and let a worker pick up what is due (SELECT ... FOR UPDATE SKIP LOCKED keeps instances apart). No second consumer, but the database carries the retries. (3) Keep the record in memory and read on: the committed offset cannot pass it, so what does max_partition_stall_seconds show, and what does a crash do? Ask of any design: where is the record while it waits, who tries again, when do you give up, and what must be stored before you commit the offset?"
+      - "Last resort: what must be true, whatever your design. A record that can never succeed (Decoder.PoisonException, or an impossible value such as a negative purchase amount) goes to -dlq with its original bytes and a header saying why, and does not count. A record that got Fraud.TryAgainException waits somewhere a crash cannot lose it, is tried again after its not-before time, and goes to the DLQ after a bounded number of attempts; meanwhile its partition keeps moving. Offsets are committed only after everything you parked is acknowledged. Java for it: send() returns a Future: call get() on it before commitSync. Headers are byte arrays: record.headers().add(key, value.getBytes(StandardCharsets.UTF_8)), and lastHeader(key) reads one back. A second consumer or worker needs its own thread (Thread.ofPlatform().start(...)), and a consumer its own KafkaConsumer, because a KafkaConsumer must not be shared between threads; call wakeup() on every consumer at shutdown."
     review: |
       Permanent errors (unparseable bytes, unknown schema, impossible values) go to a dead-letter
       topic with the original bytes and the reason, and the partition moves on. Transient errors
@@ -132,10 +137,11 @@ quests:
     title: A queue instead of a log
     points: 30
     goal: |
-      Fill in TODO(L8-3): with -group-protocol share, the same consumer joins a share group
-      (KIP-932) instead of a consumer group. quest plays the run twice, as a consumer group and as a
-      share group, with 12 instances on 6 partitions and a slower fraud service, and shows the two
-      side by side. Write down when you would choose each.
+      With -group-protocol share, the same consumer joins a share group (KIP-932) instead of a
+      consumer group. quest plays the run once as each, with twice as many instances as partitions
+      and a slower fraud service, and shows the two side by side. Write down when you would choose
+      each.
+    read: ["4. Share groups: records instead of partitions"]
     predict: ["L8-3 Prediction"]
     answer: ["L8-3 Comparison"]
     run:

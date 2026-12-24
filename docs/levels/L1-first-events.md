@@ -2,6 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 1 "Meet Kafka" and chapter 2 "Installing Kafka" (skip the ZooKeeper parts, see below)
 > 🎯 Quests: L1-1 🟢 · L1-2 🔵 · L1-3 🧠
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -47,6 +48,8 @@ From your own programs (outside the cluster) use `localhost:30093,localhost:3009
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L1-1 Your first topic
 
 Write **L1-1 Prediction** first. Then create the topic and look at it:
@@ -83,14 +86,6 @@ When no new message arrives for 5 seconds (`--timeout-ms 5000`), the consumer st
 
 Write at least 10 messages, all with keys, then fill in **L1-1 Observation** and run `quest check L1-1`.
 
-### 🔵 L1-2 Find the player
-
-Write **L1-2 Prediction**, then run `quest check L1-2`. The first run fills `game.events` with 30,000 events and tells you which player to find. Find which partition holds that player's events and how many events there are, using the console consumer above. Write the answer under **L1-2 Answer** and run the check again.
-
-### 🧠 L1-3 Interview prep
-
-Three questions in `NOTES.md`.
-
 ## Inspect and change settings
 
 Every topic has settings (retention, cleanup policy, segment size, and more). Most have a broker-wide default; a topic overrides it only when you set it. Try them on a scratch topic:
@@ -107,6 +102,8 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server 
 `--describe --all` shows every setting with its source (`DEFAULT_CONFIG`, `STATIC_BROKER_CONFIG`, `DYNAMIC_TOPIC_CONFIG`). The partition count is not a config: it changes with `kafka-topics.sh --alter --partitions`, and only upward.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 | Choice | What you get | What it costs |
 |---|---|---|

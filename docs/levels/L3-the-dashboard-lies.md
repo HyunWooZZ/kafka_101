@@ -89,7 +89,7 @@ Counting (`player_stats`) does not care about order; a "latest state" table (`pl
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section above to read first. This page keeps what a terminal shows badly: the ideas, and the commands of L3-1.
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
 
 ### 🟢 L3-1 Who reads which partition
 

@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L11
 act: 3
 title: Follow the Database
@@ -24,6 +26,7 @@ quests:
       Start Debezium on the players table (quest check L11-2 does it, or apply
       connect/players-source.yaml yourself), watch the initial snapshot and then live changes,
       including a delete and its tombstone. Commands are in the guide.
+    read: ["2. Snapshot, then stream"]
     predict: ["L11-1 Prediction"]
     answer: ["L11-1 Observation"]
     review: |
@@ -37,9 +40,11 @@ quests:
     title: The changelog table
     points: 30
     goal: |
-      Fix TODO(L11-2) in levels/L11-follow-the-database/connect/players-changelog.yaml: land every
-      change to players as one flat row in studio.players_changelog, deletes included, with
-      columns __lsn and __deleted, so that "latest row per player" matches the database.
+      Land every change to players as one flat row in studio.players_changelog, deletes included,
+      with columns __lsn and __deleted, so that "latest row per player" matches the database.
+      quest recreates players, applies both connector files, inserts, updates, and deletes rows,
+      and compares.
+    read: ["3. From envelopes to rows"]
     predict: ["L11-2 Prediction"]
     run:
       kind: cdc
@@ -85,9 +90,11 @@ quests:
     title: The outbox
     points: 40
     goal: |
-      Fix TODO(L11-3) in levels/L11-follow-the-database/purchases/src/main/java/purchases/PurchaseService.java
-      and in connect/outbox-source.yaml: every completed purchase must reach game.purchases exactly
-      once, and no purchase whose payment was declined.
+      The purchase service saves an order in the database and announces it on game.purchases.
+      Every completed purchase must be announced exactly once, and never one whose payment was
+      declined (Payments.java declines some). Change the service and connect/outbox-source.yaml so
+      that the database and the topic cannot disagree.
+    read: ["4. The outbox"]
     predict: ["L11-3 Prediction"]
     run:
       kind: outbox
@@ -139,10 +146,10 @@ quests:
     title: The slot that ate the disk
     points: 50
     goal: |
-      quest pauses your source connector during a burst of changes, resumes it, and then writes
-      64 MB to a table nobody captures while players stays quiet. Fix TODO(L11-4) in
-      connect/players-source.yaml: no change may be lost, and the replication slot must not keep
-      that WAL.
+      Same connectors as L11-2. quest pauses your source connector for 15 seconds during a burst
+      of changes, resumes it, and then writes 64 MB to a table nobody captures while players stays
+      quiet. No change may be lost, and the replication slot must not keep that WAL.
+    read: ["1. Logical replication, slots, and publications"]
     predict: ["L11-4 Prediction"]
     answer: ["L11-4 Retrospective"]
     run:

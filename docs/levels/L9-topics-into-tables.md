@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines" (Kafka Connect), then the Apache Iceberg [table spec overview](https://iceberg.apache.org/spec/#overview)
 > 🎯 Quests: L9-1 🟢 · L9-2 🔵 · L9-3 💀 · L9-4 🧠
-> 📜 SLA and SLOs: see `quest show L9-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -37,6 +37,8 @@ A partition spec like `day(event_time)` is derived from a column. Writers do not
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L9-1 Read the metadata
 
 Start the lakehouse once (quest starts it for you in L9-2): `make lakehouse`. Then open DuckDB with the catalog attached (`make duckdb`, which runs `scripts/lake.sql`):
@@ -56,21 +58,13 @@ Now open RustFS's console at <http://localhost:30901> (`quest` / `questquest`), 
 
 ### 🔵 L9-2 Topics into tables
 
-Edit `levels/L9-topics-into-tables/connect/game-events-sink.yaml` and run `quest check L9-2`. quest removes any earlier connector and table, applies your file, waits until the connector runs, sends 15,000 Avro events, and compares the table with what it sent. Useful while you work:
+Useful while you work:
 
 ```bash
 kubectl -n kafka get kafkaconnector game-events-sink -o yaml   # status, errors
 curl -s localhost:30083/connectors/game-events-sink/status       # the worker's view
 make duckdb   # then: SELECT count(*) FROM lake.studio.game_events;
 ```
-
-### 💀 L9-3 The worker dies mid-commit
-
-Same file, harder run: quest kills the Connect pod 8 seconds in, and the game servers switch to schema v3 while it is down. Strimzi restarts the worker. Your table must end with every event exactly once and a `price` column.
-
-### 🧠 L9-4 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
 
 ## Inspect and change settings
 
@@ -85,6 +79,8 @@ curl -s http://localhost:30083/connector-plugins | jq '.[].class'
 To change a setting, edit the file and `kubectl -n kafka apply -f` it: Strimzi updates the connector. A change made through the REST API directly is overwritten by the resource at the next reconciliation. `spec.state: paused` pauses it, and `strimzi.io/restart` (an annotation) restarts it.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why Kafka Connect and not a consumer you write?** Connect gives you offset management, scaling by tasks, restarts, and a large catalog of tested sinks. You still need to understand the commit protocol, as L9-3 shows.
 - **Other ways into Iceberg:** Confluent Tableflow and Redpanda Iceberg Topics write tables from the broker itself, with no Connect cluster. Flink (Act 4) writes Iceberg with checkpoint-aligned commits, and you can transform on the way. Spark Structured Streaming does micro-batches. The trade is the same everywhere: commit interval against file count and freshness.
