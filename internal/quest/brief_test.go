@@ -126,19 +126,20 @@ func TestBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
+		"No event is counted twice (duplicate_effects <= 0 events)\n",
+		"The backlog is gone within 15 s after the traffic ends (drain_seconds <= 15 s)\n",
+		"1. Read https://hyunwoozz.github.io/kafka_101/quests/L9-1/\n",
+		"2. Predict: ⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n",
+		"a. Keep up (drain_seconds)\n         levels/L9-x/App.java:2\n",
+		"b. Count once (duplicate_effects)\n         levels/L9-x/App.java:3, 4\n",
+		"4. Check: quest check L9-1\n",
 		"60,000 events at 3,000/s · 2% delivered twice · 6 partitions · 2 instances",
-		"/levels/L9-x/#2-what-read_committed-readers-see\n",
-		"/levels/L9-x/#l9-1-go\n",
-		"⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n      What will the lag do?",
-		"a. Keep up\n      🎯 drain_seconds <= 15 s\n      ✏️  levels/L9-x/App.java:2\n",
-		"b. Count once\n      🎯 duplicate_effects <= 0 events\n      ✏️  levels/L9-x/App.java:3, 4\n",
-		"In every step\n      🎯 missing_effects",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("brief lacks %q:\n%s", want, got)
 		}
 	}
-	for _, hidden := range []string{"Never late.", "half of 30 s"} {
+	for _, hidden := range []string{"Never late.", "half of 30 s", "What will the lag do?"} {
 		if strings.Contains(got, hidden) {
 			t.Errorf("brief shows %q without --full", hidden)
 		}
@@ -161,15 +162,17 @@ func TestBrief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b, "The run also uses\n   levels/L9-x/old.yaml\n") {
+	if !strings.Contains(b, "The run also uses levels/L9-x/old.yaml\n") {
 		t.Errorf("brief lacks the run's other file:\n%s", b)
 	}
 	full, err := Brief(root, l, &l.Quests[0], &QuestRecord{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(full, "Never late.") || !strings.Contains(full, "half of 30 s") {
-		t.Errorf("--full lacks the SLA or a why:\n%s", full)
+	for _, want := range []string{"Never late.", "half of 30 s", "What will the lag do?", "/levels/L9-x/#2-what-read_committed-readers-see\n"} {
+		if !strings.Contains(full, want) {
+			t.Errorf("--full lacks %q:\n%s", want, full)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ const (
 
 // pageSections is the one order every quest page has.
 var pageSections = []string{"## You pass when", "## Do this", "## Details", "## Stuck?"}
+
+var update = flag.Bool("update", false, "write docs/quests from the levels and guides")
 
 // eachQuest runs f for every quest of every level.
 func eachQuest(t *testing.T, f func(t *testing.T, root string, l *Level, q *Quest)) {
@@ -68,11 +71,24 @@ func leaks(q *Quest, s string) string {
 func TestQuestPages(t *testing.T) {
 	numbered := regexp.MustCompile(`(?m)^(\d+)\. (.+)$`)
 	eachQuest(t, func(t *testing.T, root string, l *Level, q *Quest) {
-		b, err := os.ReadFile(filepath.Join(root, "docs", "quests", q.ID+".md"))
+		file := filepath.Join(root, "docs", "quests", q.ID+".md")
+		want, err := renderPage(root, l, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *update {
+			if err := os.WriteFile(file, []byte(want), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		page := string(b)
+		if page != want {
+			t.Error("the page is out of date: go test ./internal/quest -run TestQuestPages -update")
+		}
 		title := fmt.Sprintf("# %s %s · %s\n", Icons[q.Type], q.ID, q.Title)
 		if err := inOrder(page, append([]string{title}, pageSections...)...); err != nil {
 			t.Fatal(err)
@@ -137,4 +153,265 @@ func TestQuestShowFits(t *testing.T) {
 			t.Errorf("gives away a hint or the review: %q", h)
 		}
 	})
+}
+
+// renderPage writes a quest's web page: the same facts as quest show, plus
+// the guide's pictures and commands for it. Everything comes from level.yaml,
+// the starter, and the guide, so a page is never edited by hand.
+func renderPage(root string, l *Level, q *Quest) (string, error) {
+	b, err := os.ReadFile(filepath.Join(root, l.Guide))
+	if err != nil {
+		return "", err
+	}
+	guide := string(b)
+	todos, err := l.Todos(root)
+	if err != nil {
+		return "", err
+	}
+	notes, err := noteHeadings(l.NotesPath())
+	if err != nil {
+		return "", err
+	}
+	guideFile := "../levels/" + filepath.Base(l.Guide)
+	link := func(heading string) string {
+		_, anchor, _ := strings.Cut(guideURL(l.Guide, heading), "#")
+		return fmt.Sprintf("[%s](%s#%s)", heading, guideFile, anchor)
+	}
+	own := guideSection(guide, questHeading(guide, q.ID))
+
+	var p strings.Builder
+	w := func(format string, a ...any) { fmt.Fprintf(&p, format, a...) }
+	w("<!-- Made from %s and %s. Do not edit; run: go test ./internal/quest -run TestQuestPages -update -->\n\n",
+		rel(root, filepath.Join(l.dir, "level.yaml")), l.Guide)
+	w("# %s %s · %s\n\n", Icons[q.Type], q.ID, q.Title)
+	w("%s%s · %d points · [%s %s](%s)\n\n", strings.ToUpper(q.Type[:1]), q.Type[1:], q.Points, l.ID, l.Title, guideFile)
+	goal := markdown(q.Goal)
+	if own != "" {
+		goal = strings.Replace(goal, "are in the guide.", "are [below](#details).", 1)
+	}
+	first, rest := firstSentence(goal)
+	w("**%s**%s\n", first, rest)
+
+	w("\n%s\n\n", pageSections[0])
+	if len(q.SLOs) > 0 {
+		w("| Target | Measured as |\n|---|---|\n")
+		for _, s := range q.SLOs {
+			w("| %s | `%s` |\n", s.Plain(), strings.TrimSpace(s.String()))
+		}
+	}
+	if q.Run != nil {
+		w("\nThe run must also finish without an error.\n")
+	}
+	if len(q.Answer) > 0 {
+		if len(q.SLOs) > 0 {
+			w("\n")
+		}
+		if q.Type == "quiz" {
+			w("%s: %s.\n", answersNeeded(q), strings.Join(q.Answer, ", "))
+		} else {
+			w("%s.\n", answersNeeded(q))
+		}
+	}
+
+	w("\n%s\n\n", pageSections[1])
+	step := 0
+	next := func(format string, a ...any) {
+		step++
+		w("%d. %s\n", step, fmt.Sprintf(format, a...))
+	}
+	inNotes := func(do string, headings []string) {
+		next("**%s** in `%s`:\n", do, rel(root, l.NotesPath()))
+		for _, h := range headings {
+			w("    - *%s*, line %d: %s\n", h, notes[h].line, markdown(notes[h].prompt))
+		}
+		w("\n")
+	}
+	check := func(do string) { next("**%s**\n\n    ```bash\n    quest check %s\n    ```\n", do, q.ID) }
+	figures := false
+	for _, h := range q.Read {
+		figures = figures || len(guideFigures(guide, h)) > 0
+	}
+	if q.Type == "quiz" {
+		inNotes("Answer before you read anything", q.Answer)
+		check("Check")
+		next("**Compare** with %s", link("Why this way? / Other options"))
+	} else {
+		var read []string
+		for _, h := range q.Read {
+			read = append(read, link(h))
+		}
+		if len(read) == 0 && own == "" {
+			read = []string{fmt.Sprintf("[the guide of %s](%s)", l.ID, guideFile)}
+		}
+		switch {
+		case len(read) > 0 && figures:
+			next("**Read** %s. The pictures are [below](#pictures) too.\n", strings.Join(read, " and "))
+		case len(read) > 0:
+			next("**Read** %s.\n", strings.Join(read, " and "))
+		default:
+			next("**Read** [the details below](#details).\n")
+		}
+		if len(q.Predict) > 0 {
+			inNotes("Predict", q.Predict)
+		}
+		if q.prepares() {
+			check("Set up the data")
+		}
+		switch at := places(q, todos, q.ID); {
+		case len(q.Steps) > 0:
+			next("**Change your code**, one step at a time. `quest check` says which steps are done.\n")
+			for _, s := range q.Steps {
+				w("    - **%s.** %s (`%s`)", s.ID, s.Title, strings.Join(s.SLOs, "`, `"))
+				for _, at := range places(q, todos, q.ID+s.ID) {
+					w("<br>%s", pagePlace(at))
+				}
+				w("\n")
+			}
+			w("\n")
+		case len(at) > 0:
+			next("**Change your code**\n")
+			for _, at := range at {
+				w("    - %s\n", pagePlace(at))
+			}
+			w("\n")
+		case q.Type == "tutorial":
+			next("**Run the commands** [below](#details) and watch what happens.\n")
+		case q.prepares():
+			next("**Do the task** with Kafka's command-line tools.\n")
+		}
+		after := q.Type == "exploration" && q.Run != nil
+		if len(q.Answer) > 0 && !after {
+			inNotes("Write", q.Answer)
+		}
+		if q.prepares() {
+			check("Check again")
+		} else {
+			check("Check")
+		}
+		if len(q.Answer) > 0 && after {
+			inNotes("Write", q.Answer)
+			check("Check again, with your notes")
+		}
+	}
+
+	w("\n%s\n", pageSections[2])
+	if figures {
+		w("\n### Pictures\n")
+		for _, h := range q.Read {
+			for i, f := range guideFigures(guide, h) {
+				if i == 0 {
+					w("\nFrom %s:\n", link(h))
+				}
+				w("\n%s\n", f)
+			}
+		}
+	}
+	if own != "" {
+		own = strings.NewReplacer("](#", "]("+guideFile+"#", "](L", "](../levels/L").Replace(own)
+		w("\n### Commands and notes\n\n%s\n", own)
+	}
+	if facts := runFacts(q.Run); len(facts) > 0 {
+		w("\n### The run\n\n- %s\n", strings.Join(facts, "\n- "))
+		if len(q.Chaos) > 0 {
+			w("- failures while it runs\n")
+		}
+		for _, f := range q.Run.learnerFiles() {
+			if !strings.Contains(p.String(), f) {
+				w("- it also uses `%s`\n", f)
+			}
+		}
+	}
+	if len(q.SLOs) > 0 {
+		w("\n### Why these targets\n\n")
+		for _, s := range q.SLOs {
+			w("- `%s`: %s\n", s.SLI, markdown(s.Why))
+		}
+		// Markdown needs an empty line before a list.
+		w("\nWhat Partition Studio promised (the SLA):\n\n%s\n", strings.Replace(strings.TrimSpace(l.SLA), "\n- ", "\n\n- ", 1))
+	}
+	if q.Type == "quiz" {
+		w("\nThe questions are the kind an interviewer asks. Writing the answer yourself, before you look, is the exercise.\n")
+	}
+
+	w("\n%s\n\n", pageSections[3])
+	if n := len(q.Hints); n > 0 {
+		w("- `quest hint %s` shows the next of %d hints. Each costs points when you pass, later ones more.\n", q.ID, n)
+	}
+	if q.Run != nil || q.Inspect != nil {
+		w("- A check that does not pass says which target it missed.\n")
+		w("- `quest doctor` says whether the lab is healthy.\n")
+	}
+	w("- `quest show %s` prints this page's short version in the terminal. New to SLOs? [How grading works](../slo.md)\n", q.ID)
+	return p.String(), nil
+}
+
+// markdown puts a plain text on one line and escapes what a page would take
+// for HTML or emphasis, except in code spans.
+func markdown(s string) string {
+	parts := strings.Split(strings.Join(strings.Fields(s), " "), "`")
+	for i := 0; i < len(parts); i += 2 {
+		parts[i] = strings.NewReplacer("<", "&lt;", "*", `\*`).Replace(parts[i])
+	}
+	return strings.Join(parts, "`")
+}
+
+// pagePlace formats a place in the starter: `file`, line 76.
+func pagePlace(at string) string {
+	file, line, ok := strings.Cut(at, ":")
+	switch {
+	case !ok:
+		return "`" + file + "`"
+	case strings.Contains(line, ","):
+		return "`" + file + "`, lines " + line
+	}
+	return "`" + file + "`, line " + line
+}
+
+// firstSentence splits a goal after its first sentence.
+func firstSentence(s string) (first, rest string) {
+	for i := 0; i+2 < len(s); i++ {
+		if strings.IndexByte(".?!", s[i]) >= 0 && s[i+1] == ' ' && s[i+2] >= 'A' && s[i+2] <= 'Z' {
+			return s[:i+1], s[i+1:]
+		}
+	}
+	return s, ""
+}
+
+// guideSection returns the text below a heading of a guide, up to the next
+// heading of the same or a higher level.
+func guideSection(guide, heading string) string {
+	if heading == "" {
+		return ""
+	}
+	var out []string
+	level, code := 0, false
+	for _, line := range strings.Split(guide, "\n") {
+		if strings.HasPrefix(line, "```") {
+			code = !code
+		}
+		marks := len(line) - len(strings.TrimLeft(line, "#"))
+		isHeading := !code && marks > 0 && strings.HasPrefix(line[marks:], " ")
+		switch {
+		case isHeading && level == 0 && line[marks+1:] == heading:
+			level = marks
+		case isHeading && level > 0 && marks <= level:
+			return strings.TrimSpace(strings.Join(out, "\n"))
+		case level > 0:
+			out = append(out, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// guideFigure is a picture in a guide and the numbered list that explains it.
+var guideFigure = regexp.MustCompile(`(?m)^!\[[^\]]+\]\(\.\./figures/[\w-]+\.svg\)\n\n(?:\d+\. .+\n)+`)
+
+// guideFigures returns the pictures of the guide's section under heading, each
+// with its list.
+func guideFigures(guide, heading string) []string {
+	figures := guideFigure.FindAllString(guideSection(guide, heading)+"\n", -1)
+	for i := range figures {
+		figures[i] = strings.TrimSpace(figures[i])
+	}
+	return figures
 }
