@@ -42,6 +42,8 @@ CREATE TABLE events_per_window (
 
 -- Windows never close: each event updates its window's count at once, also
 -- when it arrives 30 s late. Old windows' state expires after 10 minutes.
+-- An event later than that would start its window's count again at 1 and
+-- replace the right one, so keep this far above the longest delay.
 SET 'table.exec.state.ttl' = '10 min';
 
 INSERT INTO events_per_window

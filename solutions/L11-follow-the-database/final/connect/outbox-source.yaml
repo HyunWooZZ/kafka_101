@@ -23,7 +23,9 @@ spec:
     slot.name: outbox
     publication.name: outbox
     publication.autocreate.mode: filtered
-    # Outbox rows are inserted, never deleted by the service.
+    # The service only inserts outbox rows. In production something must also
+    # delete the published ones (a daily job, or dropping old partitions), or
+    # the table grows forever; the event router ignores those deletes.
     tombstones.on.delete: false
 
     # The payload column already holds the event's JSON: pass it on as is.

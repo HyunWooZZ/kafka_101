@@ -12,6 +12,9 @@ spec:
   partitions: 6
   replicas: 3
   config:
+    # An acknowledged record is on two brokers before anything is copied to
+    # remote storage (L2, L4). The cluster's default is 1.
+    min.insync.replicas: 2
     retention.ms: 604800000
     # Copy closed segments to remote storage, and keep only a short tail
     # locally. Segments close every 10 s so that the lab sees them move; in

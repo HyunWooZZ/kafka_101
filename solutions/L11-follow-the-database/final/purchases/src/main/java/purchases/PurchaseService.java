@@ -7,7 +7,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.Map;
+import javax.sql.DataSource;
 import studio.Database;
 import studio.Flags;
 import studio.GameEvent;
@@ -39,33 +41,45 @@ public class PurchaseService {
                         "item_id", ev.itemId(),
                         "amount", ev.amount()));
 
-                // One transaction: the order, the payment, and the event commit
-                // together or not at all. Debezium publishes the outbox row
-                // only once it is committed.
-                try (Connection c = db.getConnection()) {
-                    c.setAutoCommit(false);
-                    try (PreparedStatement order = c.prepareStatement(
-                            "INSERT INTO orders (order_id, player_id, item_id, amount) VALUES (?, ?, ?, ?)")) {
-                        order.setString(1, ev.eventId());
-                        order.setString(2, ev.playerId());
-                        order.setString(3, ev.itemId());
-                        order.setLong(4, ev.amount());
-                        order.executeUpdate();
-                    }
-                    try {
-                        Payments.charge(ev.eventId());
-                    } catch (Payments.DeclinedException declined) {
-                        c.rollback();
-                        continue;
-                    }
-                    try (PreparedStatement outbox = c.prepareStatement(
-                            "INSERT INTO outbox (aggregatetype, aggregateid, type, payload) VALUES ('purchase', ?, 'PurchaseCompleted', ?)")) {
-                        outbox.setString(1, ev.playerId());
-                        outbox.setString(2, purchase);
-                        outbox.executeUpdate();
-                    }
-                    c.commit();
+                // Charge before the transaction starts: a slow payment provider
+                // must not keep a database connection and its locks waiting. The
+                // event ID identifies the payment, so if the service dies before
+                // the order is saved, a real provider answers the repeated
+                // charge with the first one's result.
+                try {
+                    Payments.charge(ev.eventId());
+                } catch (Payments.DeclinedException declined) {
+                    continue; // never sold: no order, no event
                 }
+                save(db, ev, purchase);
+            }
+        }
+    }
+
+    // save writes the order and its event in one transaction: both or neither.
+    // Debezium publishes the outbox row only once it is committed. A purchase
+    // that arrives twice finds its order and adds nothing, so it is announced
+    // once.
+    static void save(DataSource db, GameEvent ev, String purchase) throws SQLException {
+        try (Connection c = db.getConnection()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement order = c.prepareStatement(
+                            "INSERT INTO orders (order_id, player_id, item_id, amount) VALUES (?, ?, ?, ?) ON CONFLICT (order_id) DO NOTHING");
+                    PreparedStatement outbox = c.prepareStatement(
+                            "INSERT INTO outbox (aggregatetype, aggregateid, type, payload) VALUES ('purchase', ?, 'PurchaseCompleted', ?)")) {
+                order.setString(1, ev.eventId());
+                order.setString(2, ev.playerId());
+                order.setString(3, ev.itemId());
+                order.setLong(4, ev.amount());
+                if (order.executeUpdate() == 1) {
+                    outbox.setString(1, ev.playerId());
+                    outbox.setString(2, purchase);
+                    outbox.executeUpdate();
+                }
+                c.commit();
+            } catch (SQLException e) {
+                c.rollback();
+                throw e;
             }
         }
     }

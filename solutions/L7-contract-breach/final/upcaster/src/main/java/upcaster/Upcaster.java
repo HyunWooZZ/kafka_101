@@ -3,11 +3,13 @@
 // answer.
 package upcaster;
 
+import io.confluent.kafka.schemaregistry.avro.AvroSchema;
+import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -25,6 +27,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.ProducerFencedException;
+import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -59,11 +63,13 @@ public class Upcaster {
         pprops.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
         pprops.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
         pprops.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, id);
-        // v3 is a new contract for a new topic: the serializer registers it under
-        // game.events.v3-value (TopicNameStrategy), so game.events-value keeps
-        // its compatibility rules for the producers that still write v2.
         pprops.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
         pprops.put(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, registry);
+        // The serializer only looks schemas up. By default it would register
+        // whatever schema a record happens to carry, so any producer could
+        // change the contract without a review.
+        pprops.put(AbstractKafkaSchemaSerDeConfig.AUTO_REGISTER_SCHEMAS, false);
+        registerContract(registry, output + "-value");
         // Read v2 as in L6: schemas cached by ID, resolved against our reader schema.
         avro.configure(Map.of(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, registry), false);
 
@@ -81,14 +87,17 @@ public class Upcaster {
                 }
                 producer.beginTransaction();
                 try {
-                    Map<TopicPartition, OffsetAndMetadata> next = new HashMap<>();
                     for (ConsumerRecord<byte[], byte[]> r : records) {
                         producer.send(new ProducerRecord<>(output, r.key(), upcast(topic, r.value())));
-                        next.put(new TopicPartition(r.topic(), r.partition()), new OffsetAndMetadata(r.offset() + 1));
                     }
-                    producer.sendOffsetsToTransaction(next, consumer.groupMetadata());
-                    producer.commitTransaction();
-                } catch (ProducerFencedException e) {
+                    producer.sendOffsetsToTransaction(records.nextOffsets(), consumer.groupMetadata());
+                    commit(producer);
+                } catch (ProducerFencedException | SerializationException e) {
+                    // Fenced: this producer can never be used again. A record that
+                    // cannot be converted: reading it again changes nothing, so
+                    // stop instead of aborting and rewinding forever (L8 sends
+                    // such records to a dead-letter topic). Closing the producer
+                    // aborts the open transaction.
                     throw e;
                 } catch (KafkaException e) {
                     System.err.println("transaction aborted, reading again from committed offsets: " + e);
@@ -124,6 +133,33 @@ public class Upcaster {
             out.put("price", price);
         }
         return out;
+    }
+
+    // v3 is a new contract for a new topic, so it gets a subject of its own
+    // (TopicNameStrategy), and game.events-value keeps its compatibility rules
+    // for the producers that still write v2. Registering it is a deploy step: it
+    // happens once, before any traffic, and an incompatible schema stops the
+    // deploy, not a running pipeline. The lab has no pipeline, so the program
+    // does it at startup; in production, CI does (L7-2).
+    static void registerContract(String registry, String subject) throws Exception {
+        try (SchemaRegistryClient client = new CachedSchemaRegistryClient(registry, 10)) {
+            client.register(subject, new AvroSchema(V3));
+        }
+    }
+
+    // A commit that times out does not say whether the transaction was
+    // committed. Aborting is not allowed then, because the commit may already
+    // have happened: the one safe step is the same call again, which reports
+    // how it really ended.
+    static void commit(KafkaProducer<?, ?> producer) {
+        while (true) {
+            try {
+                producer.commitTransaction();
+                return;
+            } catch (TimeoutException e) {
+                System.err.println("commit timed out, asking again: " + e.getMessage());
+            }
+        }
     }
 
     static void rewind(KafkaConsumer<byte[], byte[]> consumer) {

@@ -11,6 +11,7 @@ import org.apache.iceberg.Table;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.data.Record;
 import org.apache.iceberg.rest.RESTCatalog;
+import org.apache.iceberg.util.SnapshotUtil;
 import org.apache.iceberg.util.StructLikeWrapper;
 import studio.Flags;
 
@@ -26,6 +27,12 @@ public class TableMaintenance {
     /** Files smaller than this count as small. */
     static final long SMALL_FILE_BYTES = 32L * 1024 * 1024;
 
+    /** Snapshots to keep for time travel and for queries that are still reading them. */
+    static final int KEEP_SNAPSHOTS = 5;
+
+    /** The sink writes the Kafka offsets it has committed into its snapshots' summaries, under this prefix. */
+    static final String SINK_OFFSETS = "kafka.connect.offsets.";
+
     public static void main(String[] args) throws Exception {
         Flags flags = Flags.parse(args);
         try (RESTCatalog catalog = new RESTCatalog()) {
@@ -36,21 +43,28 @@ public class TableMaintenance {
                     "warehouse", flags.string("warehouse", "lake")));
             Table table = catalog.loadTable(TableIdentifier.parse(flags.string("table", "studio.game_events")));
 
-            compactSmallFiles(table);
+            // Only a compaction leaves manifests worth merging: a run that
+            // found nothing to do adds no snapshot of its own.
+            if (compactSmallFiles(table)) {
+                rewriteManifests(table);
+            }
             expireSnapshots(table);
-            rewriteManifests(table);
         }
     }
 
-    /** Replaces each partition's small files with one file holding the same rows. */
-    static void compactSmallFiles(Table table) {
+    /**
+     * Replaces each partition's small files with one file holding the same
+     * rows. Returns whether there was anything to compact.
+     */
+    static boolean compactSmallFiles(Table table) {
         Snapshot base = table.currentSnapshot();
         if (base == null) {
-            return; // nothing committed yet
+            return false; // nothing committed yet
         }
         Map<StructLikeWrapper, List<DataFile>> groups = Files.smallFilesByPartition(table, base, SMALL_FILE_BYTES);
         System.out.printf("%d partition(s) with small files%n", groups.size());
 
+        boolean compactedAny = false;
         // Every partition, not only today's: offline clients and late events
         // land in old partitions too.
         for (Map.Entry<StructLikeWrapper, List<DataFile>> group : groups.entrySet()) {
@@ -71,20 +85,45 @@ public class TableMaintenance {
             rewrite.addFile(compacted);
             rewrite.commit();
             System.out.printf("compacted %d files (%d rows) into 1%n", files.size(), rows.size());
+            compactedAny = true;
         }
+        return compactedAny;
     }
 
-    /** Keeps the snapshot history short. */
+    /** Keeps the snapshot history short, but never forgets how far the sink has come. */
     static void expireSnapshots(Table table) {
-        // Time travel and the sink's offsets need only the newest snapshots.
         table.expireSnapshots()
                 .expireOlderThan(System.currentTimeMillis())
-                .retainLast(5)
+                .retainLast(Math.max(KEEP_SNAPSHOTS, snapshotsBackToSinkOffsets(table)))
                 .commit();
     }
 
-    /** Merges the many small manifests that frequent commits leave behind. */
+    /**
+     * How many of the newest snapshots reach back to the sink's last commit
+     * (0 if it has none). After a restart the sink looks for its offsets in the
+     * table's history, newest snapshot first. Compaction commits snapshots too,
+     * one per partition, so "the last five" may hold none of the sink's: expire
+     * its last one, and the sink can commit files a second time.
+     */
+    static int snapshotsBackToSinkOffsets(Table table) {
+        int n = 0;
+        for (Snapshot snapshot : SnapshotUtil.currentAncestors(table)) {
+            n++;
+            if (snapshot.summary().keySet().stream().anyMatch(key -> key.startsWith(SINK_OFFSETS))) {
+                return n;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Merges the many small manifests that frequent commits leave behind into
+     * one per partition, so a query for one day opens one manifest. Without
+     * clusterBy, Iceberg rewrites nothing and still commits a snapshot.
+     */
     static void rewriteManifests(Table table) {
-        table.rewriteManifests().commit();
+        table.rewriteManifests()
+                .clusterBy(file -> file.partition().get(0, Integer.class)) // day(event_time)
+                .commit();
     }
 }

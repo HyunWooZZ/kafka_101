@@ -9,11 +9,18 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.AcknowledgeType;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -23,6 +30,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
@@ -90,50 +98,60 @@ public class LiveOpsConsumer {
             Database.ensureSchema(db, APPLIED_SCHEMA);
             LiveOpsConsumer app = new LiveOpsConsumer(db, new Decoder(registry), out, dlq);
 
-            if (protocol.equals("share")) {
-                System.err.printf("instance %d joined share group %s%n", instance, group);
-                app.share(brokers, topic, group);
-                return;
-            }
-
             // The retry path is its own consumer group, so waiting for a
-            // retry's due time never holds up the main topic.
-            KafkaConsumer<byte[], byte[]> main = consumer(brokers, group, group + "-" + instance, protocol);
+            // retry's due time never holds up the main topic. It stays a
+            // consumer group in share mode too.
             KafkaConsumer<byte[], byte[]> retries = consumer(brokers, group + "-retry", group + "-retry-" + instance, protocol);
-            Thread mainThread = Thread.currentThread();
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                main.wakeup();
-                retries.wakeup();
-                try {
-                    mainThread.join();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }));
+            Loop retryLoop = () -> consume(retries, RETRY_TOPIC, app::handleRetries);
+            if (protocol.equals("share")) {
+                KafkaShareConsumer<byte[], byte[]> main = shareConsumer(brokers, group);
+                System.err.printf("instance %d joined share group %s%n", instance, group);
+                runBoth(() -> app.share(main, topic), retryLoop, () -> {
+                    main.wakeup();
+                    retries.wakeup();
+                });
+            } else {
+                KafkaConsumer<byte[], byte[]> main = consumer(brokers, group, group + "-" + instance, protocol);
+                System.err.printf("instance %d joined group %s%n", instance, group);
+                runBoth(() -> consume(main, topic, app::handle), retryLoop, () -> {
+                    main.wakeup();
+                    retries.wakeup();
+                });
+            }
+        }
+    }
 
-            Exception[] retryFailure = new Exception[1];
-            Thread retryThread = Thread.ofPlatform().name("retry").start(() -> {
-                try {
-                    consume(retries, RETRY_TOPIC, records -> {
-                        for (ConsumerRecord<byte[], byte[]> r : records) {
-                            app.handleRetry(r);
-                        }
-                    });
-                } catch (Exception e) {
-                    retryFailure[0] = e;
-                    main.wakeup(); // stop the main path too: exit and let the group recover
-                }
-            });
-            System.err.printf("instance %d joined group %s%n", instance, group);
+    interface Loop {
+        void run() throws Exception;
+    }
+
+    // runBoth runs the main loop and the retry loop, a thread each, until SIGTERM
+    // or until one of them fails. A failure stops the other loop as well and ends
+    // the program: half a consumer would look healthy while records pile up.
+    static void runBoth(Loop main, Loop retry, Runnable wakeup) throws Exception {
+        Thread caller = Thread.currentThread();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            wakeup.run();
             try {
-                consume(main, topic, app::handle);
+                caller.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            ExecutorCompletionService<Void> loops = new ExecutorCompletionService<>(threads);
+            for (Loop loop : List.of(main, retry)) {
+                loops.submit(() -> {
+                    loop.run();
+                    return null;
+                });
+            }
+            try {
+                loops.take().get(); // the first loop to end; throws if it failed
             } finally {
-                retries.wakeup();
-                retryThread.join();
+                wakeup.run();
             }
-            if (retryFailure[0] != null) {
-                throw retryFailure[0];
-            }
+            loops.take().get();
         }
     }
 
@@ -166,10 +184,21 @@ public class LiveOpsConsumer {
                 for (TopicPartition tp : records.partitions()) {
                     handler.handle(records.records(tp));
                 }
-                consumer.commitSync();
+                commit(consumer);
             }
         } catch (WakeupException e) {
             // Shutting down.
+        }
+    }
+
+    static void commit(KafkaConsumer<?, ?> consumer) {
+        try {
+            consumer.commitSync();
+        } catch (CommitFailedException | RebalanceInProgressException e) {
+            // The partitions moved on before the commit, or are about to. Their
+            // next owner replays these records: effects count once, and a second
+            // copy of a dead letter is harmless.
+            System.err.println("commit: " + e.getMessage());
         }
     }
 
@@ -237,6 +266,43 @@ public class LiveOpsConsumer {
         if (events.isEmpty()) {
             return;
         }
+        // Rows are locked in player order, so two transactions rarely wait
+        // for each other. Share-group members apply records of the same
+        // player at the same time, so a deadlock can still happen: it is
+        // transient, and the transaction is simply tried again.
+        List<Decoder.Event> sorted = new ArrayList<>(events);
+        sorted.sort(Comparator.comparing(Decoder.Event::playerId));
+        for (int attempt = 1; ; attempt++) {
+            try {
+                applyOnce(sorted);
+                return;
+            } catch (SQLException e) {
+                if (attempt == 5 || !isTransient(e)) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(50L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    // Deadlocks (40P01) and serialization failures (40001) are gone when the
+    // transaction is tried again. A failed JDBC batch reports the statement's
+    // error as the next exception.
+    static boolean isTransient(SQLException e) {
+        for (SQLException x = e; x != null; x = x.getNextException()) {
+            if ("40P01".equals(x.getSQLState()) || "40001".equals(x.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void applyOnce(List<Decoder.Event> events) throws SQLException {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
@@ -268,14 +334,20 @@ public class LiveOpsConsumer {
         }
     }
 
-    // handle processes one partition's batch from the main topic.
-    void handle(List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
+    // handle processes one batch from the main topic, and returns the records it
+    // dead-lettered. When it returns, every record is taken care of: applied, or
+    // parked in a topic that has acknowledged it.
+    Set<ConsumerRecord<byte[], byte[]>> handle(List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
         List<Decoder.Event> events = new ArrayList<>();
         List<ProducerRecord<byte[], byte[]>> parked = new ArrayList<>();
+        Set<ConsumerRecord<byte[], byte[]>> dead = new HashSet<>();
         for (ConsumerRecord<byte[], byte[]> r : records) {
             Classified c = classify(r);
             switch (c.outcome()) {
-                case DEAD -> System.err.printf("skipping %d/%d: %s%n", r.partition(), r.offset(), c.reason());
+                case DEAD -> {
+                    System.err.printf("skipping %d/%d: %s%n", r.partition(), r.offset(), c.reason());
+                    dead.add(r);
+                }
                 case LATER -> {
                     // Wait it out right here: the whole partition waits too.
                     while (true) {
@@ -293,10 +365,20 @@ public class LiveOpsConsumer {
         }
         park(parked);
         applyEffects(events);
+        return dead;
     }
 
-    // handleRetry processes one record from the retry topic, waiting until it
-    // is due. Retries are rare, so one at a time is fine.
+    // Retries are rare, so one at a time is fine.
+    void handleRetries(List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
+        for (ConsumerRecord<byte[], byte[]> r : records) {
+            handleRetry(r);
+        }
+    }
+
+    // handleRetry processes one record from the retry topic, waiting until it is
+    // due. Sleeping in the poll loop is safe only because the longest delay (8 s)
+    // is far below max.poll.interval.ms (5 minutes); for longer delays, pause()
+    // the partition and keep polling.
     void handleRetry(ConsumerRecord<byte[], byte[]> r) throws Exception {
         int attempt = Integer.parseInt(header(r, "attempt"));
         long due = Long.parseLong(header(r, "not-before"));
@@ -316,9 +398,7 @@ public class LiveOpsConsumer {
         }
     }
 
-    // share consumes topic as a share group: records instead of partitions,
-    // each acknowledged on its own.
-    void share(String brokers, String topic, String group) throws Exception {
+    static KafkaShareConsumer<byte[], byte[]> shareConsumer(String brokers, String group) {
         Properties props = new Properties();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
         props.put(ConsumerConfig.GROUP_ID_CONFIG, group);
@@ -326,63 +406,46 @@ public class LiveOpsConsumer {
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
         // Every record must be acknowledged on its own before the next poll.
         props.put(ConsumerConfig.SHARE_ACKNOWLEDGEMENT_MODE_CONFIG, "explicit");
+        return new KafkaShareConsumer<>(props);
+    }
 
-        try (KafkaShareConsumer<byte[], byte[]> consumer = new KafkaShareConsumer<>(props)) {
-            Thread mainThread = Thread.currentThread();
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                consumer.wakeup();
-                try {
-                    mainThread.join();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }));
+    // share consumes topic as a share group: records instead of partitions,
+    // each acknowledged on its own.
+    void share(KafkaShareConsumer<byte[], byte[]> consumer, String topic) throws Exception {
+        try (consumer) {
             consumer.subscribe(List.of(topic));
             while (true) {
-                ConsumerRecords<byte[], byte[]> records;
+                List<ConsumerRecord<byte[], byte[]>> records = new ArrayList<>();
+                consumer.poll(Duration.ofSeconds(1)).forEach(records::add);
+                Set<ConsumerRecord<byte[], byte[]>> dead;
                 try {
-                    records = consumer.poll(Duration.ofSeconds(1));
-                } catch (WakeupException e) {
-                    return;
-                }
-                List<Decoder.Event> events = new ArrayList<>();
-                List<ConsumerRecord<byte[], byte[]>> good = new ArrayList<>();
-                List<ConsumerRecord<byte[], byte[]>> bad = new ArrayList<>();
-                List<ConsumerRecord<byte[], byte[]>> again = new ArrayList<>();
-                List<ProducerRecord<byte[], byte[]>> parked = new ArrayList<>();
-                try {
-                    for (ConsumerRecord<byte[], byte[]> r : records) {
-                        Classified c = classify(r);
-                        switch (c.outcome()) {
-                            case DEAD -> {
-                                // Kafka 4.4 can dead-letter rejected records itself (KIP-1191).
-                                parked.add(deadLetter(r, c.reason()));
-                                bad.add(r);
-                            }
-                            // Redelivered later, to any member; after the
-                            // delivery-count limit the broker gives up on it.
-                            case LATER -> again.add(r);
-                            case APPLY -> {
-                                events.add(c.event());
-                                good.add(r);
-                            }
-                        }
-                    }
-                    park(parked);
-                    applyEffects(events);
+                    dead = handle(records);
                 } catch (Exception e) {
                     // Nothing is lost: every record we hold goes back to the broker.
-                    for (ConsumerRecord<byte[], byte[]> r : records) {
-                        consumer.acknowledge(r, AcknowledgeType.RELEASE);
-                    }
-                    consumer.commitSync();
+                    records.forEach(r -> consumer.acknowledge(r, AcknowledgeType.RELEASE));
+                    acknowledge(consumer);
                     throw e;
                 }
-                good.forEach(r -> consumer.acknowledge(r, AcknowledgeType.ACCEPT));
-                bad.forEach(r -> consumer.acknowledge(r, AcknowledgeType.REJECT));
-                again.forEach(r -> consumer.acknowledge(r, AcknowledgeType.RELEASE));
-                consumer.commitSync();
+                // A record that failed only for now is accepted too: it waits in
+                // the retry topic. RELEASE would bring it back at once, and after
+                // five deliveries (group.share.delivery.count.limit) the broker
+                // drops it, long before a ten-second outage is over.
+                for (ConsumerRecord<byte[], byte[]> r : records) {
+                    // Kafka 4.4 can dead-letter rejected records itself (KIP-1191).
+                    consumer.acknowledge(r, dead.contains(r) ? AcknowledgeType.REJECT : AcknowledgeType.ACCEPT);
+                }
+                acknowledge(consumer);
             }
+        } catch (WakeupException e) {
+            // Shutting down.
         }
+    }
+
+    // commitSync reports a failed acknowledgement in its result instead of
+    // throwing, for example when the lock on the records ran out. The broker then
+    // delivers them again, and applying them again changes nothing.
+    static void acknowledge(KafkaShareConsumer<?, ?> consumer) {
+        consumer.commitSync().forEach((tp, error) ->
+                error.ifPresent(e -> System.err.println("acknowledge " + tp + ": " + e.getMessage())));
     }
 }

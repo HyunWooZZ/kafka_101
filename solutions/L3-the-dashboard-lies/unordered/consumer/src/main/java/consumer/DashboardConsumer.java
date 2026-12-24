@@ -21,6 +21,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import studio.Database;
@@ -146,9 +147,10 @@ public class DashboardConsumer {
     static void commit(KafkaConsumer<?, ?> consumer) {
         try {
             consumer.commitSync();
-        } catch (CommitFailedException e) {
-            // The partitions moved on before the commit; their new owner
-            // replays these records, and applying them again changes nothing.
+        } catch (CommitFailedException | RebalanceInProgressException e) {
+            // The partitions moved on before the commit, or are about to. Their
+            // next owner replays these records, and applying them again changes
+            // nothing.
             System.err.println("commit: " + e.getMessage());
         }
     }

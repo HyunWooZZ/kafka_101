@@ -5,7 +5,7 @@ $P bin/kafka-topics.sh --bootstrap-server localhost:9092 \
 $P bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic lobby.chat
 for i in $(seq 1 12); do echo "room-$((i % 3)):message $i"; done \
   | $P bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
-      --topic lobby.chat --property parse.key=true --property key.separator=:
+      --topic lobby.chat --reader-property parse.key=true --reader-property key.separator=:
 $P bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic lobby.chat --from-beginning --timeout-ms 5000 \
-  --property print.partition=true --property print.key=true
+  --formatter-property print.partition=true --formatter-property print.key=true

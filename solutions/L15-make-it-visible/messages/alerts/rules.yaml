@@ -13,7 +13,7 @@ groups:
   - name: studio-kafka
     rules:
       - alert: BrokerDown
-        expr: kafka_brokers < 3
+        expr: min_over_time(kafka_brokers[30s]) < 3
         for: 5s
         labels:
           incident: broker_down
@@ -29,7 +29,7 @@ groups:
 
       # Nothing new arrives in game.events: the game servers stopped.
       - alert: ProducersStopped
-        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[15s])) == 0
+        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) == 0
         for: 5s
         labels:
           incident: producers_stopped

@@ -9,14 +9,21 @@
 # kafka_topic_partition_current_offset, kafka_consumergroup_lag,
 # kafka_consumergroup_members). Docs:
 # https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+#
+# rate() looks at 20 s or more, four scrapes (every 5 s): one failed scrape then
+# leaves enough samples.
 groups:
   - name: studio-kafka
     rules:
+      # A broker that hangs also makes scrapes of the exporter time out. Each
+      # failed scrape makes kafka_brokers disappear and starts `for` again, so
+      # look at the lowest value of the last 30 s instead of the latest one.
       - alert: BrokerDown
-        expr: kafka_brokers < 3
+        expr: min_over_time(kafka_brokers[30s]) < 3
         for: 5s
         labels:
           incident: broker_down
+          severity: page
         annotations:
           summary: "Only {{ $value }} brokers are up"
 
@@ -31,17 +38,23 @@ groups:
             / sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 15
           and on() sum(kafka_consumergroup_members{consumergroup="live-ops"}) > 0
           and on() sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s])) > 0
-          and on() sum(kafka_brokers) >= 3
+          and on() min_over_time(kafka_brokers[30s]) >= 3
         for: 10s
         labels:
           incident: consumer_stalled
+          severity: page
+        annotations:
+          summary: "live-ops is {{ $value | humanizeDuration }} behind game.events"
 
       # Nothing new arrives in game.events: the game servers stopped.
       - alert: ProducersStopped
-        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[15s])) == 0
+        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) == 0
         for: 5s
         labels:
           incident: producers_stopped
+          severity: page
+        annotations:
+          summary: "Nothing arrives in game.events"
 
       # The group has no members: every live-ops instance is down.
       - alert: ConsumerGroupGone
@@ -49,12 +62,21 @@ groups:
         for: 10s
         labels:
           incident: consumer_gone
+          severity: page
+        annotations:
+          summary: "Consumer group live-ops has no members"
 
-      # One partition gets far more traffic than another: a hot key.
+      # One partition gets far more traffic than another: a hot key. Only while
+      # every broker is up: a partition that waits for a new leader gets no
+      # traffic either.
       - alert: HotPartition
         expr: |
           min(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s]))
             / max(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) < 0.2
+          and on() min_over_time(kafka_brokers[30s]) >= 3
         for: 10s
         labels:
           incident: hot_partition
+          severity: page
+        annotations:
+          summary: "The quietest partition of game.events gets {{ $value | humanizePercentage }} of the busiest one's traffic"

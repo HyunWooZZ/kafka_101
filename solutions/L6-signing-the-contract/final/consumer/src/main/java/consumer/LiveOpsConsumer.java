@@ -3,6 +3,7 @@
 // correct answer.
 package consumer;
 
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.io.IOException;
@@ -10,17 +11,21 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import javax.sql.DataSource;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
@@ -89,9 +94,9 @@ public class LiveOpsConsumer {
                         ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                         for (TopicPartition tp : records.partitions()) {
                             // An exception here ends the program without committing.
-                            apply(db, topic, records.records(tp));
+                            handle(db, topic, records.records(tp));
                         }
-                        consumer.commitSync();
+                        commit(consumer);
                     }
                 } catch (WakeupException e) {
                     // Shutting down.
@@ -108,11 +113,11 @@ public class LiveOpsConsumer {
     // decode turns a record value into an event. While the registry is down it
     // keeps retrying: skipping the record would lose it, and exiting would only
     // hand the partition to an instance with the same problem.
-    static Event decode(String topic, byte[] value) throws Exception {
+    static Event decode(String topic, byte[] value) throws InterruptedException {
         for (long backoff = 100; ; backoff = Math.min(2 * backoff, 2000)) {
             try {
                 return toEvent((GenericRecord) avro.deserialize(topic, value, READER));
-            } catch (SerializationException e) {
+            } catch (RetriableException | SerializationException e) {
                 if (!registryUnavailable(e)) {
                     throw e; // a broken record; L8 sends those to a dead-letter topic
                 }
@@ -122,9 +127,14 @@ public class LiveOpsConsumer {
         }
     }
 
+    // A registry that does not answer is an IOException. One that answers 503,
+    // because it is still starting, is a RestClientException or one of Kafka's
+    // retriable exceptions. The deserializer may wrap any of them, so look at
+    // every cause. A 404 is an answer: that schema does not exist.
     static boolean registryUnavailable(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof IOException) {
+            if (t instanceof IOException || t instanceof RetriableException
+                    || t instanceof RestClientException r && (r.getStatus() >= 500 || r.getStatus() == 429)) {
                 return true;
             }
         }
@@ -146,22 +156,33 @@ public class LiveOpsConsumer {
         return v == null ? null : v.toString();
     }
 
-    // apply applies one partition's batch in one transaction.
-    static void apply(DataSource db, String topic, List<ConsumerRecord<byte[], byte[]>> records) throws SQLException {
+    // handle decodes and checks one partition's batch, then applies it. In that
+    // order, because decoding can wait out a registry outage and every check is
+    // a call to another service: no database connection is held meanwhile.
+    static void handle(DataSource db, String topic, List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
+        List<Event> events = new ArrayList<>(records.size());
+        for (ConsumerRecord<byte[], byte[]> r : records) {
+            Event ev;
+            try {
+                ev = decode(topic, r.value());
+            } catch (SerializationException e) {
+                // Not expected in this quest: stop without committing.
+                throw new IllegalStateException("cannot decode record " + r.partition() + "/" + r.offset(), e);
+            }
+            Fraud.fraudCheck(ev.eventId());
+            events.add(ev);
+        }
+        apply(db, events);
+    }
+
+    // apply applies events in one transaction.
+    static void apply(DataSource db, List<Event> events) throws SQLException {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
                     PreparedStatement matchEnd = c.prepareStatement(APPLY_MATCH_END);
                     PreparedStatement platform = c.prepareStatement(APPLY_PLATFORM)) {
-                for (ConsumerRecord<byte[], byte[]> r : records) {
-                    Event ev;
-                    try {
-                        ev = decode(topic, r.value());
-                    } catch (Exception e) {
-                        // Not expected in this quest: stop without committing.
-                        throw new SQLException("record " + r.partition() + "/" + r.offset() + ": " + e, e);
-                    }
-                    Fraud.fraudCheck(ev.eventId());
+                for (Event ev : events) {
                     switch (ev.eventType()) {
                         case GameEvent.PURCHASE -> {
                             purchase.setString(1, ev.eventId());
@@ -189,6 +210,17 @@ public class LiveOpsConsumer {
                 c.rollback();
                 throw e;
             }
+        }
+    }
+
+    static void commit(KafkaConsumer<?, ?> consumer) {
+        try {
+            consumer.commitSync();
+        } catch (CommitFailedException | RebalanceInProgressException e) {
+            // The partitions moved on, for example because a registry outage
+            // outlasted max.poll.interval.ms. Their next owner replays these
+            // records, and applying them again changes nothing (see L3).
+            System.err.println("commit: " + e.getMessage());
         }
     }
 

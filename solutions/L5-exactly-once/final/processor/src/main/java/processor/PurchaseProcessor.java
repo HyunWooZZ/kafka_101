@@ -4,7 +4,6 @@ package processor;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -19,6 +18,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.ProducerFencedException;
+import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -79,18 +79,16 @@ public class PurchaseProcessor {
                 }
                 producer.beginTransaction();
                 try {
-                    Map<TopicPartition, OffsetAndMetadata> next = new HashMap<>();
                     for (ConsumerRecord<byte[], byte[]> r : records) {
                         if (isPurchase(r.value())) {
                             producer.send(new ProducerRecord<>(output, r.key(), r.value()));
                         }
-                        next.put(new TopicPartition(r.topic(), r.partition()), new OffsetAndMetadata(r.offset() + 1));
                     }
                     // The input offsets join the transaction: the outputs and the
                     // offsets are committed together, or not at all. The group
                     // metadata carries our generation, so a zombie's commit fails.
-                    producer.sendOffsetsToTransaction(next, consumer.groupMetadata());
-                    producer.commitTransaction();
+                    producer.sendOffsetsToTransaction(records.nextOffsets(), consumer.groupMetadata());
+                    commit(producer);
                 } catch (ProducerFencedException e) {
                     // Another producer with our transactional ID took over; this
                     // one can never be used again.
@@ -100,7 +98,9 @@ public class PurchaseProcessor {
                     // we were the frozen zombie). Abort: the outputs become
                     // invisible to read_committed readers. Then go back to the
                     // committed offsets, so whoever owns these partitions now
-                    // reads them again.
+                    // reads them again. If the producer is beyond saving (it lost
+                    // its authorization, say), the abort fails too and ends the
+                    // program.
                     System.err.println("transaction aborted, reading again from committed offsets: " + e);
                     producer.abortTransaction();
                     rewind(consumer);
@@ -108,6 +108,21 @@ public class PurchaseProcessor {
             }
         } catch (WakeupException e) {
             // Shutting down.
+        }
+    }
+
+    // A commit that times out does not say whether the transaction was
+    // committed. Aborting is not allowed then, because the commit may already
+    // have happened: the one safe step is the same call again, which reports
+    // how it really ended.
+    static void commit(KafkaProducer<?, ?> producer) {
+        while (true) {
+            try {
+                producer.commitTransaction();
+                return;
+            } catch (TimeoutException e) {
+                System.err.println("commit timed out, asking again: " + e.getMessage());
+            }
         }
     }
 

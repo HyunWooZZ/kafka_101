@@ -4,6 +4,11 @@
 -- for the trust and safety team. quest submits this script to Flink's SQL
 -- Gateway for L14-2 and L14-4.
 
+-- Without checkpoints, Flink does not restart a failed job at all, and
+-- detection would stay off until someone noticed. With them it goes on from
+-- the last checkpoint, knowing whom it has already flagged.
+SET 'execution.checkpointing.interval' = '10s';
+
 CREATE TABLE game_events (
   event_id    STRING,
   event_type  STRING,

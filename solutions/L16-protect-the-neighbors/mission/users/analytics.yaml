@@ -21,6 +21,6 @@ spec:
         operations: [Read, Write, Describe, Create]
       - resource:
           type: group
-          name: analytics
+          name: analytics-
           patternType: prefix
         operations: [Read]

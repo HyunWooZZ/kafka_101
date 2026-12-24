@@ -33,7 +33,9 @@ spec:
         tasksMax: 2
         config:
           replication.factor: 1
-          offset-syncs.topic.replication.factor: 1
+          # This topic lives on the source cluster, which has three brokers:
+          # with one copy, one lost broker would stop offset translation.
+          offset-syncs.topic.replication.factor: 3
           # Keep topic names, so live-ops' code works unchanged on the DR
           # cluster (one-way mirroring only).
           replication.policy.class: org.apache.kafka.connect.mirror.IdentityReplicationPolicy
