@@ -13,7 +13,7 @@ Quest types: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🧠 quiz · �
 |---|---|---|---|
 | [L1 First Events](levels/L1-first-events.md) | Ch. 1-2 | Topics, partitions, offsets, keys, KRaft | (none: find a player's events from the command line) |
 | [L2 Event Night](levels/L2-event-night.md) | Ch. 3 | Producer buffering, acks, idempotence, delivery timeouts, batching | The partition leader crashes mid-traffic |
-| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership, adding partitions to a keyed topic, the KIP-848 group protocol | Consumer pods crash and restart at peak |
+| [L3 The Dashboard Lies](levels/L3-the-dashboard-lies.md) | Ch. 4 | Consumer groups, per-partition parallelism, idempotent writes, commit timing, static membership, adding partitions to a keyed topic, the KIP-848 group protocol, poll intervals and rebalance storms | Consumer pods crash and restart at peak |
 | [L4 The Payment Topic](levels/L4-the-payment-topic.md) | Ch. 6-7 | Replication, ISR, high watermark, `min.insync.replicas`, unclean election, reassignment, zones and follower fetching | Two brokers freeze, then the last in-sync one crashes, while payments flow |
 | [L5 Exactly Once](levels/L5-exactly-once.md) | Ch. 8 | Transactions, consume-transform-produce, `read_committed`, zombie fencing | A processor freezes and wakes up as a zombie |
 
@@ -23,6 +23,10 @@ Two things a developer runs into as soon as one consumer group is not enough:
 
 - **More partitions, please** 🔵: traffic doubles and six partitions cap the group at six consumers. Adding partitions to `game.events` moves players to new partitions while older events still wait in the old ones, so a player's last-known state (online, offline, current match) is applied out of order. Scale out without breaking per-player order: make the write order-safe (apply an event only if it is newer than the stored one), or drain and cut over to a new topic. Graded on wrong player states and lag.
 - **The new group protocol** 🗺️: replay the L3 crash fight with the classic protocol and with KIP-848 (`group.protocol=consumer`) and compare how long partitions stay unowned. Write down when the difference matters.
+
+### L3-7: a service gets slow
+
+- **The report that never finishes** 🔵: each record now costs 20 ms, a poll returns 500, and `max.poll.interval.ms` is 6 s, so every member is thrown out before it commits. One instance's call never returns, so raising the interval is not enough. Graded on exact counts and on finishing in time.
 
 ### L4-5 and L4-6: three zones
 
@@ -64,8 +68,9 @@ The generator's `poison_ratio` dial emits three kinds of poison, all recorded in
 
 - 🟢 **One record stops a partition**: run the starter consumer and watch one partition's lag climb while the others are fine (`max_partition_stall_seconds`).
 - 💀 **Keep the line moving**: `FraudCheck` now fails transiently every so often. Retry transient errors through a retry topic, and send permanent ones to a dead-letter topic with the error in headers. SLOs: no poison in results, the DLQ holds exactly the ledger's poison records (none missing, none extra), every transient failure eventually applied, and no partition stalled.
-- 🗺️ **A queue instead of a log**: run the same work as a share group (KIP-932, `KafkaShareConsumer`): twelve consumers on six partitions, per-record acknowledgement (accept, release, reject), and a delivery-count limit instead of your own retry code. Compare throughput, ordering, and poison handling side by side with your consumer group, like L3's protocol comparison. *Added later*: dead-letter topics for share groups (KIP-1191) arrive with Kafka 4.4, which needs Strimzi 1.4.
+- 🗺️ **A queue instead of a log**: run the same work as a share group (KIP-932, `KafkaShareConsumer`): twelve consumers on six partitions, per-record acknowledgement (accept, release, reject), and a delivery-count limit instead of your own retry code. Compare throughput, ordering, and poison handling side by side with your consumer group, like L3's protocol comparison.
 - 🧠 When must you not use a share group? (Hint: L3's player status.)
+- 🔵 **Let the broker keep the dead letters** (L8-5): the broker writes a share group's dead letters itself (KIP-1191). Set up the group, the topic, and the name so that every poison record arrives as it was.
 
 ### What Act 2 adds to the lab
 
@@ -112,6 +117,8 @@ Act 3's levels are mostly configuration (connectors, tables, catalogs) plus two 
 - 🔵 **The outbox (Java)**: write the purchase service that saves an order and its event in one database transaction, and route the event with Debezium's outbox event router. Graded like L5: every purchase exactly once in `game.purchases`, nothing for rolled-back orders.
 - 💀 **The slot that ate the disk**: the connector is paused during a write burst, the replication slot keeps WAL, and the database's small volume fills. Detect it (slot lag), recover without losing changes, and decide on `max_slot_wal_keep_size` versus heartbeats.
 - 🧠 Why not just poll the table with `updated_at`? What do you lose?
+- 🔵 **Nobody needs the phone number** (L11-6): the accounts table holds email addresses and phone numbers, and the inherited pipeline hides them only in the sink. Mask at the source: drop what nobody needs, pseudonymize the email with a salted hash so that people can still be counted. Graded by searching every record and row for the real values, and on pseudonyms that are consistent and not guessable.
+- 💀 **The column nobody announced** (L11-7): the backend adds a column with real names mid-run. A list of columns to hide leaks it; a list of columns to publish does not.
 
 ### What Act 3 adds to the lab
 
