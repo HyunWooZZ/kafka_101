@@ -45,7 +45,7 @@ flink:
 flink-sql:
 	kubectl -n kafka exec -it deploy/flink-jobmanager -c sql-gateway -- bin/sql-client.sh gateway --endpoint localhost:8083
 
-## monitoring: start the Kafka Exporter, Prometheus, and Grafana (Act 5 levels start them on their own)
+## monitoring: start Extra Metrics, Prometheus, and Grafana (Act 5 levels start them on their own)
 monitoring:
 	scripts/cluster.sh start monitoring
 

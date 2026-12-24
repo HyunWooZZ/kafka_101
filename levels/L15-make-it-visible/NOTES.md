@@ -33,7 +33,7 @@
 
 ## L15-5 Quiz 2
 
-> Which broker metrics would you alert on, beyond what the Kafka Exporter shows?
+> Which broker metrics would you alert on, beyond what Extra Metrics shows?
 
 ## L15-5 Quiz 3
 

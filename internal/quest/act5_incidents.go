@@ -31,7 +31,7 @@ type Incident struct {
 }
 
 // incidentWarmup is how long after the start of the traffic quest ignores
-// alerts: the exporter and rate() windows need it to see the new traffic.
+// alerts: Extra Metrics and rate() windows need it to see the new traffic.
 // The first incident comes later.
 const incidentWarmup = 30 * time.Second
 
@@ -93,12 +93,12 @@ func (r *Runner) runIncidents(ctx context.Context, q *Quest, runDir string) (boo
 	if ok, err := r.loadRules(ctx, filepath.Join(r.Root, run.Rules)); !ok || err != nil {
 		return false, nil, err
 	}
-	r.printf("⏳ Waiting for Prometheus to scrape the Kafka Exporter\n")
+	r.printf("⏳ Waiting for Prometheus to scrape Extra Metrics\n")
 	if err := waitFor(ctx, 3*time.Minute, func() (bool, error) {
-		v, ok, err := act5.Query(ctx, `min(up{job="kafka-exporter"})`)
+		v, ok, err := act5.Query(ctx, `min(up{job="extra-metrics"})`)
 		return err == nil && ok && v == 1, nil
 	}); err != nil {
-		return false, nil, fmt.Errorf("Prometheus does not scrape the Kafka Exporter: %w (try `make monitoring`)", err)
+		return false, nil, fmt.Errorf("Prometheus does not scrape Extra Metrics: %w (try `make monitoring`)", err)
 	}
 
 	board, err := newBoard(run)
@@ -221,7 +221,7 @@ func (r *Runner) startIncident(ctx context.Context, name string, live *liveOps, 
 	switch name {
 	case "broker_down":
 		// Frozen, not killed: a killed broker's container restarts within
-		// seconds, sometimes before the cluster (and the exporter) notice.
+		// seconds, sometimes before the cluster (and Extra Metrics) notice.
 		// A frozen one stops answering, the controller fences it after its
 		// session timeout, and it stays out until the incident ends.
 		if err := r.Cluster.SignalBrokers(ctx, "STOP", []int32{2}); err != nil {

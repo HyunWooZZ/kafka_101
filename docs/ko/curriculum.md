@@ -168,7 +168,7 @@ Act 3 레벨은 대부분 설정(커넥터, 테이블, 카탈로그)이고, Java
   - 🔵 Prometheus 알림 규칙. 퀘스트 러너가 일으키는 장애 3종(컨슈머 정체, 프로듀서 중단, 브로커 다운)을 알맞은 `incident` 라벨로 1분 안에 잡고, 오탐은 0
   - 🗺️ KIP-714 클라이언트 메트릭이 오늘의 장애 중 무엇을 더 빨리 보여 줄까
   - 💀 장애 5종(컨슈머 그룹 소멸, 핫 파티션 추가). 랙을 "메시지 수"로 보면 소멸과 정체를 구분하지 못한다. 시간 기준 랙과 멤버 수로 가른다
-- **랩**: Strimzi Kafka Exporter, Prometheus, Grafana (`make monitoring`)
+- **랩**: Strimzi Extra Metrics, Prometheus, Grafana (`make monitoring`)
 
 ### L16. 이웃을 지켜라 · 📖 11장 보안
 

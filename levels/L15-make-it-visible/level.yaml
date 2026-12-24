@@ -19,8 +19,8 @@ quests:
     title: Find the signals
     points: 10
     goal: |
-      Start the monitoring (make monitoring), run quest check L15-2 once, and look at the Kafka
-      Exporter's metrics in Prometheus (http://localhost:30990) and Grafana
+      Start the monitoring (make monitoring), run quest check L15-2 once, and look at
+      Kafka's metrics in Prometheus (http://localhost:30990) and Grafana
       (http://localhost:30300). Commands and queries are in the guide.
     read: ["The lab: monitoring", "1. Metrics from the cluster's state"]
     predict: ["L15-1 Prediction"]
@@ -31,8 +31,8 @@ quests:
     title: Page on what matters
     points: 30
     goal: |
-      quest runs the consumer group live-ops on game.events and causes three incidents, about a
-      minute each: live-ops stops reading (consumer_stalled), the game servers go silent
+      quest runs the consumer group live-ops on game.events and causes three incidents, 50 seconds
+      each: live-ops stops reading (consumer_stalled), the game servers go silent
       (producers_stopped), and a broker stops answering (broker_down). Each must fire an alert
       with the label incident: <name>, during the incident or up to 60 seconds after it, and
       nothing else may fire.
@@ -53,10 +53,7 @@ quests:
       incidents:
         - {name: consumer_stalled, at: 40s, for: 50s}
         - {name: producers_stopped, at: 120s, for: 50s}
-        # Longer than the others: when a broker freezes, the Kafka Exporter's
-        # request to it hangs until a 30 s timeout, and the alert fires after
-        # 40 to 52 s. A 50 s incident was sometimes over before that.
-        - {name: broker_down, at: 200s, for: 80s}
+        - {name: broker_down, at: 200s, for: 50s}
     slos: &incident_slos
       - sli: missed_incidents
         op: "<="
@@ -111,7 +108,7 @@ quests:
         - {name: hot_partition, at: 120s, for: 50s}
         - {name: consumer_stalled, at: 200s, for: 50s}
         - {name: producers_stopped, at: 280s, for: 50s}
-        - {name: broker_down, at: 360s, for: 80s}
+        - {name: broker_down, at: 360s, for: 50s}
     slos: *incident_slos
 
   - id: L15-5

@@ -125,7 +125,9 @@ start_lakehouse() {
   kubectl -n "$NS" rollout status deployment/lakekeeper --timeout=300s
   wait_for_url http://localhost:30181/health
   local api=http://localhost:30181/management/v1
-  if ! curl -sSf "$api/info" | grep -q '"bootstrapped":true'; then
+  local info
+  info=$(curl -sSf "$api/info")
+  if [[ "$info" != *'"bootstrapped":true'* ]]; then
     curl -sSf -X POST "$api/bootstrap" -H 'content-type: application/json' \
       -d '{"accept-terms-of-use": true}' >/dev/null
   fi
@@ -198,21 +200,25 @@ start_flink() {
   echo "Flink is ready: http://localhost:30881 (SQL Gateway http://localhost:30883, SQL client: make flink-sql)"
 }
 
-# start_monitoring adds Strimzi's Kafka Exporter to the cluster (its own
+# start_monitoring adds Strimzi's Extra Metrics to the cluster (its own
 # Deployment; the brokers do not restart) and starts Prometheus and Grafana.
 start_monitoring() {
-  # Kafka Exporter 1.11.0, from Strimzi 1.3.1's image: 1.12.0 (Strimzi 1.4)
-  # blocks its first scrape for 30 s once a broker stops answering, longer
-  # than Prometheus waits (5 s), so L15's broker_down alert never fired.
-  kubectl -n "$NS" patch kafka studio --type=merge \
-    -p '{"spec":{"kafkaExporter":{"topicRegex":".*","groupRegex":".*","image":"quay.io/strimzi/kafka:1.3.1-kafka-4.3.2"}}}' >/dev/null
+  # Extra Metrics replaced the Kafka Exporter in Strimzi 1.4, with the same
+  # metric names (a lab from before has the exporter: null removes it). It
+  # collects every 30 s by default, too slow to page within a minute, and
+  # waits up to 60 s for a broker that does not answer.
+  kubectl -n "$NS" patch kafka studio --type=merge -p '{"spec":{"kafkaExporter":null,"extraMetrics":{
+    "topicRegex":".*","groupRegex":".*","collectionIntervalMs":5000,"prometheusEndpoint":{},
+    "config":{"request.timeout.ms":3000,"default.api.timeout.ms":5000},
+    "jvmOptions":{"-Xms":"64m","-Xmx":"128m"},
+    "resources":{"requests":{"memory":"128Mi","cpu":"50m"},"limits":{"memory":"320Mi"}}}}}' >/dev/null
   kubectl -n "$NS" apply -f "$ROOT/k8s/monitoring.yaml" >/dev/null
   local deadline=$((SECONDS + 300))
-  until kubectl -n "$NS" get deployment studio-kafka-exporter >/dev/null 2>&1; do
-    (( SECONDS < deadline )) || { echo "Strimzi did not create the Kafka Exporter" >&2; return 1; }
+  until kubectl -n "$NS" get deployment studio-extra-metrics >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || { echo "Strimzi did not create Extra Metrics" >&2; return 1; }
     sleep 2
   done
-  kubectl -n "$NS" rollout status deployment/studio-kafka-exporter --timeout=300s
+  kubectl -n "$NS" rollout status deployment/studio-extra-metrics --timeout=300s
   kubectl -n "$NS" rollout status deployment/prometheus --timeout=300s
   kubectl -n "$NS" rollout status deployment/grafana --timeout=300s
   wait_for_url http://localhost:30990/-/ready
@@ -321,7 +327,7 @@ start_tiered_storage() {
 start_dr() {
   kubectl_apply -f "$ROOT/k8s/dr.yaml" >/dev/null
   local deadline=$((SECONDS + 300))
-  until kubectl -n "$NS" get kafka dr -o jsonpath='{.status.conditions}' 2>/dev/null | grep -q .; do
+  until [[ -n "$(kubectl -n "$NS" get kafka dr -o jsonpath='{.status.conditions}' 2>/dev/null)" ]]; do
     (( SECONDS < deadline )) || { echo "Strimzi did not pick up the dr cluster" >&2; return 1; }
     sleep 2
   done
@@ -344,12 +350,12 @@ start_zones() {
   kubectl_apply -f "$manifest" >/dev/null
   rm -f "$manifest"
   running=$(kubectl -n "$NS" get pods -l app=zones -o jsonpath='{range .items[*]}{.metadata.annotations.config-hash}{"\n"}{end}' 2>/dev/null)
-  if [ -n "$running" ] && echo "$running" | grep -qv "^$hash\$"; then
+  if [ -n "$running" ] && grep -qv "^$hash\$" <<<"$running"; then
     echo "zones/broker.properties changed: restarting the three zone nodes"
     kubectl -n "$NS" delete pods -l app=zones --wait >/dev/null
   fi
   local deadline=$((SECONDS + 60))
-  until kubectl -n "$NS" get pods -l app=zones -o name 2>/dev/null | grep -q .; do
+  until [[ -n "$(kubectl -n "$NS" get pods -l app=zones -o name 2>/dev/null)" ]]; do
     (( SECONDS < deadline )) || { echo "the zones pods did not appear" >&2; return 1; }
     sleep 2
   done
