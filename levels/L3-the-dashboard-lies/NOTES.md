@@ -49,3 +49,11 @@
 ## L3-6 Quiz 3
 
 > Explain at-most-once, at-least-once, and exactly-once in terms of when offsets are committed.
+
+## L3-7 Prediction
+
+> One poll returns up to 500 records, a fraud check takes 20 ms, and max.poll.interval.ms is 6 s. What happens to an instance on its first full poll, and what does the next owner of its partitions do?
+
+## L3-7 Retrospective
+
+> What did you change, and why does the group still notice an instance whose call never returns? What would have happened with max.poll.interval.ms at 5 minutes?

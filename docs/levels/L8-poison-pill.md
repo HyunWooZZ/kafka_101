@@ -1,7 +1,7 @@
 # L8 · Poison Pill
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4, "Kafka Consumers" (commits and rebalances again, with errors in mind); then [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka)
-> 🎯 Quests: L8-1 🟢 · L8-2 💀 · L8-3 🗺️ · L8-4 🧠
+> 🎯 Quests: L8-1 🟢 · L8-2 💀 · L8-3 🗺️ · L8-4 🧠 · L8-5 🔵
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -47,6 +47,20 @@ A **share group** (KIP-932, production-ready in Kafka 4.2) hands out **records**
 
 A record released too often hits the **delivery-count limit** (`group.share.delivery.count.limit`, default 5) and is dropped as well. A released record comes back without a delay, so an outage of a few seconds can use up all five deliveries of a good record. `RELEASE` suits a failure of this member; a record that has to wait belongs in a retry topic, in a share group too. There are no offsets to commit; the broker tracks each record's state. The cost: no order. Two events of one player may be processed at the same time, in either order.
 
+### 5. Dead letters written by the broker
+
+Since Kafka 4.4 (KIP-1191) the broker can write a share group's rejected and exhausted records to a topic. Three owners have to agree first, or it writes nothing:
+
+| Who | Setting | Default |
+|---|---|---|
+| The group | `errors.deadletterqueue.topic.name` | none: no dead letters |
+| The topic | `errors.deadletterqueue.group.enable` | `false` |
+| The broker | `errors.deadletterqueue.topic.name.prefix`: names it allows | `dlq.` |
+
+A dead letter holds headers that say where the record was. The record itself is copied only if the group asks for it (`errors.deadletterqueue.copy.record.enable`).
+
+The broker also needs the feature `share.version` 2. A cluster created on 4.4 has it; one upgraded from an older version needs `kafka-features.sh upgrade --feature share.version=2`.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
@@ -58,6 +72,17 @@ To look at what you parked:
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic game.events.dlq --from-beginning --timeout-ms 5000 --formatter-property print.headers=true | head -c 2000
+```
+
+### 🔵 L8-5 Let the broker keep the dead letters
+
+What the group is set to, and what the broker wrote:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name live-ops-dlq-share --describe
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic <your topic> --from-beginning --timeout-ms 5000 --property print.headers=true | head -c 2000
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-features.sh --bootstrap-server localhost:9092 describe | grep share.version
 ```
 
 ## Inspect and change settings
@@ -73,20 +98,6 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server
 ```
 
 A share group's behavior (where a new group starts, how long a record stays locked to one consumer) is a set of group configs, shown by the last command, and changed with `--alter --add-config`. The delivery-count limit is a broker setting. Check the [share group configs](https://kafka.apache.org/documentation/#groupconfigs) before you rely on a default.
-
-### A dead-letter topic written by the broker
-
-For a share group, the broker itself can write rejected and exhausted records to a topic (KIP-1191, Kafka 4.4). Three settings must agree, or it writes nothing: the topic's name starts with `dlq.` (the broker setting `errors.deadletterqueue.topic.name.prefix`), the topic allows it, and the group names the topic.
-
-```bash
-kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.live-ops \
-  --partitions 6 --replication-factor 3 --config errors.deadletterqueue.group.enable=true
-kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type groups --entity-name <share group> \
-  --add-config errors.deadletterqueue.topic.name=dlq.live-ops,errors.deadletterqueue.copy.record.enable=true
-kubectl -n kafka exec studio-broker-0 -- bin/kafka-features.sh --bootstrap-server localhost:9092 describe | grep share.version
-```
-
-Without `copy.record.enable` a dead letter holds only headers that say where the record was. The feature `share.version` must be 2: a cluster created on 4.4 has it, one upgraded from an older version needs `kafka-features.sh upgrade --feature share.version=2`.
 
 ## Why this way? / Other options
 
@@ -107,7 +118,7 @@ Without `copy.record.enable` a dead letter holds only headers that say where the
 ## What changed since the book
 
 - **Share groups** (KIP-932): early access in Kafka 4.0, production-ready in 4.2. The Java client has `KafkaShareConsumer`.
-- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. The lab runs Kafka 4.4, so the broker can do it; [the commands are above](#a-dead-letter-topic-written-by-the-broker). L8-3 still grades the dead letters your code writes, so try the broker's after you pass and compare.
+- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. L8-3 grades the dead letters your code writes, L8-5 the broker's.
 - **KIP-848** (L3) and share groups both move assignment to the broker; the classic protocol remains available.
 
 ## Official docs

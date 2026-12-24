@@ -33,7 +33,7 @@ func TestLevelFiles(t *testing.T) {
 	knownSLI := slices.Concat([]string{"completed"}, referee.SLINames, referee.ConsumerSLINames, InspectSLINames, SchemaSLINames, act3.SLINames, act4.SLINames, act4.AlertSLINames, act5.SLINames, RebalanceSLINames, StorageSLINames, FailoverSLINames, ZoneSLINames)
 	knownProtocols := []string{"classic", "consumer", "share"}
 	knownTypes := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
-	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager", "add_column"}
+	knownChaos := []string{"kill_leader", "kill_instance", "start_instance", "freeze_instance", "thaw_instance", "hang_instance", "kill_brokers", "freeze_brokers", "thaw_brokers", "add_partitions", "kill_registry", "schema_version", "kill_connect", "pause_connector", "resume_connector", "set_dials", "kill_taskmanager", "add_column"}
 	seen := map[string]bool{}
 
 	for _, l := range levels {
@@ -296,6 +296,16 @@ func TestLevelFiles(t *testing.T) {
 							}
 							if c.Action == "add_partitions" && c.Partitions <= int(r.Topic.Partitions) {
 								t.Errorf("%s: add_partitions must grow %s beyond %d partitions", q.ID, r.Topic.Name, r.Topic.Partitions)
+							}
+						}
+						if b := r.BrokerDLQ; b != nil {
+							for _, f := range []string{b.Group, b.Topic} {
+								if _, err := readProperties(filepath.Join(root, f)); err != nil {
+									t.Errorf("%s: broker_dlq: %v", q.ID, err)
+								}
+							}
+							if !slices.Equal(r.GroupProtocols, []string{"share"}) || r.DLQ.Partitions <= 0 {
+								t.Errorf("%s: broker_dlq needs group_protocols [share] and the dlq's partitions", q.ID)
 							}
 						}
 						for _, p := range r.GroupProtocols {

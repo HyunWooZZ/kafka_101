@@ -1,7 +1,7 @@
 # L3 · The Dashboard Lies
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
-> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠
+> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠 · L3-7 🔵
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -87,6 +87,21 @@ Counting (`player_stats`) does not care about order; a "latest state" table (`pl
 - **Discovery.** Clients learn about new partitions only when they refresh metadata (`metadata.max.age.ms`, 5 minutes by default). Until then, a classic consumer group does not read them at all.
 - **Contention.** A moved player's rows are now updated from two partitions at once, so two transactions can lock the same rows in opposite orders and deadlock (PostgreSQL error 40P01). Retry the transaction, or lock rows in a fixed order.
 
+### 6. Slow is not dead, and stuck is not slow
+
+A group watches its members with two clocks:
+
+| Clock | Watches | Who resets it | Default |
+|---|---|---|---|
+| `session.timeout.ms` | the process | a background thread's heartbeats | 45 s |
+| `max.poll.interval.ms` | your code | your own calls to `poll()` | 5 min |
+
+The heartbeats go on while your code is busy, so only the second clock can tell that a member is alive but gets nowhere. When it runs out, the member leaves the group, its partitions go to others, and its next commit fails (`CommitFailedException`): the records it just processed are read again by the new owner.
+
+So one poll's work must fit into the interval: at most `max.poll.records` records (500) times the cost of one. If it never fits, no member ever commits. Each one is thrown out, the next one starts at the same offset, and the group rebalances without end: a **rebalance storm**. Lag grows while every pod looks healthy.
+
+Moving the work to other threads and polling all the time silences the second clock too. That is fine if your code has its own limit for each piece of work, and a trap if it does not.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
@@ -120,6 +135,15 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh \
 ```
 
 Try 1, 3, and 7 instances, and record what you see under **L3-1 Observation**.
+
+### 🔵 L3-7 The report that never finishes
+
+Watch the group from a second terminal while the check runs. The state and the members change, and the committed offsets do not:
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group season-report --state
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group season-report
+```
 
 ## Inspect and change settings
 

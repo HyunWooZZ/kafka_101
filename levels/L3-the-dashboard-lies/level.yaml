@@ -269,3 +269,51 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
     answer: ["L3-6 Quiz 1", "L3-6 Quiz 2", "L3-6 Quiz 3"]
+
+  - id: L3-7
+    type: mission
+    title: The report that never finishes
+    points: 40
+    goal: |
+      Another consumer, another owner: the season report counts correctly, but since each fraud
+      check takes 20 ms it makes no progress at all. Find out why its group never settles, and let
+      it finish. One more thing happens while it runs: a fraud check of one instance never
+      returns. That process stays alive, so somebody has to notice and take over its partitions.
+    read: ["6. Slow is not dead, and stuck is not slow"]
+    predict: ["L3-7 Prediction"]
+    answer: ["L3-7 Retrospective"]
+    run:
+      kind: consumer
+      program: ./levels/L3-the-dashboard-lies/report
+      fraud_check_ms: 20
+      instances: 3
+      group: season-report
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      events: 4500
+      rate: 3000
+      seed: 37
+      drain_timeout: 100s
+      timeout: 180s
+    chaos:
+      - {at: 8s, action: hang_instance, target: 1}
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: The report pays out season rewards.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: And pays each one once.
+      - sli: drain_seconds
+        op: "<="
+        target: 80
+        unit: s
+        why: One after another, the checks take 30 s on three instances, 45 s on two. The rest is time to notice the stuck one.
