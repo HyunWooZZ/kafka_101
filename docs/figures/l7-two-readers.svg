@@ -10,7 +10,7 @@ rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}re
 rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
 rect.span{stroke:none;opacity:.55}
 .mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
-.line,.edge{fill:none;stroke-width:2}.edge{stroke-width:3}
+.line{fill:none;stroke-width:2}
 path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
 .tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
 .cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}

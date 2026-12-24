@@ -262,15 +262,6 @@ type Cell struct {
 	Tone  Tone
 }
 
-// Cells makes n numbered cells of one tone, from first.
-func Cells(first, n int, tone Tone) []Cell {
-	var out []Cell
-	for i := range n {
-		out = append(out, Cell{fmt.Sprint(first + i), tone})
-	}
-	return out
-}
-
 const cellW = 34.0
 
 // Log draws records side by side, starting at time t.
@@ -286,15 +277,6 @@ func (f *Fig) Log(row string, t float64, cells ...Cell) *Fig {
 	return f
 }
 
-// Edge is a pointer between two cells of a Log that starts at time t: a line
-// after the first n cells, with a label placed like a Step's.
-func (f *Fig) Edge(row string, t float64, n int, tone Tone, label string) *Fig {
-	x, y := at(t)+float64(n)*cellW, f.y(row)
-	fmt.Fprintf(&f.body, `<path class="edge %s" d="M%g %gV%g"/>`+"\n", tone, round(x), y-barH/2-6, y+barH/2+6)
-	f.label(x, y, label)
-	return f
-}
-
 const style = `
 .card{fill:#fff;stroke:#d0d7de}
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
@@ -305,7 +287,7 @@ rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}re
 rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
 rect.span{stroke:none;opacity:.55}
 .mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
-.line,.edge{fill:none;stroke-width:2}.edge{stroke-width:3}
+.line{fill:none;stroke-width:2}
 path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
 .tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
 .cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}

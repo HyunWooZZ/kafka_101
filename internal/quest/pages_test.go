@@ -140,6 +140,14 @@ func TestQuestShowFits(t *testing.T) {
 		if err := inOrder(got, q.ID+" · "+q.Title, "You pass when", "Do this", "quest check "+q.ID); err != nil {
 			t.Error(err)
 		}
+		todos, err := l.Todos(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		acts := q.acts(len(places(q, todos, q.ID)) > 0)
+		if n := len(regexp.MustCompile(`(?m)^   \d+\. `).FindAllString(got, -1)); n != len(acts) {
+			t.Errorf("prints %d steps, want %d: %q", n, len(acts), acts)
+		}
 		lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
 		if len(lines) > maxBriefLines {
 			t.Errorf("%d lines, want at most %d", len(lines), maxBriefLines)
@@ -151,6 +159,27 @@ func TestQuestShowFits(t *testing.T) {
 		}
 		if h := leaks(q, got); h != "" {
 			t.Errorf("gives away a hint or the review: %q", h)
+		}
+	})
+}
+
+// TestPlainSLOs checks that the plain sentence of every SLO says what its
+// operator and target do: "at least" for a floor, a limit for a ceiling, and
+// "no" or "every" only where nothing else is allowed.
+func TestPlainSLOs(t *testing.T) {
+	floor := regexp.MustCompile(`(?i)\bat least \{`)
+	eachQuest(t, func(t *testing.T, root string, l *Level, q *Quest) {
+		for _, s := range q.SLOs {
+			text, ok := plainSLOs[s.SLI]
+			absolute := (s.Op == "<=" && s.Target == 0) || (s.Op == ">=" && s.Target == 1)
+			switch {
+			case !ok:
+				t.Errorf("%s has no sentence in plainSLOs", s.SLI)
+			case !strings.Contains(text, "{") && !absolute:
+				t.Errorf("%q hides the target of %s", text, s)
+			case strings.Contains(text, "{") && floor.MatchString(text) != (s.Op == ">="):
+				t.Errorf("%q does not fit %s", text, s)
+			}
 		}
 	})
 }
@@ -224,39 +253,34 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 		}
 		w("\n")
 	}
-	check := func(do string) { next("**%s**\n\n    ```bash\n    quest check %s\n    ```\n", do, q.ID) }
 	figures := false
 	for _, h := range q.Read {
 		figures = figures || len(guideFigures(guide, h)) > 0
 	}
-	if q.Type == "quiz" {
-		inNotes("Answer before you read anything", q.Answer)
-		check("Check")
-		next("**Compare** with %s", link("Why this way? / Other options"))
-	} else {
-		var read []string
-		for _, h := range q.Read {
-			read = append(read, link(h))
-		}
-		if len(read) == 0 && own == "" {
-			read = []string{fmt.Sprintf("[the guide of %s](%s)", l.ID, guideFile)}
-		}
-		switch {
-		case len(read) > 0 && figures:
-			next("**Read** %s. The pictures are [below](#pictures) too.\n", strings.Join(read, " and "))
-		case len(read) > 0:
-			next("**Read** %s.\n", strings.Join(read, " and "))
-		default:
-			next("**Read** [the details below](#details).\n")
-		}
-		if len(q.Predict) > 0 {
-			inNotes("Predict", q.Predict)
-		}
-		if q.prepares() {
-			check("Set up the data")
-		}
-		switch at := places(q, todos, q.ID); {
-		case len(q.Steps) > 0:
+	at := places(q, todos, q.ID)
+	for _, a := range q.acts(len(at) > 0) {
+		switch a {
+		case actAnswer, actWrite:
+			inNotes(string(a), q.Answer)
+		case actPredict:
+			inNotes(string(a), q.Predict)
+		case actRead:
+			var read []string
+			for _, h := range q.Read {
+				read = append(read, link(h))
+			}
+			if len(read) == 0 && own == "" {
+				read = []string{fmt.Sprintf("[the guide of %s](%s)", l.ID, guideFile)}
+			}
+			switch {
+			case len(read) > 0 && figures:
+				next("**Read** %s. The pictures are [below](#pictures) too.\n", strings.Join(read, " and "))
+			case len(read) > 0:
+				next("**Read** %s.\n", strings.Join(read, " and "))
+			default:
+				next("**Read** [the details below](#details).\n")
+			}
+		case actSteps:
 			next("**Change your code**, one step at a time. `quest check` says which steps are done.\n")
 			for _, s := range q.Steps {
 				w("    - **%s.** %s (`%s`)", s.ID, s.Title, strings.Join(s.SLOs, "`, `"))
@@ -266,29 +290,22 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 				w("\n")
 			}
 			w("\n")
-		case len(at) > 0:
+		case actChange:
 			next("**Change your code**\n")
 			for _, at := range at {
 				w("    - %s\n", pagePlace(at))
 			}
 			w("\n")
-		case q.Type == "tutorial":
+		case actCommands:
 			next("**Run the commands** [below](#details) and watch what happens.\n")
-		case q.prepares():
+		case actTask:
 			next("**Do the task** with Kafka's command-line tools.\n")
-		}
-		after := q.Type == "exploration" && q.Run != nil
-		if len(q.Answer) > 0 && !after {
-			inNotes("Write", q.Answer)
-		}
-		if q.prepares() {
-			check("Check again")
-		} else {
-			check("Check")
-		}
-		if len(q.Answer) > 0 && after {
-			inNotes("Write", q.Answer)
-			check("Check again, with your notes")
+		case actSetUp, actCheck, actAgain:
+			next("**%s**\n\n    ```bash\n    quest check %s\n    ```\n", a, q.ID)
+		case actCompare:
+			next("**Compare** with %s", link(answersHeading))
+		default:
+			return "", fmt.Errorf("the page does not know the step %q", a)
 		}
 	}
 

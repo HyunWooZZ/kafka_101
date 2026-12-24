@@ -157,65 +157,41 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 			}
 		}
 	}
-	if q.Type == "quiz" {
-		inNotes("Answer before you read anything", q.Answer)
-		next("Check: quest check %s", q.ID)
-		next("Compare with the guide\n      %s", guideURL(l.Guide, "Why this way? / Other options"))
-	} else {
-		next("Read %s", pageURL(q.ID))
-		if full {
-			for _, h := range q.Read {
-				fmt.Fprintf(&b, "      %s\n         %s\n", h, guideURL(l.Guide, h))
+	at := places(q, todos, q.ID)
+	for _, a := range q.acts(len(at) > 0) {
+		switch a {
+		case actAnswer, actWrite:
+			inNotes(string(a), q.Answer)
+		case actPredict:
+			inNotes(string(a), q.Predict)
+		case actRead:
+			next("%s %s", a, pageURL(q.ID))
+			if full {
+				for _, h := range q.Read {
+					fmt.Fprintf(&b, "      %s\n         %s\n", h, guideURL(l.Guide, h))
+				}
 			}
-		}
-		if len(q.Predict) > 0 {
-			inNotes("Predict", q.Predict)
-		}
-		if q.prepares() {
-			next("Set up the data: quest check %s", q.ID)
-		}
-		switch at := places(q, todos, q.ID); {
-		case len(q.Steps) > 0:
-			next("Change your code, one step at a time")
+		case actSteps:
+			next("%s", a)
 			for _, s := range q.Steps {
 				b.WriteString(wrap("      "+s.ID+". ", "         ", fmt.Sprintf("%s (%s)", s.Title, strings.Join(s.SLOs, ", "))) + "\n")
 				for _, at := range places(q, todos, q.ID+s.ID) {
 					b.WriteString(wrap("         ", "         ", at) + "\n")
 				}
 			}
-		case len(at) > 0:
-			next("Change your code")
+			alsoUsed(&b, q)
+		case actChange:
+			next("%s", a)
 			for _, at := range at {
 				b.WriteString(wrap("      ", "      ", at) + "\n")
 			}
-		case q.Type == "tutorial":
-			next("Run the page's commands and watch what happens")
-		case q.prepares():
-			next("Do the task with Kafka's command-line tools")
-		}
-		// What else the run takes, such as the file of an earlier quest.
-		if q.Run != nil {
-			shown := b.String()
-			for _, f := range q.Run.learnerFiles() {
-				if !strings.Contains(shown, f) {
-					fmt.Fprintf(&b, "      The run also uses %s\n", f)
-				}
-			}
-		}
-		// An exploration's notes compare what its run measured. Other notes can
-		// be written before the check, which saves a second run.
-		after := q.Type == "exploration" && q.Run != nil
-		if len(q.Answer) > 0 && !after {
-			inNotes("Write", q.Answer)
-		}
-		again := ""
-		if q.prepares() {
-			again = " again"
-		}
-		next("Check%s: quest check %s", again, q.ID)
-		if len(q.Answer) > 0 && after {
-			inNotes("Write", q.Answer)
-			next("Check again, with your notes")
+			alsoUsed(&b, q)
+		case actCommands, actTask:
+			next("%s", a)
+		case actSetUp, actCheck, actAgain:
+			next("%s: quest check %s", a, q.ID)
+		case actCompare:
+			next("%s with the guide\n      %s", a, guideURL(l.Guide, answersHeading))
 		}
 	}
 
@@ -251,6 +227,77 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		fmt.Fprintf(&b, "💡 %s\n", strings.Join(more, " · "))
 	}
 	return b.String(), nil
+}
+
+// answersHeading is the guide's section that a quiz is compared with.
+const answersHeading = "Why this way? / Other options"
+
+// act is a step under "Do this". Its text is what quest show prints.
+type act string
+
+const (
+	actAnswer   act = "Answer before you read anything"
+	actRead     act = "Read"
+	actPredict  act = "Predict"
+	actSetUp    act = "Set up the data"
+	actSteps    act = "Change your code, one step at a time"
+	actChange   act = "Change your code"
+	actCommands act = "Run the page's commands and watch what happens"
+	actTask     act = "Do the task with Kafka's command-line tools"
+	actWrite    act = "Write"
+	actCheck    act = "Check"
+	actAgain    act = "Check again"
+	actCompare  act = "Compare"
+)
+
+// acts returns what to do in a quest, in order. quest show and the quest's
+// page both print this list, each in its own form. code reports whether the
+// quest has a place in the learner's files.
+func (q *Quest) acts(code bool) []act {
+	if q.Type == "quiz" {
+		return []act{actAnswer, actCheck, actCompare}
+	}
+	out := []act{actRead}
+	if len(q.Predict) > 0 {
+		out = append(out, actPredict)
+	}
+	if q.prepares() {
+		out = append(out, actSetUp)
+	}
+	switch {
+	case len(q.Steps) > 0:
+		out = append(out, actSteps)
+	case code:
+		out = append(out, actChange)
+	case q.Type == "tutorial":
+		out = append(out, actCommands)
+	case q.prepares():
+		out = append(out, actTask)
+	}
+	switch {
+	case q.prepares():
+		return append(out, actAgain)
+	case len(q.Answer) == 0:
+		return append(out, actCheck)
+	case q.Type == "exploration" && q.Run != nil:
+		// These notes compare what the run measured. Other notes can be
+		// written before the check, which saves a second run.
+		return append(out, actCheck, actWrite, actAgain)
+	}
+	return append(out, actWrite, actCheck)
+}
+
+// alsoUsed adds what else the run takes, such as the file of an earlier quest.
+func alsoUsed(b *strings.Builder, q *Quest) {
+	if q.Run == nil {
+		return
+	}
+	shown := b.String()
+	for _, f := range q.Run.learnerFiles() {
+		if !strings.Contains(shown, f) {
+			fmt.Fprintf(b, "      The run also uses %s\n", f)
+		}
+	}
 }
 
 // prepares reports whether the first check only sets up the data that the
