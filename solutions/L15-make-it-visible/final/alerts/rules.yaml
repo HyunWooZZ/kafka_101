@@ -4,20 +4,20 @@
 # the lab's Prometheus for L15-2 and L15-4 and causes incidents; each one
 # must make an alert fire that carries its name in the label `incident`:
 #   broker_down, consumer_stalled, consumer_gone, producers_stopped, hot_partition
-# Explore the metrics at http://localhost:30990 (make monitoring). The Kafka
-# Exporter's metrics start with kafka_ (for example kafka_brokers,
+# Explore the metrics at http://localhost:30990 (make monitoring). Those
+# about Kafka start with kafka_ (for example kafka_brokers,
 # kafka_topic_partition_current_offset, kafka_consumergroup_lag,
 # kafka_consumergroup_members). Docs:
 # https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
 #
-# rate() looks at 20 s or more, four scrapes (every 5 s): one failed scrape then
-# leaves enough samples.
+# rate() looks at 20 s or more, ten scrapes (every 2 s): a failed scrape or two
+# then leave enough samples.
 groups:
   - name: studio-kafka
     rules:
-      # A broker that hangs also makes scrapes of the exporter time out. Each
-      # failed scrape makes kafka_brokers disappear and starts `for` again, so
-      # look at the lowest value of the last 30 s instead of the latest one.
+      # The lowest value of the last 30 s instead of the latest one: a scrape
+      # that fails while a broker hangs makes kafka_brokers disappear and would
+      # start `for` again.
       - alert: BrokerDown
         expr: min_over_time(kafka_brokers[30s]) < 3
         for: 5s
@@ -46,9 +46,13 @@ groups:
         annotations:
           summary: "live-ops is {{ $value | humanizeDuration }} behind game.events"
 
-      # Nothing new arrives in game.events: the game servers stopped.
+      # Nothing new arrives in game.events: the game servers stopped. Only
+      # while the numbers are fresh: when a broker freezes, Extra Metrics
+      # serves its last offsets for a while, and they stand still too.
       - alert: ProducersStopped
-        expr: sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) == 0
+        expr: |
+          sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[20s])) == 0
+          and on() time() - sova_last_successful_collection_timestamp_seconds < 10
         for: 5s
         labels:
           incident: producers_stopped
