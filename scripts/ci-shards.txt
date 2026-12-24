@@ -1,0 +1,17 @@
+# Levels CI plays in several jobs, because all their variants in one job
+# take 25 minutes or more. One line is one job: the level, then the quests
+# whose expectations (solutions/<level>/expect.txt) it plays. Every quest in
+# a listed level's expect.txt must be on one of its lines; verify-level.sh
+# fails otherwise. A level that is not listed is one job.
+#
+# Do not split a level whose expectations depend on what the one before left
+# in the cluster (L17).
+L11-follow-the-database L11-2
+L11-follow-the-database L11-3,L11-4
+L11-follow-the-database L11-6,L11-7
+L13-guard-the-state L13-2
+L13-guard-the-state L13-4
+L15-make-it-visible L15-2
+L15-make-it-visible L15-4
+L19-the-region-is-gone L19-2,L19-4
+L19-the-region-is-gone L19-6

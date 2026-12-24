@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Tests scripts/ci-levels.sh: which levels CI plays for a set of changed files.
+# Tests scripts/ci-levels.sh (which levels CI plays for a set of changed
+# files), scripts/ci-shards.sh (the jobs that play them), and how ci-plan.sh
+# reads an earlier run's jobs.
 # Runs in the test job; when you change the rules there, add a case here.
 #
 #   scripts/ci-levels_test.sh
@@ -43,7 +45,12 @@ expect "docs workflow"        '[]' .github/workflows/docs.yml
 expect "dev container"        '[]' .devcontainer/devcontainer.json
 expect "contribution checks"  '[]' .github/workflows/conventions.yml .github/pull_request_template.md \
   scripts/check-title.sh scripts/hooks/commit-msg scripts/hooks/pre-commit
-expect "level selection"      '[]' scripts/ci-levels.sh scripts/ci-levels_test.sh scripts/ci-plan.sh
+expect "level selection"      '[]' scripts/ci-levels.sh scripts/ci-levels_test.sh scripts/ci-plan.sh \
+  scripts/ci-shards.sh scripts/ci-shards.txt
+expect "unit tests"           '[]' internal/quest/level_test.go internal/referee/act1_status_test.go internal/act4/windows_test.go \
+  java/studio/src/test/java/studio/FlagsTest.java java/studio/src/test/java/studio/FraudTest.java
+expect "the quest brief"      '[]' internal/quest/brief.go internal/quest/brief_test.go
+expect "a test and its code"  all internal/referee/topic_test.go internal/referee/topic.go
 
 # Code one act owns plays that act's levels (L5 is Act 1).
 # levels_of <n> prints the levels of act n as the JSON ci-levels.sh prints.
@@ -58,11 +65,11 @@ act3=$(levels_of 3)
 act4=$(levels_of 4)
 act5=$(levels_of 5)
 expect "Act 1 Go file"        "$act1" internal/quest/act1_inspect.go
-expect "Act 1 referee test"   "$act1" internal/referee/act1_status_test.go
+expect "Act 1 referee"        "$act1" internal/referee/act1_status.go
 expect "Act 1 zone cluster"   "$act1" k8s/zones.yaml internal/quest/act1_zones.go
 expect "Act 2 package"        "$act2" internal/act2/schema/schema.go internal/act2/schema/avsc/game_event_v2.avsc
 expect "Act 2 Go files"       "$act2" internal/quest/act2_share.go internal/referee/act2_dlq.go
-expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.java java/studio/src/test/java/studio/FraudTest.java
+expect "Act 2 Java helpers"   "$act2" java/studio/src/main/java/studio/Schemas.java java/studio/src/main/java/studio/Fraud.java
 expect "Act 2 and a level"    '["L3-the-dashboard-lies","L6-signing-the-contract","L7-contract-breach","L8-poison-pill"]' \
   internal/quest/act2_registry.go levels/L3-the-dashboard-lies/level.yaml
 expect "Act 3 lab pieces"     "$act3" k8s/rustfs.yaml k8s/connect/Dockerfile scripts/lab-smoke.sh internal/act3/lake.go \
@@ -92,8 +99,41 @@ if "$PICK" --list L9-nope >/dev/null 2>&1; then
   failures=$((failures + 1))
 fi
 
+# check <name> <want> <got>
+check() {
+  cases=$((cases + 1))
+  [ "$2" = "$3" ] && return
+  echo "✗ $1"
+  echo "    want: $2"
+  echo "    got:  $3"
+  failures=$((failures + 1))
+}
+
+# ci-shards.sh: jobs, later levels first, split levels in several.
+SHARDS="$ROOT/scripts/ci-shards.sh"
+check "one job per level, later levels first" \
+  '[{"level":"L10-small-file-hell","quests":""},{"level":"L2-event-night","quests":""}]' \
+  "$(echo '["L10-small-file-hell","L2-event-night"]' | "$SHARDS")"
+check "a split level" "$(grep -c '^L13-guard-the-state ' "$ROOT/scripts/ci-shards.txt")" \
+  "$(echo '["L13-guard-the-state"]' | "$SHARDS" | jq length)"
+check "only some quests" '[{"level":"L11-follow-the-database","quests":"L11-6"}]' \
+  "$(echo '["L11-follow-the-database"]' | "$SHARDS" L11-6)"
+check "no levels" '[]' "$(echo '[]' | "$SHARDS")"
+check "every split level exists" "" \
+  "$(grep -vE '^(#|$)' "$ROOT/scripts/ci-shards.txt" | while read -r l _; do [ -d "$ROOT/levels/$l" ] || echo "$l"; done)"
+
+# ci-plan.sh: a split level's result comes from all its jobs.
+check "results of split levels" "L1-a abc success
+L2-b abc failure
+L4-d abc failure" "$(printf '%s\t%s\n' \
+  'test' success \
+  'verify (L1-a L1-2)' success 'verify (L1-a L1-3,L1-4)' success \
+  'verify (L2-b L2-2)' success 'verify (L2-b L2-3)' failure \
+  'verify (L3-c L3-2)' success 'verify (L3-c L3-3)' cancelled \
+  'verify (L4-d)' failure 'verify (L5-e)' skipped | "$ROOT/scripts/ci-plan.sh" --level-results abc)"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $cases cases failed"
   exit 1
 fi
-echo "✓ ci-levels.sh: $cases cases"
+echo "✓ level selection: $cases cases"

@@ -3,7 +3,9 @@
 # on the `solutions` branch so they stay out of the learner's way.
 #
 # Only levels a change can affect are played (scripts/ci-plan.sh and
-# scripts/ci-levels.sh). To play some by hand: gh workflow run levels.yml --ref <branch> -f levels=L3-the-dashboard-lies
+# scripts/ci-levels.sh), the longest ones in several jobs
+# (scripts/ci-shards.txt). To play some by hand:
+#   gh workflow run levels.yml --ref <branch> -f levels=L3-the-dashboard-lies [-f quests=L3-2]
 # Pushes to `solutions` dispatch this workflow for the levels they touch.
 name: levels
 
@@ -11,11 +13,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Everything, once a week (Sunday 03:17 in Seoul): images, Maven artifacts,
+  # and runner updates break levels without any change here.
+  schedule:
+    - cron: "17 18 * * 6"
   workflow_dispatch:
     inputs:
       levels:
         description: "Level directories to play, comma-separated, or 'all'"
         default: all
+      quests:
+        description: "Only these quests of those levels, comma-separated (empty: all)"
+        default: ""
 
 # A new push to a pull request makes its running check obsolete. Runs on main
 # and dispatched runs finish, so every commit there keeps a result.
@@ -31,7 +40,7 @@ jobs:
       actions: read        # earlier runs' results (scripts/ci-plan.sh)
       pull-requests: read  # the pull request a push to main merged
     outputs:
-      levels: ${{ steps.pick.outputs.levels }}
+      jobs: ${{ steps.pick.outputs.jobs }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,6 +51,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           INPUT: ${{ inputs.levels }}
+          QUESTS: ${{ inputs.quests }}
           BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
@@ -49,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           levels=$(scripts/ci-plan.sh 2> >(tee why.txt >&2))
-          echo "levels=$levels" >> "$GITHUB_OUTPUT"
+          echo "jobs=$(scripts/ci-shards.sh "$QUESTS" <<<"$levels")" >> "$GITHUB_OUTPUT"
           {
             echo "### Levels to play: \`$levels\`"
             cat why.txt
@@ -75,17 +85,23 @@ jobs:
           ./gradlew --console=plain build
       - name: Level selection rules
         run: scripts/ci-levels_test.sh
+      - name: Lint shell scripts
+        run: shellcheck -S warning scripts/*.sh scripts/hooks/*
+      - name: Lint workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
   verify:
     needs: [test, plan]
-    if: needs.plan.outputs.levels != '[]'
+    if: needs.plan.outputs.jobs != '[]'
+    # scripts/ci-plan.sh reads the level from this name.
+    name: verify (${{ matrix.level }}${{ matrix.quests && format(' {0}', matrix.quests) || '' }})
     runs-on: ubuntu-latest
     # Act 5 incident runs take 5-8 minutes each.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        level: ${{ fromJSON(needs.plan.outputs.levels) }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -143,8 +159,8 @@ jobs:
       - name: quest doctor
         run: bin/quest doctor
 
-      - name: Verify ${{ matrix.level }}
-        run: scripts/verify-level.sh ${{ matrix.level }}
+      - name: Verify ${{ matrix.level }} ${{ matrix.quests }}
+        run: scripts/verify-level.sh "${{ matrix.level }}" "${{ matrix.quests }}"
 
       # Guides tell learners to run these exact commands; keep them working.
       - name: Smoke-test guide commands (L2-1)
