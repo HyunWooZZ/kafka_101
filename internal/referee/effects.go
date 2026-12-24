@@ -116,7 +116,15 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 		return EffectsReport{}, err
 	}
 
-	rep := EffectsReport{Events: len(seen), Players: len(want), Platforms: platforms}
+	rep := compareStats(want, got)
+	rep.Events, rep.Platforms = len(seen), platforms
+	return rep, nil
+}
+
+// compareStats counts the effects got lacks or has too many of. A player
+// with other totals but the same counts (a wrong amount) is a wrong player.
+func compareStats(want, got map[string]*stats) EffectsReport {
+	rep := EffectsReport{Players: len(want)}
 	compare := func(id string, w, g *stats) {
 		var miss, dup int64
 		for _, d := range [][2]int64{{w.purchases, g.purchases}, {w.matches, g.matches}, {w.wins, g.wins}} {
@@ -150,7 +158,7 @@ func CheckEffects(ctx context.Context, brokers []string, topic, ledgerPath strin
 			compare(id, zero, g)
 		}
 	}
-	return rep, nil
+	return rep
 }
 
 // ReadTopic calls fn for every record in topic from the beginning up to the
