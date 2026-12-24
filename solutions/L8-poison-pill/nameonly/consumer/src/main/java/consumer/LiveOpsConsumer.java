@@ -202,6 +202,12 @@ public class LiveOpsConsumer {
         }
     }
 
+    // brokerDeadLetters says whether the broker writes the dead letters (L8-5,
+    // KIP-1191). It does so only for records a share group rejects.
+    boolean brokerDeadLetters() {
+        return dlq.equals("none");
+    }
+
     // classify decodes a record and decides what happens to it.
     Classified classify(ConsumerRecord<byte[], byte[]> r) throws InterruptedException {
         Decoder.Event ev;
@@ -345,9 +351,11 @@ public class LiveOpsConsumer {
             Classified c = classify(r);
             switch (c.outcome()) {
                 case DEAD -> {
-                    // With -dlq none (L8-5) the broker writes the dead letter
-                    // when we reject the record (KIP-1191).
-                    if (!dlq.equals("none")) {
+                    if (brokerDeadLetters()) {
+                        // Rejecting the record is enough, but the broker does
+                        // not know the reason: keep it in the log.
+                        System.err.printf("rejecting %s/%d/%d: %s%n", r.topic(), r.partition(), r.offset(), c.reason());
+                    } else {
                         parked.add(deadLetter(r, c.reason()));
                     }
                     dead.add(r);
@@ -380,15 +388,25 @@ public class LiveOpsConsumer {
             Thread.sleep(wait);
         }
         Classified c = classify(r);
-        if (c.outcome() == Outcome.DEAD || (c.outcome() == Outcome.LATER && attempt >= MAX_ATTEMPTS)) {
-            park(List.of(deadLetter(r, c.reason() + " (after " + attempt + " attempts)")));
-        } else if (c.outcome() == Outcome.LATER) {
-            // Back off: 2, 4, 8 s, then every 8 s.
-            long delay = Math.min(1L << attempt, 8);
-            park(List.of(retry(r, attempt + 1, Instant.now().plusSeconds(delay))));
-        } else {
+        if (c.outcome() == Outcome.APPLY) {
             applyEffects(List.of(c.event()));
+            return;
         }
+        String reason = c.reason() + " (after " + attempt + " attempts)";
+        boolean givenUp = c.outcome() == Outcome.DEAD || attempt >= MAX_ATTEMPTS;
+        if (givenUp && !brokerDeadLetters()) {
+            park(List.of(deadLetter(r, reason)));
+            return;
+        }
+        if (givenUp) {
+            // This loop is a consumer group: it cannot reject a record, and has
+            // no dead-letter topic of its own. The record stays in the retry
+            // topic, where it is safe, and the log says so.
+            System.err.printf("still retrying %s: %s%n", header(r, "source"), reason);
+        }
+        // Back off: 2, 4, 8 s, then every 8 s.
+        long delay = 1L << Math.min(attempt, 3);
+        park(List.of(retry(r, attempt + 1, Instant.now().plusSeconds(delay))));
     }
 
     static KafkaShareConsumer<byte[], byte[]> shareConsumer(String brokers, String group) {

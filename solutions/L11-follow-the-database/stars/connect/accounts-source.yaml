@@ -28,6 +28,14 @@ spec:
     publication.name: accounts
     publication.autocreate.mode: filtered
 
+    # L11-4's lesson: confirm a position every second, so that the slot keeps
+    # no WAL while accounts is quiet and other tables are busy. This heartbeat
+    # is a message in the WAL (PostgreSQL 14+) instead of a row: it needs no
+    # table, and the exclude list keeps it out of Kafka.
+    heartbeat.interval.ms: 1000
+    heartbeat.action.query: SELECT pg_logical_emit_message(false, 'heartbeat', now()::varchar)
+    message.prefix.exclude.list: heartbeat
+
     key.converter: io.confluent.connect.avro.AvroConverter
     key.converter.schema.registry.url: http://schema-registry:8081
     value.converter: io.confluent.connect.avro.AvroConverter

@@ -60,6 +60,19 @@ groups:
         annotations:
           summary: "Nothing arrives in game.events"
 
+      # A rule that is quiet while the numbers are old needs one that pages when
+      # they stay old: a broken collector looks like a quiet night. It is no
+      # incident of the game, so it has no incident label.
+      - alert: MetricsStale
+        expr: |
+          time() - sova_last_successful_collection_timestamp_seconds > 60
+          or absent(sova_last_successful_collection_timestamp_seconds)
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The Kafka metrics are old or missing: no other alert can be trusted"
+
       # The group has no members: every live-ops instance is down.
       - alert: ConsumerGroupGone
         expr: sum(kafka_consumergroup_members{consumergroup="live-ops"}) == 0

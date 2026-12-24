@@ -23,6 +23,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 import javax.sql.DataSource;
@@ -63,7 +64,10 @@ public class SeasonReport {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         // A member that does not poll for 6 s is out: that is how the group gets
         // rid of an instance whose check never returns. Keep the promise by
-        // taking less at a time: 100 records at 20 ms are 2 s of work.
+        // taking less at a time: 100 records at 20 ms are 2 s of work. (A real
+        // call to another service also gets a timeout of its own: the group
+        // gives away a stuck instance's partitions, but nothing frees the
+        // instance.)
         props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 6000);
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 100);
 
@@ -112,7 +116,7 @@ public class SeasonReport {
         // players wait for each other instead of deadlocking.
         List<GameEvent> sorted = events.stream()
                 .filter(ev -> ev.eventType().equals(GameEvent.PURCHASE) || ev.eventType().equals(GameEvent.MATCH_END))
-                .sorted(java.util.Comparator.comparing(GameEvent::playerId).thenComparing(GameEvent::eventId))
+                .sorted(Comparator.comparing(GameEvent::playerId).thenComparing(GameEvent::eventId))
                 .toList();
         if (sorted.isEmpty()) {
             return;
