@@ -1,7 +1,7 @@
 # L2 · Event Night
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"
-> 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 💀 · L2-4 🧠
+> 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 💀 · L2-4 🧠 · L2-5 🔵
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -43,6 +43,21 @@ A **delivery timeout** is how long the client keeps retrying a record before fai
 ### 5. Batching trades latency for throughput
 
 `linger.ms` waits a little so batches fill up. Fewer, bigger requests mean higher throughput and better compression, but each record waits a bit longer. Your latency SLO decides how long you can afford to wait.
+
+### 6. A key is a promise about order
+
+Records with the same key go to the same partition (the default partitioner hashes the key), and a partition keeps its order. So a key promises "these stay in order", and the price is that one partition, on one broker, read by one consumer of a group, carries all of them.
+
+That is cheap while no key is big. If one key makes a third of the traffic, its partition gets at least a third, with 6 partitions or with 600: a **hot partition**. Adding partitions, brokers, or consumers spreads the other keys and leaves this one where it is.
+
+What helps is a smaller promise. Ask what the readers really need in order, and use the smallest unit that covers it:
+
+| Key | Keeps in order | Largest unit |
+|---|---|---|
+| none | nothing | one batch |
+| the player | everything a player ever does | grows without limit |
+| a session, an order, a match | what belongs together | small, and there are many |
+| the player plus a random suffix (salting) | nothing across suffixes | as small as you choose |
 
 ## Quests
 

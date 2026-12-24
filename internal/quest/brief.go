@@ -394,6 +394,9 @@ func runFacts(r *Run) []string {
 	if r.LateRatio > 0 {
 		f = append(f, fmt.Sprintf("%s up to %s late", percent(r.LateRatio), time.Duration(r.LateMaxDelayMs)*time.Millisecond))
 	}
+	if r.HotKeyRatio > 0 {
+		f = append(f, percent(r.HotKeyRatio)+" from three players")
+	}
 	if r.BotRatio > 0 {
 		f = append(f, percent(r.BotRatio)+" from bots")
 	}

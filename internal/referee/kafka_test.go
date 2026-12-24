@@ -181,3 +181,40 @@ func TestCompareStats(t *testing.T) {
 		t.Errorf("report %+v, want 1 missing and 1 duplicate", rep)
 	}
 }
+
+func TestCheckTopicMatchOrderAndSkew(t *testing.T) {
+	brokers, cl := fakeKafka(t, "game.events")
+	at := time.Now()
+	var rows []ledger.Row
+	put := func(partition int32, id, match string, typ sim.EventType) {
+		rows = append(rows, ledger.Row{EventID: id, EventTime: at})
+		b, _ := json.Marshal(sim.Event{EventID: id, PlayerID: "p1", Type: typ, MatchID: match, EventTime: at})
+		r := &kgo.Record{Topic: "game.events", Partition: partition, Value: b}
+		if err := cl.ProduceSync(t.Context(), r).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cl, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RecordPartitioner(kgo.ManualPartitioner()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.Close()
+	put(0, "a1", "together", sim.MatchStart)
+	put(0, "a2", "together", sim.MatchEnd)
+	put(0, "b1", "split", sim.MatchStart)
+	put(1, "b2", "split", sim.MatchEnd)
+	put(0, "c2", "backwards", sim.MatchEnd)
+	put(0, "c1", "backwards", sim.MatchStart)
+	put(2, "d", "", sim.Login)
+	put(0, "e1", "running", sim.MatchStart)
+	rep, err := CheckTopic(t.Context(), brokers, "game.events", writeLedger(t, rows...), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.SplitMatches != 2 {
+		t.Errorf("split matches = %d, want split and backwards", rep.SplitMatches)
+	}
+	if got := rep.SLI["busiest_partition_share"]; got != 0.75 {
+		t.Errorf("busiest_partition_share = %v, want 0.75 (6 of 8)", got)
+	}
+}

@@ -113,3 +113,49 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L2-4 Quiz 1", "L2-4 Quiz 2", "L2-4 Quiz 3"]
+
+  - id: L2-5
+    type: mission
+    title: The busiest partition
+    points: 20
+    goal: |
+      Tournament night: three players make four of five events, and one partition carries most of
+      the traffic whatever operations adds. Spread the load, without breaking the one thing the
+      reader needs: a match's start and end in one partition, in order.
+    read: ["6. A key is a promise about order"]
+    predict: ["L2-5 Prediction"]
+    run:
+      program: ./levels/L2-event-night/tournament
+      hot_key_ratio: 0.8
+      topic:
+        name: game.events
+        partitions: 12
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+          message.timestamp.type: LogAppendTime
+      events: 30000
+      rate: 3000
+      seed: 25
+      timeout: 60s
+    slos:
+      - sli: busiest_partition_share
+        op: "<="
+        target: 0.15
+        unit: ""
+        why: An even share of 12 partitions is 0.08. One consumer has to keep up with the busiest one.
+      - sli: split_matches
+        op: "<="
+        target: 0
+        unit: matches
+        why: A match whose end is read before its start is thrown away.
+      - sli: lost_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Every event counts, as in L2-2.
+      - sli: duplicate_events
+        op: "<="
+        target: 0
+        unit: events
+        why: Once.

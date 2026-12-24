@@ -34,3 +34,7 @@
 ## L2-4 Quiz 3
 
 > Why do throughput and latency pull against each other? What decides the balance?
+
+## L2-5 Prediction
+
+> Three players make 80% of the events, and the key is the player ID. How big is the busiest partition's share with 12 partitions, and what does it become with 24?
