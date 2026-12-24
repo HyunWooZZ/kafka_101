@@ -33,6 +33,15 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-24 (3): personal data, rebalance storms, and dead letters from the broker
+
+- **L11-6 Nobody needs the phone number** (🔵, 40 points) and **L11-7 The column nobody announced** (💀, 50 points) are new, after the L11-5 quiz: masking personal data while CDC reads it. New files: `connect/accounts-source.yaml` and `connect/accounts-changelog.yaml`.
+- **L3-7 The report that never finishes** (🔵, 40 points) is new, after the L3-6 quiz, with its own program in `levels/L3-the-dashboard-lies/report/`. Your dashboard consumer is not touched.
+- **L8-5 Let the broker keep the dead letters** (🔵, 30 points) is new, after the L8-4 quiz. It runs your L8-3 consumer with `-dlq none`, so you add that case to your own code. New files: `levels/L8-poison-pill/broker-dlq/`.
+- `NOTES.md` of L3, L8, and L11 gain sections at the end.
+- **L15's metrics come from Strimzi's Extra Metrics**, which replaces the Kafka Exporter. Metric names are the same, so your rules keep working; the lab switches the next time it starts the monitoring. A broker that hangs is now noticed in about 20 to 30 seconds, so `broker_down` in L15-2, L15-4, and L20-4 is back to 50 seconds.
+- Run `make build` after merging.
+
 ### 2026-12-24 (2): hints out of sight, fairer L15 and L17
 
 - **Hints and reviews moved from `level.yaml` to `spoilers/`**, which VS Code hides, so opening a level file no longer spoils it. `quest hint` works as before, with the hints you already opened. `quest show` prints a quest's review again once you have passed it. Run `make build` after merging.
