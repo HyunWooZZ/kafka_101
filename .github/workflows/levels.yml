@@ -196,7 +196,7 @@ jobs:
         if: always() && matrix.level == 'L17-scaling-out'
         run: |
           kubectl -n kafka logs deployment/studio-cruise-control --tail=2000 \
-            | grep -iE "executor|execution|task .*(started|finished|completed)|proposal|anomaly" | tail -120 || true
+            | grep -iE "executor|execution|task .*(started|finished)|proposal|anomaly|NumValidWindows|valid windows" | tail -120 || true
 
       - name: Cluster state on failure
         if: failure()
