@@ -2,8 +2,8 @@
 # the lab's Prometheus for L15-2 and L15-4 and causes incidents; each one
 # must make an alert fire that carries its name in the label `incident`:
 #   broker_down, consumer_stalled, consumer_gone, producers_stopped, hot_partition
-# Explore the metrics at http://localhost:30990 (make monitoring). The Kafka
-# Exporter's metrics start with kafka_ (for example kafka_brokers,
+# Explore the metrics at http://localhost:30990 (make monitoring). Those
+# about Kafka start with kafka_ (for example kafka_brokers,
 # kafka_topic_partition_current_offset, kafka_consumergroup_lag,
 # kafka_consumergroup_members). Docs:
 # https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/

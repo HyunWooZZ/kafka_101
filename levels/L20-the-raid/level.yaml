@@ -227,10 +227,10 @@ quests:
       grace: 60s
       incidents:
         - {name: hot_partition, at: 40s, for: 50s}
-        - {name: broker_down, at: 110s, for: 80s}  # as in L15
-        - {name: consumer_stalled, at: 220s, for: 50s}
-        - {name: consumer_gone, at: 300s, for: 50s}
-        - {name: producers_stopped, at: 380s, for: 50s}
+        - {name: broker_down, at: 110s, for: 50s}
+        - {name: consumer_stalled, at: 190s, for: 50s}
+        - {name: consumer_gone, at: 270s, for: 50s}
+        - {name: producers_stopped, at: 350s, for: 50s}
     slos:
       - sli: missed_incidents
         op: "<="

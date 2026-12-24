@@ -1,6 +1,6 @@
-# The lab's monitoring (Act 5): Prometheus scrapes Strimzi's Kafka Exporter
+# The lab's monitoring (Act 5): Prometheus scrapes Strimzi's Extra Metrics
 # (consumer group lag, offsets, replicas), and Grafana shows it.
-# `scripts/cluster.sh start monitoring` adds the exporter to the Kafka
+# `scripts/cluster.sh start monitoring` adds Extra Metrics to the Kafka
 # cluster and applies this file.
 #
 #   Prometheus: http://localhost:30990 (alerts: /alerts, rules: /rules)
@@ -10,16 +10,16 @@
 # file there and reloads Prometheus (POST /-/reload). Copy one by hand:
 #   kubectl -n kafka exec -i deploy/prometheus -- sh -c 'cat > /etc/prometheus/rules/rules.yaml' < rules.yaml
 #   curl -X POST localhost:30990/-/reload
-# Strimzi runs the Kafka Exporter without a Service (it expects a
+# Strimzi runs Extra Metrics without a Service (it expects a
 # PodMonitor from the Prometheus Operator); this one gives Prometheus a
 # stable name for it.
 apiVersion: v1
 kind: Service
 metadata:
-  name: studio-kafka-exporter
+  name: studio-extra-metrics
 spec:
   selector:
-    strimzi.io/name: studio-kafka-exporter
+    strimzi.io/name: studio-extra-metrics
   ports:
     - name: metrics
       port: 9404
@@ -37,9 +37,9 @@ data:
     rule_files:
       - /etc/prometheus/rules/*.yaml
     scrape_configs:
-      - job_name: kafka-exporter
+      - job_name: extra-metrics
         static_configs:
-          - targets: ["studio-kafka-exporter:9404"]
+          - targets: ["studio-extra-metrics:9404"]
       - job_name: prometheus
         static_configs:
           - targets: ["localhost:9090"]

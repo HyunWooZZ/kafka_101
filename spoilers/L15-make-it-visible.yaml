@@ -4,7 +4,7 @@
 
 L15-1:
   review: |
-    The Kafka Exporter turns cluster state into metrics: offsets per partition, committed
+    Extra Metrics turns cluster state into metrics: offsets per partition, committed
     offsets and lag per group, replicas and in-sync replicas, the broker count. rate() over
     offsets is throughput; lag divided by throughput is how far behind a group is in time.
     Broker internals (request latency, log flush, JVM) come from each broker's JMX, which the

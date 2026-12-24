@@ -14,8 +14,8 @@ You get Prometheus and Grafana, and the job of writing the alert rules the on-ca
 
 `make monitoring` (quest starts it for Act 5 levels) adds:
 
-- **Strimzi's Kafka Exporter**, a Deployment next to the brokers that turns cluster state into metrics. The brokers do not restart.
-- **Prometheus** at <http://localhost:30990>, which scrapes the exporter every 5 s and evaluates rules every 5 s. Alerts are at `/alerts`, rules at `/rules`.
+- **Strimzi's Extra Metrics**, a Deployment next to the brokers that turns cluster state into metrics (every 5 s in the lab). The brokers do not restart.
+- **Prometheus** at <http://localhost:30990>, which scrapes it every 5 s and evaluates rules every 5 s. Alerts are at `/alerts`, rules at `/rules`.
 - **Grafana** at <http://localhost:30300>, with Prometheus as its data source and no login.
 
 quest copies your rules file into Prometheus and reloads it, so a rule that does not parse fails the quest with Prometheus's own error message.
@@ -24,7 +24,7 @@ quest copies your rules file into Prometheus and reloads it, so a rule that does
 
 ### 1. Metrics from the cluster's state
 
-The exporter's metrics include:
+Extra Metrics' metrics include:
 
 | Metric | What it measures |
 |---|---|
@@ -41,7 +41,7 @@ The exporter's metrics include:
 
 ### 3. Rules, `for`, and delay
 
-A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, the exporter's own refresh, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.
+A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, Extra Metrics' own collection interval, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.
 
 ## Quests
 
@@ -88,10 +88,12 @@ A rule that does not parse fails the reload, and Prometheus keeps the old rules:
 
 The book's chapter 13 centers on JMX metrics and lag checkers such as Burrow. Since then, Prometheus and Grafana became the default stack, operators like Strimzi wire exporters for you, and KIP-714 brought client metrics to the broker.
 
+**Extra Metrics or Kafka Exporter?** Most dashboards you will meet were built on the open-source Kafka Exporter. Strimzi 1.4 (December 2026) deprecated it for Extra Metrics, which keeps the metric names, so rules move over unchanged. Two differences: its regular expressions must match a whole topic or group name, and a partition a group never committed reports a lag of `-1`.
+
 ## Official docs
 
 - Prometheus alerting rules: <https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/>
 - PromQL functions (`rate`, aggregation): <https://prometheus.io/docs/prometheus/latest/querying/functions/>
-- Strimzi Kafka Exporter: <https://strimzi.io/docs/operators/latest/deploying#assembly-kafka-exporter-str>
+- Strimzi Extra Metrics: <https://strimzi.io/docs/operators/latest/deploying> (search for "Extra Metrics")
 - Kafka monitoring: <https://kafka.apache.org/documentation/#monitoring>
 - KIP-714: <https://cwiki.apache.org/confluence/display/KAFKA/KIP-714%3A+Client+metrics+and+observability>

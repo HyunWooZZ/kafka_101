@@ -77,7 +77,7 @@
 - **실행 환경은 k3s 하나.** k3d가 k3s를 띄우고, Strimzi Operator가 Kafka를 운영하고, PostgreSQL이 함께 돈다. Codespaces, GitHub Actions, Linux에서 모두 같은 `make up`.
 - **Mac 로컬은 개발 전용.** RAM 8GB Mac의 Docker VM으로는 클러스터를 못 띄운다. 로컬에서는 Go 코드와 `loggen -sink stdout`만 돌리고, 플레이는 Codespaces에서 한다.
 - **기록은 학습자의 것.** `quest check`는 로컬에서 채점하고, 결과는 `record/`에 남는다(퀘스트별 최고 결과 + check·힌트·서약을 모두 쌓는 history). git에서 제외되어 원본 저장소에는 절대 섞이지 않고, `quest save`로 일부러 커밋해 학습자가 자기 fork에 push한다. 캐시(빌드, 실행 로그, 백업)는 `.quest/`에 남는다.
-- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`). 변경이 영향을 줄 수 있는 레벨만 플레이한다. `levels/<L>/`이나 `docs/levels/<L>.md`가 바뀌면 레벨 L, 그 밖의 문서만 바뀌면 플레이하지 않는다. 한 Act만 쓰는 코드(`actN/` 디렉터리나 `actN_*` 파일)가 바뀌면 그 Act의 레벨만, 그 밖의 공유되는 것(Go 코드, 클러스터, 스크립트)이 바뀌면 모든 레벨을 플레이한다. PR에 다시 push하면 직전 push의 실행이 통과한 경우 그 뒤에 바뀐 것만 플레이하고, PR에서 이미 통과한 트리 그대로인 squash 머지는 다시 플레이하지 않는다(`scripts/ci-plan.sh`). `solutions`는 항상 `main`과 맞는다. 레벨과 참고 구현을 함께 바꾸는 PR은 참고 구현을 `solutions-pr/<브랜치>`에 push하고, CI는 그 PR에서만 이를 쓴다. PR이 머지되면 `solutions`로 합쳐진다.
+- **레벨 검증은 CI가 한다.** `.github/workflows/levels.yml`이 실제 클러스터에서 레벨을 플레이한다. 시작 코드는 실패해야 하고, `solutions` 브랜치의 참고 구현은 통과해야 한다(`solutions/<level>/expect.txt`). 변경이 영향을 줄 수 있는 레벨만 플레이한다. `levels/<L>/`이 바뀌면 레벨 L을 플레이하고, 문서(레벨 가이드 포함)나 단위 테스트만 바뀌면 플레이하지 않는다. 한 Act만 쓰는 코드(`actN/` 디렉터리나 `actN_*` 파일)가 바뀌면 그 Act의 레벨만, 그 밖의 공유되는 것(Go 코드, 클러스터, 스크립트)이 바뀌면 모든 레벨을 플레이한다. PR에 다시 push하면 직전 push의 실행이 통과한 경우 그 뒤에 바뀐 것만 플레이하고, PR에서 이미 통과한 트리 그대로인 squash 머지는 다시 플레이하지 않는다(`scripts/ci-plan.sh`). 한 잡에서 25분 넘게 걸리는 레벨은 퀘스트별로 나누고(`scripts/ci-shards.txt`), 이미지와 아티팩트는 우리와 무관하게 바뀌므로 매주 한 번 전부 플레이한다. `solutions`는 항상 `main`과 맞는다. 레벨과 참고 구현을 함께 바꾸는 PR은 참고 구현을 `solutions-pr/<브랜치>`에 push하고, CI는 그 PR에서만 이를 쓴다. PR이 머지되면 `solutions`로 합쳐진다.
 
 | Act | 추가 구성 요소 |
 |---|---|
@@ -269,7 +269,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 | 구성 요소 | 선택 | 알게 된 것 |
 |---|---|---|
 | Flink (Act 4) | Flink 2.3 세션 클러스터. JobManager와 SQL Gateway가 한 Pod(NodePort 30881, 30883), TaskManager 하나. 이미지(`k8s/flink`)에 Kafka 커넥터, Iceberg 런타임, S3 플러그인을 넣었다. 설정은 `FLINK_PROPERTIES`로 | 체크포인트는 RustFS에 둔다. Iceberg upsert에는 기본 키와 `write.upsert.enabled`가 필요하고, 커밋은 체크포인트 때만 일어난다. JSON `TIMESTAMP_LTZ`는 `Z`가 붙은 ISO-8601이어야 한다. `result`는 예약어다. `ROW_NUMBER() … ORDER BY window_time = 1`이면 중복 제거 결과가 append-only로 남는다. JobManager는 약 900 MiB가 필요하다 |
-| 모니터링 (L15) | Strimzi Kafka Exporter와 그 Service, Prometheus, Grafana. quest가 학습자 규칙을 넣고 다시 읽힌다 | Strimzi는 exporter에 Service를 만들지 않는다(PodMonitor를 전제한다). exporter는 10~20초 늦어서, 장애는 50초 동안 일으키고 감지는 60초까지 허용한다. `broker_down`은 장애 내내 브로커를 얼린다(SIGSTOP). 죽인 브로커는 몇 초 만에 다시 떠서, 아무도 알아채기 전에 돌아올 때가 있다 Kafka Exporter는 1.11.0(Strimzi 1.3.1 이미지)으로 고정한다. Strimzi 1.4의 1.12.0은 브로커가 응답을 멈추면 첫 scrape를 30초 붙잡아 Prometheus의 대기 시간을 넘기고, 그래서 `broker_down`이 뜨지 않았다. |
+| 모니터링 (L15) | Strimzi Extra Metrics(2026-12-24까지는 Kafka Exporter)와 그 Service, Prometheus, Grafana. quest가 학습자 규칙을 넣고 다시 읽힌다 | Strimzi는 Extra Metrics에 Service를 만들지 않는다(PodMonitor를 전제한다). 지표는 10~20초 늦어서, 장애는 50초 동안 일으키고 감지는 60초까지 허용한다. `broker_down`은 장애 내내 브로커를 얼린다(SIGSTOP). 죽인 브로커는 몇 초 만에 다시 떠서, 아무도 알아채기 전에 돌아올 때가 있다. Extra Metrics는 기본값으로 30초마다 수집하고 응답 없는 브로커를 60초 기다린다. 랩은 둘 다 5초로 줄였다 |
 | 보안 (L16) | JSON 패치(`k8s/security-patch.json`)로 SCRAM 리스너(NodePort 30096~30099, 내부 9095), simple 인가, User Operator를 추가한다. 평문 리스너는 quest와 나머지 랩을 위해 `ANONYMOUS` super user로 열어 둔다 | 쿼터는 브로커마다 적용된다. 그래서 클러스터 전체 예산은 쿼터 × 그 클라이언트의 파티션 리더가 있는 브로커 수다. 백필은 Kafka의 Java perf 프로듀서로 돌린다. franz-go는 스로틀을 세 배까지 넘겼고, 기본 압축 때문에 반복 바이트가 쿼터에 잡히지 않았다 |
 | Cruise Control (L17) | Strimzi `cruiseControl`. 15초마다 샘플링해 30초 구간에 담고(CC의 `metadata.max.age.ms`와 브로커의 `cruise.control.metrics.reporter.metrics.reporting.interval.ms`는 10초), `min.valid.partition.ratio`는 0.5. 브로커 4번은 풀의 노드 ID와 NodePort(30089)를 받는다 | Cruise Control은 메타데이터 갱신 주기나 브로커의 보고 주기(기본 55초, 60초. 처음 랩은 60초 구간을 썼다)보다 짧은 샘플링을 거부한다. 구간은 두 샘플의 시각이 벌어질 수 있는 20초(10초마다 보고되는 지표를 15초마다 샘플링)보다도 길어야 한다. 15초 구간에서는 시작 시점의 3분의 1에서 구간이 하나 걸러 계속 비어 유효한 구간이 생기지 않았다(2026-12-24 CI에서 55분 동안 제안이 없었다). 새 브로커는 자기 메타데이터 갱신과 Strimzi의 capacity 파일 갱신이 끝나야 알기 때문에, quest가 그때까지 제안을 새로 요청한다. Strimzi는 참인 조건을 모두 보고한다(`NotReady Warning`). `KafkaRebalance`를 지워도 실행은 멈추지 않아서 quest가 먼저 멈춘다. 이동 한 번에 약 5분(제안 2~3분, 완료 약 2분)이라 L17이 가장 느리다. CI에서 약 30분 15초 샘플링(2026-12-18)으로 job이 21.6분에서 17.5분이 됐다. 이동 한 번에 남은 시간은 약 60초의 실행(대부분 CC가 자기 샘플 토픽 `strimzi.cruisecontrol.*`(각 32 파티션)을 5초마다 5개씩 옮기는 것)과, 그 뒤 Strimzi가 `KafkaRebalance`를 Ready로 표시하기까지 약 50초다. |
 | Tiered storage (L18) | Strimzi Kafka 이미지에 Aiven tiered storage 1.2.1(`core`, `s3`)을 넣은 이미지(`k8s/kafka-tiered`), RustFS 버킷 `tiered`, 10초마다 보존 확인, 5초마다 복사 | 닫힌 세그먼트만 옮겨지므로 랩은 시간으로 세그먼트를 굴린다(`segment.ms`). quest는 ListOffsets `earliest-local`(`-4`, KIP-1005)로 로컬 비율을 채점한다 |
@@ -281,7 +281,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 
 | 영역 | 선택 | 메모 |
 |---|---|---|
-| Kafka | Apache Kafka 4.4.0 on Strimzi 1.4.0, KRaft 전용 | 2026-12-18에 Strimzi 1.4.0(2026-12-14)이 4.4.0을 지원하면서 4.3.2 on Strimzi 1.3.1에서 올렸다. Strimzi 1.4는 Kafka Exporter(L15)를 deprecated하고 `spec.extraMetrics`를 권한다. L15는 아직 exporter를 쓴다. 이 업그레이드는 나중에 퀘스트로 만들 수 있다 |
+| Kafka | Apache Kafka 4.4.0 on Strimzi 1.4.0, KRaft 전용 | 2026-12-18에 Strimzi 1.4.0(2026-12-14)이 4.4.0을 지원하면서 4.3.2 on Strimzi 1.3.1에서 올렸다. Strimzi 1.4가 Kafka Exporter를 deprecated해서 L15는 `spec.extraMetrics`로 옮겼다. 이 업그레이드는 나중에 퀘스트로 만들 수 있다 |
 | 컨슈머 그룹 | 새 프로토콜(KIP-848)을 기존 프로토콜과 함께 다룸 | 4.0 GA. franz-go는 `kgo.ServerSideBalancer()` |
 | 큐 방식 소비 | Share Group (KIP-932) | 4.2에서 production-ready, 4.4에서 Share Group DLQ(KIP-1191). franz-go는 v1.21부터 Share Group 소비 지원, 트랜잭션은 아직 미지원 |
 | 오브젝트 스토리지 | Tiered Storage(KIP-405)는 L18에서 실습(RustFS 위에 Aiven remote storage manager 1.2.1, S3), Diskless(KIP-1150)는 탐험 | KIP-1150은 2026-03 채택, 구현 KIP는 논의 중 |
@@ -291,7 +291,7 @@ Act 1이 약 7 GiB, Schema Registry가 0.5 GiB를 쓴다. Act 3은 Connect(약 1
 | 테이블 유지보수 | Iceberg Java core API(학습자 잡)와 Spark `rewrite_data_files` | PyIceberg 0.12에는 데이터 컴팩션이 아직 없음 |
 | 스트림 처리 | Apache Flink 2.3, Flink SQL 위주 | Iceberg 1.12가 Flink 2.2, 2.3 지원 |
 | CDC | Debezium (PostgreSQL) | PostgreSQL은 이미 `wal_level=logical`로 실행 중 |
-| 모니터링 | Strimzi Kafka Exporter, Prometheus 3.17, Grafana 13.3 | Prometheus Operator 없이 일반 Deployment. 규칙은 `/-/reload`로 다시 읽는다 |
+| 모니터링 | Strimzi Extra Metrics, Prometheus 3.17, Grafana 13.3 | Prometheus Operator 없이 일반 Deployment. 규칙은 `/-/reload`로 다시 읽는다 |
 | 보안 | SASL/SCRAM-SHA-512, simple 인가, 쿼터를 Strimzi `KafkaUser`로 | mTLS와 OAuth/OIDC는 L16 탐험에서 비교 |
 | 재분배 | Strimzi `KafkaRebalance`를 통한 Cruise Control | 모드 `full`, `add-brokers`, `remove-brokers` |
 | 미러링 | Strimzi `KafkaMirrorMaker2`를 통한 MirrorMaker 2(`v1`: `target`과 `mirrors`) | 클러스터 링킹과 스트레치 클러스터는 L19 탐험에서 비교 |
