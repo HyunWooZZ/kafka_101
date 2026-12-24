@@ -50,7 +50,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <text class="label" x="370.5" y="54" text-anchor="middle">files, 100 to 149</text>
 <circle class="mark red" cx="465" cy="49" r="11"/><text class="num" x="465" y="53.5" text-anchor="middle">3</text>
 <text class="label" x="454" y="30" text-anchor="start">crash</text>
-<path class="line orange" d="M528 182L565.8 64" marker-end="url(#l9-sink-offsets-orange)"/>
+<path class="line orange" d="M383.1 182L565.8 64" marker-end="url(#l9-sink-offsets-orange)"/>
 <circle class="mark orange" cx="578.4" cy="49" r="11"/><text class="num" x="578.4" y="53.5" text-anchor="middle">4</text>
 <text class="label" x="578.4" y="30" text-anchor="middle">starts at 100</text>
 <rect class="orange" x="597.3" y="36" width="144.9" height="26" rx="5"/>

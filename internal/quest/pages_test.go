@@ -181,8 +181,6 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 
 	var p strings.Builder
 	w := func(format string, a ...any) { fmt.Fprintf(&p, format, a...) }
-	w("<!-- Made from %s and %s. Do not edit; run: go test ./internal/quest -run TestQuestPages -update -->\n\n",
-		rel(root, filepath.Join(l.dir, "level.yaml")), l.Guide)
 	w("# %s %s · %s\n\n", Icons[q.Type], q.ID, q.Title)
 	w("%s%s · %d points · [%s %s](%s)\n\n", strings.ToUpper(q.Type[:1]), q.Type[1:], q.Points, l.ID, l.Title, guideFile)
 	goal := markdown(q.Goal)
@@ -337,11 +335,19 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 	if n := len(q.Hints); n > 0 {
 		w("- `quest hint %s` shows the next of %d hints. Each costs points when you pass, later ones more.\n", q.ID, n)
 	}
+	if len(q.Hints) == 0 && q.Type != "quiz" {
+		w("- This quest has no hints. The ideas behind it are in [the guide of %s](%s).\n", l.ID, guideFile)
+	}
 	if q.Run != nil || q.Inspect != nil {
 		w("- A check that does not pass says which target it missed.\n")
+	}
+	if q.Type != "quiz" {
 		w("- `quest doctor` says whether the lab is healthy.\n")
 	}
 	w("- `quest show %s` prints this page's short version in the terminal. New to SLOs? [How grading works](../slo.md)\n", q.ID)
+	// At the end: MkDocs takes a page's menu title only from a first line.
+	w("\n<!-- Made from %s and %s. Do not edit; run: go test ./internal/quest -run TestQuestPages -update -->\n",
+		rel(root, filepath.Join(l.dir, "level.yaml")), l.Guide)
 	return p.String(), nil
 }
 

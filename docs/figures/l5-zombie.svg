@@ -43,7 +43,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <text class="name" x="16" y="202" text-anchor="start">instance B</text>
 <text class="name" x="16" y="276" text-anchor="start">output topic</text>
 <circle class="mark blue" cx="168.9" cy="49" r="11"/><text class="num" x="168.9" y="53.5" text-anchor="middle">1</text>
-<text class="label" x="157.9" y="30" text-anchor="start">p1, open transaction</text>
+<text class="label" x="157.9" y="30" text-anchor="start">writes purchase p1, open</text>
 <path class="line blue" d="M168.9 64L206.7 256" marker-end="url(#l5-zombie-blue)"/>
 <text class="label" x="219.3" y="300" text-anchor="middle">p1 of A, open</text>
 <rect class="gray" x="326.4" y="36" width="289.8" height="26" rx="5"/>

@@ -50,8 +50,8 @@ func l8Share() *Fig {
 		"b=broker|one partition", "m1=member 1", "m2=member 2").
 		Step(1, "b", 3, Gray, ">p42 login to 1, p42 logout to 2").Arrow("b", 3, "m1", 8, Blue).Arrow("b", 3, "m2", 12, Orange).
 		Bar("m1", 8, 40, Blue, "login").Bar("m2", 12, 28, Orange, "logout").
-		Step(2, "m2", 32, Red, "_>ACCEPT: logout is done first").
+		Step(2, "m2", 32, Red, "_>ACCEPT: logout first").
 		Step(3, "m1", 44, Blue, "_>RELEASE").Arrow("m1", 46, "b", 52, Blue).
-		Step(4, "b", 54, Gray, ">login again, at once").Arrow("b", 56, "m2", 66, Blue).Bar("m2", 66, 82, Blue, "login, no. 2").
-		Step(5, "m2", 88, Red, "_no. 5: dropped")
+		Step(4, "b", 54, Gray, ">login again, at once").Arrow("b", 56, "m2", 61, Blue).Bar("m2", 61, 77, Blue, "2nd delivery").Note("m2", 80, "...").
+		Bar("m2", 83, 90, Red, "5th").Step(5, "m2", 94, Red, "_<still fails: dropped")
 }

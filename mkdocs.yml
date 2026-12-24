@@ -9,7 +9,6 @@ theme:
   name: material
   features:
     - navigation.sections
-    - navigation.indexes
     - navigation.top
     - navigation.footer
     - content.code.copy
@@ -54,19 +53,19 @@ nav:
   - How grading works: slo.md
   - "Act 1: Kafka fundamentals":
       - L1 First Events:
-          - levels/L1-first-events.md
+          - Guide: levels/L1-first-events.md
           - quests/L1-1.md
           - quests/L1-2.md
           - quests/L1-3.md
       - L2 Event Night:
-          - levels/L2-event-night.md
+          - Guide: levels/L2-event-night.md
           - quests/L2-1.md
           - quests/L2-2.md
           - quests/L2-3.md
           - quests/L2-4.md
           - quests/L2-5.md
       - L3 The Dashboard Lies:
-          - levels/L3-the-dashboard-lies.md
+          - Guide: levels/L3-the-dashboard-lies.md
           - quests/L3-1.md
           - quests/L3-2.md
           - quests/L3-3.md
@@ -75,7 +74,7 @@ nav:
           - quests/L3-6.md
           - quests/L3-7.md
       - L4 The Payment Topic:
-          - levels/L4-the-payment-topic.md
+          - Guide: levels/L4-the-payment-topic.md
           - quests/L4-1.md
           - quests/L4-2.md
           - quests/L4-3.md
@@ -83,26 +82,26 @@ nav:
           - quests/L4-5.md
           - quests/L4-6.md
       - L5 Exactly Once:
-          - levels/L5-exactly-once.md
+          - Guide: levels/L5-exactly-once.md
           - quests/L5-1.md
           - quests/L5-2.md
           - quests/L5-3.md
           - quests/L5-4.md
   - "Act 2: Data contracts":
       - L6 Signing the Contract:
-          - levels/L6-signing-the-contract.md
+          - Guide: levels/L6-signing-the-contract.md
           - quests/L6-1.md
           - quests/L6-2.md
           - quests/L6-3.md
           - quests/L6-4.md
       - L7 Contract Breach:
-          - levels/L7-contract-breach.md
+          - Guide: levels/L7-contract-breach.md
           - quests/L7-1.md
           - quests/L7-2.md
           - quests/L7-3.md
           - quests/L7-4.md
       - L8 Poison Pill:
-          - levels/L8-poison-pill.md
+          - Guide: levels/L8-poison-pill.md
           - quests/L8-1.md
           - quests/L8-2.md
           - quests/L8-3.md
@@ -110,20 +109,20 @@ nav:
           - quests/L8-5.md
   - "Act 3: Into the lakehouse":
       - L9 Topics into Tables:
-          - levels/L9-topics-into-tables.md
+          - Guide: levels/L9-topics-into-tables.md
           - quests/L9-1.md
           - quests/L9-2.md
           - quests/L9-3.md
           - quests/L9-4.md
       - L10 Small-File Hell:
-          - levels/L10-small-file-hell.md
+          - Guide: levels/L10-small-file-hell.md
           - quests/L10-1.md
           - quests/L10-2.md
           - quests/L10-3.md
           - quests/L10-4.md
           - quests/L10-5.md
       - L11 Follow the Database:
-          - levels/L11-follow-the-database.md
+          - Guide: levels/L11-follow-the-database.md
           - quests/L11-1.md
           - quests/L11-2.md
           - quests/L11-3.md
@@ -133,21 +132,21 @@ nav:
           - quests/L11-7.md
   - "Act 4: Stream processing":
       - L12 Time Is Not One Thing:
-          - levels/L12-time-is-not-one-thing.md
+          - Guide: levels/L12-time-is-not-one-thing.md
           - quests/L12-1.md
           - quests/L12-2.md
           - quests/L12-3.md
           - quests/L12-4.md
           - quests/L12-5.md
       - L13 Guard the State:
-          - levels/L13-guard-the-state.md
+          - Guide: levels/L13-guard-the-state.md
           - quests/L13-1.md
           - quests/L13-2.md
           - quests/L13-3.md
           - quests/L13-4.md
           - quests/L13-5.md
       - L14 Strange Players:
-          - levels/L14-strange-players.md
+          - Guide: levels/L14-strange-players.md
           - quests/L14-1.md
           - quests/L14-2.md
           - quests/L14-3.md
@@ -155,35 +154,35 @@ nav:
           - quests/L14-5.md
   - "Act 5: Platform owner":
       - L15 Make It Visible:
-          - levels/L15-make-it-visible.md
+          - Guide: levels/L15-make-it-visible.md
           - quests/L15-1.md
           - quests/L15-2.md
           - quests/L15-3.md
           - quests/L15-4.md
           - quests/L15-5.md
       - L16 Protect the Neighbors:
-          - levels/L16-protect-the-neighbors.md
+          - Guide: levels/L16-protect-the-neighbors.md
           - quests/L16-1.md
           - quests/L16-2.md
           - quests/L16-3.md
           - quests/L16-4.md
           - quests/L16-5.md
       - L17 Scaling Out:
-          - levels/L17-scaling-out.md
+          - Guide: levels/L17-scaling-out.md
           - quests/L17-1.md
           - quests/L17-2.md
           - quests/L17-3.md
           - quests/L17-4.md
           - quests/L17-5.md
       - L18 The Bottomless Log:
-          - levels/L18-the-bottomless-log.md
+          - Guide: levels/L18-the-bottomless-log.md
           - quests/L18-1.md
           - quests/L18-2.md
           - quests/L18-3.md
           - quests/L18-4.md
           - quests/L18-5.md
       - L19 The Region Is Gone:
-          - levels/L19-the-region-is-gone.md
+          - Guide: levels/L19-the-region-is-gone.md
           - quests/L19-1.md
           - quests/L19-2.md
           - quests/L19-3.md
@@ -193,7 +192,7 @@ nav:
           - quests/L19-7.md
   - Final raid:
       - L20 The Raid:
-          - levels/L20-the-raid.md
+          - Guide: levels/L20-the-raid.md
           - quests/L20-1.md
           - quests/L20-2.md
           - quests/L20-3.md

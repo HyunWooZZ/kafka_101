@@ -56,6 +56,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <rect class="gray" x="250.8" y="110" width="94.5" height="26" rx="5"/>
 <text class="label" x="298.1" y="128" text-anchor="middle">3</text>
 <circle class="mark gray" cx="370.5" cy="123" r="11"/><text class="num" x="370.5" y="127.5" text-anchor="middle">1</text>
+<text class="label" x="381.5" y="152" text-anchor="end">still open</text>
 <rect class="gray" x="389.4" y="110" width="170.1" height="26" rx="5"/>
 <text class="label" x="474.5" y="128" text-anchor="middle">7</text>
 <circle class="mark blue" cx="528" cy="49" r="11"/><text class="num" x="528" y="53.5" text-anchor="middle">2</text>
@@ -67,7 +68,7 @@ path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}pa
 <rect class="blue" x="162.6" y="184" width="415.8" height="26" rx="5"/>
 <text class="label" x="370.5" y="202" text-anchor="middle">open: counts 3, 8, 9</text>
 <rect class="green" x="597.3" y="184" width="81.9" height="26" rx="5"/>
-<text class="label" x="638.3" y="202" text-anchor="middle">result 3</text>
+<text class="label" x="638.3" y="202" text-anchor="middle">3 events</text>
 <path class="line red" d="M717 64L723.3 182" marker-end="url(#l12-watermark-red)"/>
 <circle class="mark red" cx="729.6" cy="197" r="11"/><text class="num" x="729.6" y="201.5" text-anchor="middle">4</text>
 <text class="label" x="740.6" y="226" text-anchor="end">7: dropped</text>

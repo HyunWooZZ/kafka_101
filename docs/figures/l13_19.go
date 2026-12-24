@@ -47,12 +47,16 @@ func l14Windows() *Fig {
 
 func l15Delay() *Fig {
 	return New("l15-delay", "Every stage between an incident and its page waits for the one before it, and a failed scrape starts the last wait again",
-		"b=cluster", "x=collector", "p=Prometheus", "r=alert rule").
+		"# Every stage adds its wait", "b=cluster", "x=collector", "p=Prometheus", "r=alert rule",
+		"# One scrape fails on the way", "p2=Prometheus", "r2=alert rule").
 		Step(1, "b", 3, Red, ">incident starts").
 		Bar("x", 3, 20, Gray, "next round").Arrow("x", 20, "p", 22, Gray).Step(2, "x", 24, Gray, ">has the numbers").
 		Bar("p", 22, 38, Gray, "next scrape").Arrow("p", 38, "r", 40, Gray).Step(3, "p", 42, Gray, ">stores them").
 		Bar("r", 40, 56, Gray, "rate() falls").Bar("r", 57, 72, Orange, "for:").Step(4, "r", 76, Green, ">page").
-		Step(5, "p", 86, Red, "<failed scrape").Arrow("p", 86, "r", 92, Red).Note("r", 92, "_for: from 0")
+		Bar("p2", 22, 38, Gray, "next scrape").Arrow("p2", 38, "r2", 40, Gray).
+		Bar("r2", 40, 56, Gray, "rate() falls").Bar("r2", 57, 66, Orange, "for:").
+		Step(5, "p2", 64, Red, ">scrape fails").Arrow("p2", 65, "r2", 68, Red).
+		Bar("r2", 70, 85, Red, "for: from 0").Note("r2", 88, "_>page, late")
 }
 
 func l15Stale() *Fig {

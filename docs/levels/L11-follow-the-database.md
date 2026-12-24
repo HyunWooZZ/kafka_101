@@ -82,12 +82,25 @@ Work from the quest's own page, linked at the top. It repeats what is below for 
 
 ### 🟢 L11-1 Snapshot, then stream
 
-Run `quest check L11-2` once (it creates the `players` table and starts your connectors), then watch the topic and change a row yourself:
+Run `quest check L11-2` once (it creates the `players` table and starts your connectors), then watch the topic in one terminal:
+
+```bash
+# Every new change from now on, with its key; Ctrl-C ends it
+kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic cdc.public.players --formatter-property print.key=true
+```
+
+and change two rows in another:
 
 ```bash
 kubectl -n kafka exec -it deploy/postgres -- psql -U studio -d studio \
   -c "UPDATE players SET coins = coins + 1 WHERE player_id = 'p1'" \
   -c "DELETE FROM players WHERE player_id = 'p2'"
+```
+
+The snapshot's records are at the start of the topic:
+
+```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic cdc.public.players --from-beginning --max-messages 5
 ```

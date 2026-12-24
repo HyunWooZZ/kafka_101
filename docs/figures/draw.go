@@ -212,7 +212,7 @@ func (f *Fig) Arrow(row0 string, t0 float64, row1 string, t1 float64, tone Tone)
 // Lost is an arrow that never arrives: it ends in a cross on its way.
 func (f *Fig) Lost(row0 string, t0 float64, row1 string, t1 float64) *Fig {
 	l := f.between(row0, t0, row1, t1)
-	x, y := round(l.x0+(l.x1-l.x0)*0.6), round(l.y0+(l.y1-l.y0)*0.6)
+	x, y := round(l.x0+(l.x1-l.x0)*0.8), round(l.y0+(l.y1-l.y0)*0.8)
 	f.wrong = true
 	fmt.Fprintf(&f.body, `<path class="line red" d="M%g %gL%g %g"/><path class="cross thin" d="M%g %gl10 10m0 -10l-10 10"/>`+"\n", l.x0, l.y0, x, y, x-5, y-5)
 	return f

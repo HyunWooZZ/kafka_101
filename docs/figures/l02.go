@@ -7,7 +7,7 @@ func l2Send() *Fig {
 		Step(1, "c", 3, Blue, ">send() returns at once").Arrow("c", 3, "b", 7, Blue).
 		Bar("b", 7, 38, Gray, "waits for a full batch").
 		Arrow("b", 38, "l", 44, Blue).Step(2, "l", 46, Blue, "_writes and replicates").
-		Arrow("l", 60, "c", 72, Green).Step(3, "c", 74, Green, ">callback: it arrived").
+		Arrow("l", 48, "c", 72, Green).Step(3, "c", 74, Green, ">callback: it arrived").
 		Step(4, "c2", 3, Blue, ">send()").Arrow("c2", 3, "b2", 7, Blue).
 		Bar("b2", 7, 28, Gray, "waits").Crash("c2", 32, ">main() ends").Crash("b2", 32, ">buffer is gone").
 		Step(5, "l2", 46, Red, "_never sees the record")

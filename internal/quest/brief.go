@@ -264,7 +264,7 @@ func answersNeeded(q *Quest) string {
 	if q.Type == "quiz" {
 		return fmt.Sprintf("All %d answers are written in NOTES.md, in your own words", len(q.Answer))
 	}
-	return "You wrote " + strings.Join(q.Answer, " and ") + " in NOTES.md"
+	return "Your " + strings.Join(q.Answer, " and ") + " is written in NOTES.md"
 }
 
 // wrap breaks text into lines of at most 100 characters: the first starts with

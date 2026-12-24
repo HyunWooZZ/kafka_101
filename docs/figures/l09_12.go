@@ -18,7 +18,7 @@ func l9SinkOffsets() *Fig {
 		Bar("t", 0, 20, Blue, "files, 0 to 99").Arrow("t", 20, "c", 25, Blue).
 		Step(1, "c", 26, Blue, "").Arrow("c", 28, "b", 33, Green).Step(2, "b", 34, Green, "_>rows and offset 100").
 		Bar("t", 24, 46, Blue, "files, 100 to 149").Step(3, "t", 50, Red, ">crash").
-		Arrow("b", 60, "t", 66, Orange).Step(4, "t", 68, Orange, "starts at 100").
+		Arrow("b", 37, "t", 66, Orange).Step(4, "t", 68, Orange, "starts at 100").
 		Bar("t", 71, 94, Orange, "files, 100 to 149").Arrow("t", 92, "b", 95, Green).Step(5, "b", 96, Green, "_<once")
 }
 
@@ -31,7 +31,7 @@ func l10TwoWriters() *Fig {
 		Step(3, "j", 54, Red, "commits on 5: refused").Arrow("j", 54, "c", 56, Red).
 		Arrow("j", 71, "c", 75, Green).Step(4, "j", 71, Green, "_>").Note("j", 75, ">again, on 6").Bar("c", 76, 100, Green, "7: AB and C").
 		Bar("c2", 0, 34, Gray, "5").Step(5, "j2", 6, Blue, ">starts from 5").Bar("j2", 9, 50, Blue, "rewrites files A and B").
-		Step(6, "s2", 30, Orange, "_deletes rows in A").Arrow("s2", 30, "c2", 35, Orange).Bar("c2", 36, 100, Gray, "6, without file A").
+		Step(6, "s2", 30, Orange, "_deletes rows in A").Arrow("s2", 30, "c2", 35, Orange).Bar("c2", 36, 100, Gray, "6, without those rows").
 		Step(7, "j2", 54, Red, ">must fail: AB holds the deleted rows").Lost("j2", 54, "c2", 58)
 }
 
@@ -42,9 +42,9 @@ func l11Slot() *Fig {
 		Step(1, "c", 8, Blue, "_>reads, confirms").Arrow("c", 8, "s", 12, Blue).
 		Bar("s", 13, 72, Gray, "stays where it is").
 		Bar("c", 30, 62, Gray, "paused").Step(2, "c", 27, Red, "").
-		Bar("k", 0, 27, Green, "little").Bar("k", 28, 74, Red, "grows with every write").Step(3, "k", 78, Red, "").
+		Bar("k", 0, 27, Green, "little").Step(3, "k", 31, Red, "").Bar("k", 34, 74, Red, "grows with every write").
 		Step(4, "c", 66, Green, "_>catches up, confirms").Arrow("c", 68, "s", 73, Green).Step(5, "s", 75, Green, ">moves").
-		Bar("k", 82, 100, Green, "freed")
+		Bar("k", 78, 100, Green, "freed")
 }
 
 func l11Snapshot() *Fig {
@@ -61,11 +61,11 @@ func l11Snapshot() *Fig {
 
 func l11Outbox() *Fig {
 	return New("l11-outbox", "With two separate writes a crash loses the event; with an outbox row in the same transaction the event follows from the database",
-		"# Two writes", "s=service", "d=database", "k=game.purchases",
-		"# Outbox", "s2=service", "d2=database", "k2=game.purchases").
-		Step(1, "s", 3, Blue, ">saves the order").Arrow("s", 3, "d", 8, Blue).Note("d", 12, "_order").
+		"# Two writes", "d=database", "s=service", "k=game.purchases",
+		"# Outbox", "d2=database", "s2=service", "k2=game.purchases").
+		Step(1, "s", 3, Blue, "_>saves the order").Arrow("s", 3, "d", 8, Blue).Note("d", 9, ">order").
 		Crash("s", 32, ">crash").Lost("s", 36, "k", 54).Step(2, "k", 62, Red, "_never hears of the order").
-		Step(3, "s2", 3, Blue, ">saves order and outbox row together").Arrow("s2", 3, "d2", 8, Blue).Note("d2", 16, "_order + event").
+		Step(3, "s2", 3, Blue, "_>saves order and outbox row together").Arrow("s2", 3, "d2", 8, Blue).Note("d2", 9, ">order + event").
 		Crash("s2", 52, ">crash").
 		Step(4, "d2", 58, Green, ">CDC reads the committed row").Arrow("d2", 60, "k2", 70, Green).Step(5, "k2", 72, Green, "_event arrives")
 }
@@ -74,9 +74,9 @@ func l12Watermark() *Fig {
 	return New("l12-watermark", "Events arrive out of order; the window closes when the watermark passes its end, and an event that comes after that is dropped",
 		"e=events arrive|event time", "m=watermark|newest - 5", "w=window 0 to 10").
 		Bar("e", 2, 10, Blue, "3").Bar("e", 16, 24, Blue, "8").Bar("e", 32, 40, Gray, "12").Bar("e", 48, 56, Blue, "9").Bar("e", 66, 74, Gray, "16").Bar("e", 86, 94, Red, "7").
-		Bar("m", 16, 31, Gray, "3").Step(1, "m", 35, Gray, "").Bar("m", 38, 65, Gray, "7").
+		Bar("m", 16, 31, Gray, "3").Step(1, "m", 35, Gray, "_<still open").Bar("m", 38, 65, Gray, "7").
 		Step(2, "e", 60, Blue, "late, still counted").
 		Step(3, "m", 69, Green, "_<past 10: window closes").Bar("m", 72, 100, Green, "11").
-		Bar("w", 2, 68, Blue, "open: counts 3, 8, 9").Bar("w", 71, 84, Green, "result 3").
+		Bar("w", 2, 68, Blue, "open: counts 3, 8, 9").Bar("w", 71, 84, Green, "3 events").
 		Arrow("e", 90, "w", 91, Red).Step(4, "w", 92, Red, "_<7: dropped")
 }

@@ -28,7 +28,7 @@ func l5ReadCommitted() *Fig {
 func l5Zombie() *Fig {
 	return New("l5-zombie", "Instance A freezes in a transaction, its partitions go to B, and A's late commit is rejected because its generation is old",
 		"a=instance A", "g=group|coordinator", "b=instance B", "o=output topic").
-		Step(1, "a", 3, Blue, ">p1, open transaction").Arrow("a", 3, "o", 9, Blue).Note("o", 11, "_p1 of A, open").
+		Step(1, "a", 3, Blue, ">writes purchase p1, open").Arrow("a", 3, "o", 9, Blue).Note("o", 11, "_p1 of A, open").
 		Bar("a", 28, 74, Gray, "frozen").
 		Step(2, "g", 42, Gray, ">A is out, generation 6").Arrow("g", 44, "b", 48, Orange).
 		Step(3, "b", 50, Orange, "").Note("b", 54, ">takes over, reads p1").Arrow("b", 52, "o", 58, Orange).Step(4, "o", 60, Orange, "_>p1 of B, committed").
