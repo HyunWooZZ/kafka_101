@@ -206,10 +206,12 @@ start_monitoring() {
   # Extra Metrics replaced the Kafka Exporter in Strimzi 1.4, with the same
   # metric names (a lab from before has the exporter: null removes it). It
   # collects every 30 s by default, too slow to page within a minute, and
-  # waits up to 60 s for a broker that does not answer.
+  # waits up to 60 s for a broker that does not answer. Meanwhile it serves
+  # the last numbers: with 5 s for both, a frozen broker made the offsets
+  # stand still long enough to look like stopped producers (L20-4).
   kubectl -n "$NS" patch kafka studio --type=merge -p '{"spec":{"kafkaExporter":null,"extraMetrics":{
-    "topicRegex":".*","groupRegex":".*","collectionIntervalMs":5000,"prometheusEndpoint":{},
-    "config":{"request.timeout.ms":3000,"default.api.timeout.ms":5000},
+    "topicRegex":".*","groupRegex":".*","collectionIntervalMs":2000,"prometheusEndpoint":{},
+    "config":{"request.timeout.ms":2000,"default.api.timeout.ms":2000},
     "jvmOptions":{"-Xms":"64m","-Xmx":"128m"},
     "resources":{"requests":{"memory":"128Mi","cpu":"50m"},"limits":{"memory":"320Mi"}}}}}' >/dev/null
   kubectl -n "$NS" apply -f "$ROOT/k8s/monitoring.yaml" >/dev/null

@@ -88,7 +88,7 @@ quests:
       All five incidents now: live-ops disappears altogether (consumer_gone), three players flood
       a few partitions (hot_partition), then the three from L15-2. Each must page with its own
       incident label, and none may page as another.
-    read: ["2. Alert on symptoms, in the SLA's units", "3. Rules, `for`, and delay"]
+    read: ["2. Alert on symptoms, in the SLA's units", "3. Rules, `for`, and delay", "4. Old numbers look like no traffic"]
     predict: ["L15-4 Prediction"]
     answer: ["L15-4 Retrospective"]
     run:

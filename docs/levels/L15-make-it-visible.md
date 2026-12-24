@@ -14,8 +14,8 @@ You get Prometheus and Grafana, and the job of writing the alert rules the on-ca
 
 `make monitoring` (quest starts it for Act 5 levels) adds:
 
-- **Strimzi's Extra Metrics**, a Deployment next to the brokers that turns cluster state into metrics (every 5 s in the lab). The brokers do not restart.
-- **Prometheus** at <http://localhost:30990>, which scrapes it every 5 s and evaluates rules every 5 s. Alerts are at `/alerts`, rules at `/rules`.
+- **Strimzi's Extra Metrics**, a Deployment next to the brokers that turns cluster state into metrics (every 2 s in the lab). The brokers do not restart.
+- **Prometheus** at <http://localhost:30990>, which scrapes it every 2 s and evaluates rules every 5 s. Alerts are at `/alerts`, rules at `/rules`.
 - **Grafana** at <http://localhost:30300>, with Prometheus as its data source and no login.
 
 quest copies your rules file into Prometheus and reloads it, so a rule that does not parse fails the quest with Prometheus's own error message.
@@ -34,6 +34,7 @@ Extra Metrics' metrics include:
 | `kafka_consumergroup_current_offset` | Committed offset per group and partition |
 | `kafka_consumergroup_lag` | Log end minus committed offset |
 | `kafka_consumergroup_members` | Members of a group |
+| `sova_last_successful_collection_timestamp_seconds` | When Extra Metrics last read all of this from the cluster |
 
 ### 2. Alert on symptoms, in the SLA's units
 
@@ -42,6 +43,16 @@ Extra Metrics' metrics include:
 ### 3. Rules, `for`, and delay
 
 A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, Extra Metrics' own collection interval, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.
+
+### 4. Old numbers look like no traffic
+
+A metric is a copy, and the copy can be old. When a broker stops answering, collecting fails for some seconds, and Extra Metrics goes on serving its last numbers: every offset stands still, so `rate()` falls to 0, exactly as if the producers had stopped. Either look at a window longer than such a gap, or ask whether the numbers are fresh:
+
+```promql
+time() - sova_last_successful_collection_timestamp_seconds
+```
+
+Every monitoring stack needs an answer to this question, whatever its collector is called.
 
 ## Quests
 
