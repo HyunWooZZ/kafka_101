@@ -1,8 +1,8 @@
 # L1 · First Events
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 1 "Meet Kafka" and chapter 2 "Installing Kafka" (skip the ZooKeeper parts, see below)
-> 🎯 Quests: L1-1 🟢 · L1-2 🔵 · L1-3 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L1-1](../quests/L1-1.md) 🟢 · [L1-2](../quests/L1-2.md) 🔵 · [L1-3](../quests/L1-3.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -48,7 +48,7 @@ From your own programs (outside the cluster) use `localhost:30093,localhost:3009
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L1-1 Your first topic
 

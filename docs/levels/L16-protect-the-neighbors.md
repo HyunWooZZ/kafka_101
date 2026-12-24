@@ -1,8 +1,8 @@
 # L16 · Protect the Neighbors
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 11, "Securing Kafka", and the quotas section of chapter 3, then Strimzi's [user authentication and authorization](https://strimzi.io/docs/operators/latest/deploying#assembly-securing-access-str)
-> 🎯 Quests: L16-1 🟢 · L16-2 🔵 · L16-3 🗺️ · L16-4 💀 · L16-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L16-1](../quests/L16-1.md) 🟢 · [L16-2](../quests/L16-2.md) 🔵 · [L16-3](../quests/L16-3.md) 🗺️ · [L16-4](../quests/L16-4.md) 💀 · [L16-5](../quests/L16-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -36,7 +36,7 @@ Quotas limit a user's (or client ID's) produce and fetch bytes per second, and r
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L16-1 Who are you?
 

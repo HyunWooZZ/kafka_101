@@ -1,8 +1,8 @@
 # L3 · The Dashboard Lies
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
-> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠 · L3-7 🔵
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L3-1](../quests/L3-1.md) 🟢 · [L3-2](../quests/L3-2.md) 🔵 · [L3-3](../quests/L3-3.md) 💀 · [L3-4](../quests/L3-4.md) 🔵 · [L3-5](../quests/L3-5.md) 🗺️ · [L3-6](../quests/L3-6.md) 🧠 · [L3-7](../quests/L3-7.md) 🔵
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -156,10 +156,10 @@ A group watches its members with two clocks:
 | `session.timeout.ms` | the process | a background thread's heartbeats | 45 s |
 | `max.poll.interval.ms` | your code | your own calls to `poll()` | 5 min |
 
-![Timeline: consumer A's heartbeats never stop, but the work of one poll takes longer than max.poll.interval.ms. A is removed, consumer B starts on the same records, and A's commit fails.](../figures/l3-two-clocks.svg)
+![Timeline: consumer A's heartbeats are never late, but the work of one poll takes longer than max.poll.interval.ms. A leaves the group, consumer B starts on the same records, and A's commit fails.](../figures/l3-two-clocks.svg)
 
 1. A's `poll()` returns records. From now on A has `max.poll.interval.ms` until its next `poll()`. Its heartbeats go on in the background.
-2. The work takes longer than that. The time is up and A is out of the group, although no heartbeat was late.
+2. The work takes longer than that. The client notices that the time is up, leaves the group, and stops its heartbeats, although none of them was late. (A static member only stops its heartbeats, and is out once the session timeout has passed too.)
 3. Consumer B gets the partition and starts at the last committed offset: the same records, the same slow work, the same end.
 4. A finishes and tries to commit, but it is no longer a member.
 
@@ -171,7 +171,7 @@ Moving the work to other threads and polling all the time silences the second cl
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L3-1 Who reads which partition
 

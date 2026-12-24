@@ -1,8 +1,8 @@
 # L7 · Contract Breach
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Schema evolution" in the Avro section; then the registry's [schema evolution and compatibility](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
-> 🎯 Quests: L7-1 💀 · L7-2 🔵 · L7-3 🔵 · L7-4 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L7-1](../quests/L7-1.md) 💀 · [L7-2](../quests/L7-2.md) 🔵 · [L7-3](../quests/L7-3.md) 🔵 · [L7-4](../quests/L7-4.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -24,6 +24,15 @@ Every change has to be checked in both directions:
 
 Adding a field with a default is safe both ways. Adding a field without a default breaks new readers of old data. Dropping a field that has no default breaks old readers of new data. Changing a type breaks both.
 
+Both kinds of reader exist during every release, because nobody upgrades at the same moment:
+
+![Timeline of a release: analytics upgrades to v2 before the producer and reads old v1 data with new code. The producer releases v2, and finance, which upgrades late, reads new data with old code.](../figures/l7-two-readers.svg)
+
+1. Analytics releases its new code, which expects v2.
+2. The producer still writes v1, and a replay will always bring old records back: **new code, old data**. Only a BACKWARD-compatible change survives this.
+3. The producer releases v2.
+4. Finance has not upgraded yet: **old code, new data**. Only a FORWARD-compatible change survives this.
+
 ### 2. Latest only, or every version
 
 `BACKWARD`, `FORWARD`, and `FULL` compare a new schema with the **latest** version only. The `_TRANSITIVE` variants compare it with **every** version in the subject. A chain of changes can be compatible at each step and still end up unable to read the first version's data. If the topic keeps old data (retention, compaction, replays), only a transitive mode protects it.
@@ -42,7 +51,7 @@ Some changes are worth breaking compatibility for, such as money with a currency
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 💀 L7-1 The other team's release
 

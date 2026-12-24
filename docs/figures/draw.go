@@ -168,7 +168,7 @@ func (f *Fig) Step(n int, row string, t float64, tone Tone, label string) *Fig {
 }
 
 func (f *Fig) label(x, y float64, label string) {
-	if label == "" {
+	if strings.Trim(label, "_<>") == "" {
 		return
 	}
 	dy := -19.0

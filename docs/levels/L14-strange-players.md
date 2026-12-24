@@ -1,8 +1,8 @@
 # L14 · Strange Players
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (design patterns), then Flink's [window TVFs](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/window-tvf/) and [deduplication](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/deduplication/)
-> 🎯 Quests: L14-1 🟢 · L14-2 🔵 · L14-3 🗺️ · L14-4 💀 · L14-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L14-1](../quests/L14-1.md) 🟢 · [L14-2](../quests/L14-2.md) 🔵 · [L14-3](../quests/L14-3.md) 🗺️ · [L14-4](../quests/L14-4.md) 💀 · [L14-5](../quests/L14-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -20,13 +20,19 @@ Humans need time for each win: a match, a lobby, another match. Bots do not. Cou
 
 A tumbling minute reports when it ends, up to a minute after the evidence. A **hopping** window of one minute that slides every five seconds reports at most five seconds after the evidence, and each event lands in twelve windows.
 
+![Timeline: a bot's fifth win comes at 0:20. The hopping window that ends at 0:25 reports it 5 seconds later. The tumbling window ends at 1:00 and reports it 40 seconds later.](../figures/l14-windows.svg)
+
+1. At 0:20 the bot wins for the fifth time. From now on there is enough evidence.
+2. A hopping window ends every five seconds. The next one ends at 0:25 and reports the bot.
+3. The tumbling window ends at 1:00. The bot was free for 40 more seconds.
+
 ### 3. Deduplicate to keep alerts append-only
 
 Overlapping windows flag the same cheater again on every slide. `ROW_NUMBER() OVER (PARTITION BY player_id, reason ORDER BY window_time) = 1` keeps the first row per key. Ordered by a time attribute, Flink keeps this append-only, so a plain Kafka topic can take it.
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L14-1 Look for outliers
 

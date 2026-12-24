@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 544" width="800" height="544" role="img" aria-label="Committing before the dead letter is acknowledged can lose the record; waiting for the ack first can only store it twice">
+<title>Committing before the dead letter is acknowledged can lose the record; waiting for the ack first can only store it twice</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line,.edge{fill:none;stroke-width:2}.edge{stroke-width:3}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l8-park-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l8-park-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l8-park-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l8-park-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l8-park-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="543" rx="8"/>
+<line class="lane" x1="150" y1="87" x2="780" y2="87"/>
+<line class="lane" x1="150" y1="161" x2="780" y2="161"/>
+<line class="lane" x1="150" y1="235" x2="780" y2="235"/>
+<line class="lane" x1="150" y1="347" x2="780" y2="347"/>
+<line class="lane" x1="150" y1="421" x2="780" y2="421"/>
+<line class="lane" x1="150" y1="495" x2="780" y2="495"/>
+<rect class="span red" x="364.2" y="313" width="264.6" height="68" rx="4"/>
+<text class="head" x="16" y="36" text-anchor="start">Commit first</text>
+<text class="name" x="16" y="92" text-anchor="start">consumer</text>
+<text class="name" x="16" y="166" text-anchor="start">dead-letter topic</text>
+<text class="name" x="16" y="232" text-anchor="start">committed</text>
+<text class="small" x="16" y="249" text-anchor="start">offset</text>
+<text class="head" x="16" y="296" text-anchor="start">Dead letter first</text>
+<text class="name" x="16" y="352" text-anchor="start">consumer</text>
+<text class="name" x="16" y="426" text-anchor="start">dead-letter topic</text>
+<text class="name" x="16" y="492" text-anchor="start">committed</text>
+<text class="small" x="16" y="509" text-anchor="start">offset</text>
+<circle class="mark blue" cx="168.9" cy="87" r="11"/><text class="num" x="168.9" y="91.5" text-anchor="middle">1</text>
+<text class="label" x="157.9" y="68" text-anchor="start">produces, does not wait</text>
+<path class="line gray" d="M194.1 102L402 146" marker-end="url(#l8-park-gray)"/>
+<circle class="mark red" cx="439.8" cy="87" r="11"/><text class="num" x="439.8" y="91.5" text-anchor="middle">2</text>
+<text class="label" x="428.8" y="68" text-anchor="start">commits</text>
+<path class="line red" d="M452.4 102L502.8 220" marker-end="url(#l8-park-red)"/>
+<text class="label" x="528" y="264" text-anchor="middle">past the record</text>
+<path class="cross" d="M583 79l16 16m0 -16l-16 16"/>
+<text class="label" x="580" y="68" text-anchor="start">crash</text>
+<circle class="mark red" cx="616.2" cy="161" r="11"/><text class="num" x="616.2" y="165.5" text-anchor="middle">3</text>
+<text class="label" x="605.2" y="190" text-anchor="start">send failed: record lost</text>
+<circle class="mark blue" cx="168.9" cy="347" r="11"/><text class="num" x="168.9" y="351.5" text-anchor="middle">4</text>
+<text class="label" x="157.9" y="328" text-anchor="start">produces</text>
+<path class="line blue" d="M181.5 362L225.6 406" marker-end="url(#l8-park-blue)"/>
+<circle class="mark green" cx="238.2" cy="421" r="11"/><text class="num" x="238.2" y="425.5" text-anchor="middle">5</text>
+<text class="label" x="227.2" y="450" text-anchor="start">stored</text>
+<path class="line green" d="M250.8 406L326.4 362" marker-end="url(#l8-park-green)"/>
+<text class="label" x="332.7" y="328" text-anchor="middle">ack</text>
+<text class="label" x="496.5" y="328" text-anchor="middle">crash here: stored twice</text>
+<circle class="mark green" cx="654" cy="347" r="11"/><text class="num" x="654" y="351.5" text-anchor="middle">6</text>
+<text class="label" x="654" y="328" text-anchor="middle">commits</text>
+<path class="line green" d="M666.6 362L704.4 480" marker-end="url(#l8-park-green)"/>
+<text class="label" x="717" y="524" text-anchor="middle">past the record</text>
+</svg>

@@ -1,8 +1,8 @@
 # L4 · The Payment Topic
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6 "Kafka Internals" and chapter 7 "Reliable Data Delivery"; chapter 12 for partition reassignment
-> 🎯 Quests: L4-1 🟢 · L4-2 🔵 · L4-3 💀 · L4-4 🧠 · L4-5 🔵 · L4-6 🗺️
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L4-1](../quests/L4-1.md) 🟢 · [L4-2](../quests/L4-2.md) 🔵 · [L4-3](../quests/L4-3.md) 💀 · [L4-4](../quests/L4-4.md) 🧠 · [L4-5](../quests/L4-5.md) 🔵 · [L4-6](../quests/L4-6.md) 🗺️
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -26,6 +26,14 @@ partition payments-0, replication factor 3
 - The **ISR** (in-sync replicas) is the set of replicas that are caught up. A replica that falls behind or stops responding is removed.
 - Consumers read only below the **high watermark**, so they never see a record that a leader change could still remove.
 
+![Timeline: the leader writes record 7, one follower copies it at once and the other later. Only then does the high watermark move past 7 and the consumer can read it. Before that, record 7 could still disappear.](../figures/l4-high-watermark.svg)
+
+1. A producer sends record 7. The leader writes it at the end of its log.
+2. Broker 1 fetches and has record 7 too.
+3. Broker 2 is slower. Until it has the record, a leader change could still remove it, so consumers do not see it.
+4. Now every in-sync replica has record 7, and the leader moves the high watermark past it.
+5. Consumers can read record 7.
+
 ### 2. What acks=all really promises
 
 `acks=all` means "every replica currently in the ISR has it". If the ISR has shrunk to the leader alone, that is **one copy**. `min.insync.replicas` sets the floor: below it, the leader **refuses** writes with `NOT_ENOUGH_REPLICAS` instead of acknowledging them on too few copies.
@@ -40,9 +48,23 @@ partition payments-0, replication factor 3
 
 When every in-sync replica is down, Kafka can wait for one of them to come back (the partition is **offline**), or make an out-of-sync replica leader (**unclean election**). The second keeps the partition available but silently drops whatever only the old leader had. When the old leader returns, it truncates its log to match the new one.
 
+![Timeline: broker 1 falls out of the ISR, broker 0 alone acknowledges records 100 to 109 and crashes, outdated broker 1 becomes leader, and broker 0 cuts off its records when it returns.](../figures/l4-unclean.svg)
+
+1. Broker 1 freezes and leaves the ISR. Its log ends at 99.
+2. A producer sends 100 to 109. Broker 0 is the whole ISR now, so it acknowledges them alone.
+3. Broker 0 crashes. No in-sync replica is left.
+4. An unclean election makes broker 1 leader, although its log ends at 99.
+5. Broker 0 comes back as a follower and cuts off 100 to 109 to match its leader. Acknowledged records are gone.
+
 ### 4. Changing the replication factor is a reassignment
 
 Replication factor is not a config: it is the length of each partition's replica list. To go from 2 to 3 you **reassign** partitions with a new replica list. The new replicas copy the log from the leader, join the ISR when they catch up, and only then is the change complete.
+
+![Timeline: broker 2 is added to the replica list and copies the whole log while the leader takes writes. Until it has caught up, the partition is under-replicated. Then it joins the ISR and the change is done.](../figures/l4-reassign.svg)
+
+1. Broker 2 is on the partition's replica list and starts to copy the log. The leader goes on taking writes.
+2. Broker 2 has caught up with the leader. Until then only brokers 0 and 1 are in sync, and whoever looks finds the partition under-replicated.
+3. Broker 2 joins the ISR. Now the change is complete.
 
 ### 5. Zones: where replicas live, and where consumers read
 
@@ -52,7 +74,7 @@ Zones cost money too: clouds bill traffic between zones, in both directions. A c
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L4-1 Inside a broker
 

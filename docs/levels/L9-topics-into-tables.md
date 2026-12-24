@@ -1,8 +1,8 @@
 # L9 · Topics into Tables
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines" (Kafka Connect), then the Apache Iceberg [table spec overview](https://iceberg.apache.org/spec/#overview)
-> 🎯 Quests: L9-1 🟢 · L9-2 🔵 · L9-3 💀 · L9-4 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L9-1](../quests/L9-1.md) 🟢 · [L9-2](../quests/L9-2.md) 🔵 · [L9-3](../quests/L9-3.md) 💀 · [L9-4](../quests/L9-4.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -23,6 +23,14 @@ catalog ──> metadata.json (current)      schema, partition spec, snapshots
 
 A commit never edits a file. It writes new data files, a manifest for them, a manifest list naming every live manifest, and a new `metadata.json`, then asks the catalog to swap its pointer from the old `metadata.json` to the new one. Readers see one snapshot or the next, never half a commit. Old snapshots stay readable for time travel until they are expired (L10).
 
+![Timeline: a writer puts data files, manifests, and metadata 2 into object storage while the catalog still points to metadata 1. A reader in that time sees the old table. The pointer swap at the end makes the new table visible at once.](../figures/l9-swap.svg)
+
+1. The writer puts new data files into object storage. Nothing points to them yet.
+2. It writes the manifests and a new metadata file, which point to them. A crash up to here leaves files that nobody uses, and an unchanged table.
+3. A reader that starts now asks the catalog and gets the old table, complete.
+4. The writer asks the catalog to swap its pointer: one small step that happens or does not.
+5. A reader that starts now gets the new table, complete.
+
 ### 2. Kafka Connect: converters and connectors
 
 A Connect worker runs **connectors** split into **tasks**. A *converter* turns bytes into records with a schema (`AvroConverter` reads the Confluent wire format from L6 through Schema Registry). The connector then writes them. In the lab, connectors are Strimzi `KafkaConnector` resources: you `kubectl apply` a file, and Strimzi configures the worker.
@@ -31,13 +39,21 @@ A Connect worker runs **connectors** split into **tasks**. A *converter* turns b
 
 Each task writes Parquet files for the records it reads. A **coordinator** asks all tasks for their files every `iceberg.control.commit.interval-ms` and commits them in one snapshot, **together with the Kafka offsets** they cover (in the snapshot's summary). After a crash, the sink resumes from the offsets in the table. Files written but never committed are orphans: wasted space, not duplicates. That is how a sink gets exactly-once without Kafka transactions on the destination.
 
+![Timeline: sink tasks write files, the coordinator commits rows and offset 100 in one snapshot. The tasks crash after writing files for 100 to 149, start again at offset 100 from the table, and those rows are committed once.](../figures/l9-sink-offsets.svg)
+
+1. The tasks have written files for offsets 0 to 99. The coordinator collects them.
+2. One snapshot adds the rows and records "up to offset 100". They cannot disagree.
+3. The tasks write files for 100 to 149 and crash before the next commit. No snapshot knows these files.
+4. After the restart the sink takes its position from the table: 100.
+5. It writes the rows again, and this time they are committed. Each row is in the table once.
+
 ### 4. Hidden partitioning and schema evolution
 
 A partition spec like `day(event_time)` is derived from a column. Writers do not fill a `dt` column, and queries filter on `event_time` and still skip whole days. Schema evolution adds columns by ID, so renames and new fields never rewrite data. But a **required** column cannot lose its values: a field can only go away if its column is optional.
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L9-1 Read the metadata
 

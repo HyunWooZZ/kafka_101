@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 396" width="800" height="396" role="img" aria-label="The ack gets lost, the producer retries, and the leader writes the record twice unless it can recognize the batch">
+<title>The ack gets lost, the producer retries, and the leader writes the record twice unless it can recognize the batch</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line,.edge{fill:none;stroke-width:2}.edge{stroke-width:3}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l2-retry-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l2-retry-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l2-retry-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l2-retry-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l2-retry-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="395" rx="8"/>
+<line class="lane" x1="150" y1="87" x2="780" y2="87"/>
+<line class="lane" x1="150" y1="161" x2="780" y2="161"/>
+<line class="lane" x1="150" y1="273" x2="780" y2="273"/>
+<line class="lane" x1="150" y1="347" x2="780" y2="347"/>
+<text class="head" x="16" y="36" text-anchor="start">Without idempotence</text>
+<text class="name" x="16" y="92" text-anchor="start">producer</text>
+<text class="name" x="16" y="166" text-anchor="start">leader</text>
+<text class="head" x="16" y="222" text-anchor="start">With idempotence</text>
+<text class="name" x="16" y="278" text-anchor="start">producer</text>
+<text class="name" x="16" y="352" text-anchor="start">leader</text>
+<circle class="mark blue" cx="168.9" cy="87" r="11"/><text class="num" x="168.9" y="91.5" text-anchor="middle">1</text>
+<text class="label" x="157.9" y="68" text-anchor="start">sends the batch</text>
+<path class="line blue" d="M168.9 102L206.7 146" marker-end="url(#l2-retry-blue)"/>
+<rect class="blue" x="206.7" y="148" width="107.1" height="26" rx="5"/>
+<text class="label" x="260.3" y="166" text-anchor="middle">writes it</text>
+<path class="line red" d="M313.8 146L366.7 119.6"/><path class="cross thin" d="M361.7 114.6l10 10m0 -10l-10 10"/>
+<text class="label" x="402" y="68" text-anchor="middle">the ack is lost</text>
+<circle class="mark blue" cx="502.8" cy="87" r="11"/><text class="num" x="502.8" y="91.5" text-anchor="middle">2</text>
+<text class="label" x="491.8" y="68" text-anchor="start">no answer: sends it again</text>
+<path class="line blue" d="M502.8 102L540.6 146" marker-end="url(#l2-retry-blue)"/>
+<circle class="mark red" cx="553.2" cy="161" r="11"/><text class="num" x="553.2" y="165.5" text-anchor="middle">3</text>
+<text class="label" x="542.2" y="190" text-anchor="start">writes it a second time</text>
+<circle class="mark blue" cx="168.9" cy="273" r="11"/><text class="num" x="168.9" y="277.5" text-anchor="middle">4</text>
+<text class="label" x="157.9" y="254" text-anchor="start">sends batch number 7</text>
+<path class="line blue" d="M168.9 288L206.7 332" marker-end="url(#l2-retry-blue)"/>
+<rect class="blue" x="206.7" y="334" width="107.1" height="26" rx="5"/>
+<text class="label" x="260.3" y="352" text-anchor="middle">writes no. 7</text>
+<path class="line red" d="M313.8 332L366.7 305.6"/><path class="cross thin" d="M361.7 300.6l10 10m0 -10l-10 10"/>
+<text class="label" x="402" y="254" text-anchor="middle">the ack is lost</text>
+<circle class="mark blue" cx="502.8" cy="273" r="11"/><text class="num" x="502.8" y="277.5" text-anchor="middle">5</text>
+<text class="label" x="491.8" y="254" text-anchor="start">sends number 7 again</text>
+<path class="line blue" d="M502.8 288L540.6 332" marker-end="url(#l2-retry-blue)"/>
+<circle class="mark green" cx="553.2" cy="347" r="11"/><text class="num" x="553.2" y="351.5" text-anchor="middle">6</text>
+<text class="label" x="542.2" y="376" text-anchor="start">has 7 already: only answers</text>
+<path class="line green" d="M565.8 332L691.8 288" marker-end="url(#l2-retry-green)"/>
+</svg>

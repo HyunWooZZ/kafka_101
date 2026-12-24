@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 394" width="800" height="394" role="img" aria-label="A new record becomes visible to consumers only when every in-sync replica has copied it">
+<title>A new record becomes visible to consumers only when every in-sync replica has copied it</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line,.edge{fill:none;stroke-width:2}.edge{stroke-width:3}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l4-high-watermark-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l4-high-watermark-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l4-high-watermark-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l4-high-watermark-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l4-high-watermark-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="393" rx="8"/>
+<line class="lane" x1="150" y1="49" x2="780" y2="49"/>
+<line class="lane" x1="150" y1="123" x2="780" y2="123"/>
+<line class="lane" x1="150" y1="197" x2="780" y2="197"/>
+<line class="lane" x1="150" y1="271" x2="780" y2="271"/>
+<line class="lane" x1="150" y1="345" x2="780" y2="345"/>
+<rect class="span red" x="200.4" y="311" width="428.4" height="68" rx="4"/>
+<text class="name" x="16" y="54" text-anchor="start">producer</text>
+<text class="name" x="16" y="120" text-anchor="start">broker 0</text>
+<text class="small" x="16" y="137" text-anchor="start">leader</text>
+<text class="name" x="16" y="194" text-anchor="start">broker 1</text>
+<text class="small" x="16" y="211" text-anchor="start">in-sync follower</text>
+<text class="name" x="16" y="268" text-anchor="start">broker 2</text>
+<text class="small" x="16" y="285" text-anchor="start">in-sync follower</text>
+<text class="name" x="16" y="350" text-anchor="start">consumer</text>
+<circle class="mark blue" cx="168.9" cy="49" r="11"/><text class="num" x="168.9" y="53.5" text-anchor="middle">1</text>
+<text class="label" x="157.9" y="30" text-anchor="start">sends record 7</text>
+<path class="line blue" d="M168.9 64L200.4 108" marker-end="url(#l4-high-watermark-blue)"/>
+<rect class="blue" x="200.4" y="110" width="100.8" height="26" rx="5"/>
+<text class="label" x="250.8" y="128" text-anchor="middle">writes 7</text>
+<path class="line blue" d="M301.2 138L339 182" marker-end="url(#l4-high-watermark-blue)"/>
+<circle class="mark blue" cx="351.6" cy="197" r="11"/><text class="num" x="351.6" y="201.5" text-anchor="middle">2</text>
+<text class="label" x="340.6" y="226" text-anchor="start">copies 7</text>
+<path class="line blue" d="M301.2 138L515.4 256" marker-end="url(#l4-high-watermark-blue)"/>
+<circle class="mark blue" cx="528" cy="271" r="11"/><text class="num" x="528" y="275.5" text-anchor="middle">3</text>
+<text class="label" x="517" y="300" text-anchor="start">copies 7, last</text>
+<path class="line green" d="M540.6 256L591 138" marker-end="url(#l4-high-watermark-green)"/>
+<circle class="mark green" cx="603.6" cy="123" r="11"/><text class="num" x="603.6" y="127.5" text-anchor="middle">4</text>
+<text class="label" x="603.6" y="104" text-anchor="middle">high watermark moves past 7</text>
+<text class="label" x="402" y="326" text-anchor="middle">7 could still disappear: not visible</text>
+<path class="line green" d="M616.2 138L654 330" marker-end="url(#l4-high-watermark-green)"/>
+<circle class="mark green" cx="666.6" cy="345" r="11"/><text class="num" x="666.6" y="349.5" text-anchor="middle">5</text>
+<text class="label" x="666.6" y="374" text-anchor="middle">reads 7</text>
+</svg>

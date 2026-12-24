@@ -1,8 +1,8 @@
 # L10 · Small-File Hell
 
 > 📖 Read first: Apache Iceberg's [maintenance guide](https://iceberg.apache.org/docs/latest/maintenance/) and the [Java API quickstart](https://iceberg.apache.org/docs/latest/java-api-quickstart/)
-> 🎯 Quests: L10-1 🟢 · L10-2 🔵 · L10-3 🗺️ · L10-4 💀 · L10-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L10-1](../quests/L10-1.md) 🟢 · [L10-2](../quests/L10-2.md) 🔵 · [L10-3](../quests/L10-3.md) 🗺️ · [L10-4](../quests/L10-4.md) 💀 · [L10-5](../quests/L10-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -20,6 +20,16 @@ Compaction reads a partition's small files, writes the same rows into one bigger
 
 Your job and the sink commit to the same table. Each commit is based on the snapshot its writer read. If the catalog's pointer moved in the meantime, Iceberg refreshes and re-applies the change, as long as it does not conflict. An append (the sink) never conflicts with a rewrite of other files. A rewrite whose files were removed by someone else does: `validateFromSnapshot(base)` tells Iceberg which snapshot you read, so it can refuse instead of resurrecting deleted rows.
 
+![Two timelines. Your job rewrites files A and B from snapshot 5 while the sink adds file C: the commit is refused and succeeds on snapshot 6. If another job deletes rows in A meanwhile, the commit must fail, because the rewritten file still holds them.](../figures/l10-two-writers.svg)
+
+1. Your job reads snapshot 5 and starts to rewrite files A and B into one file.
+2. Meanwhile the sink adds file C. The current snapshot is 6.
+3. Your job commits on top of 5, and the catalog refuses: 5 is not current any more.
+4. A and B are still there, so nothing conflicts. Iceberg applies the same change on top of 6.
+5. The same start, with a different neighbor.
+6. Another job deletes rows in file A.
+7. Your new file was made from the old A and still holds those rows. This commit must fail, or the deleted rows come back.
+
 ### 3. Snapshots and manifests pile up too
 
 Each snapshot keeps every file it references alive: time travel has a storage price. **Expiring** snapshots drops old ones and deletes files only they referenced. One of them is special: the Iceberg sink keeps its committed Kafka offsets in the summary of its own snapshots (L9), so its newest one must survive, however many snapshots compaction adds after it. Every commit also adds a manifest; **rewriting manifests** merges them, so planning reads a few manifests instead of hundreds. In the Java API that needs `clusterBy`: without it, `rewriteManifests().commit()` merges nothing and only adds a snapshot.
@@ -30,7 +40,7 @@ Offline mobile clients sync hours or days of play at once. With `day(event_time)
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L10-1 Count the files
 

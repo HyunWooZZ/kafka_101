@@ -96,12 +96,12 @@ func l3MovedKey() *Fig {
 }
 
 func l3TwoClocks() *Fig {
-	return New("l3-two-clocks", "Heartbeats continue while the work of one poll takes longer than max.poll.interval.ms, so the member is thrown out",
-		"h=consumer A|heartbeat thread", "a=consumer A|your code", "g=group|max.poll.interval.ms", "b=consumer B|next owner").
-		Ticks("h", 2, 98, 17, Green).Note("h", 1, ">session.timeout.ms never runs out").
+	return New("l3-two-clocks", "No heartbeat is late, but the work of one poll takes longer than max.poll.interval.ms, so the member leaves the group",
+		"h=consumer A|heartbeat thread", "a=consumer A|your code", "g=second clock|max.poll.interval.ms", "b=consumer B|next owner").
+		Ticks("h", 2, 50, 11, Green).Note("h", 1, ">never late for session.timeout.ms").Note("h", 60, "_stops: A has left").
 		Step(1, "a", 3, Blue, "").Bar("a", 6, 76, Blue, "works on the records of one poll").
 		Bar("g", 3, 50, Gray, "time allowed until the next poll").
-		Step(2, "g", 54, Red, ">time is up: A is out").
+		Step(2, "g", 54, Red, ">time is up: A leaves the group").
 		Arrow("g", 56, "b", 60, Orange).Step(3, "b", 62, Orange, "_reads the same records").Bar("b", 65, 100, Orange, "same work, same end").
 		Step(4, "a", 81, Red, ">commit fails")
 }

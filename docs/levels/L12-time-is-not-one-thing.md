@@ -1,8 +1,8 @@
 # L12 · Time Is Not One Thing
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (sections on time, state, and windows), then Flink's [Timely Stream Processing](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/concepts/time/)
-> 🎯 Quests: L12-1 🟢 · L12-2 🔵 · L12-3 🗺️ · L12-4 💀 · L12-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L12-1](../quests/L12-1.md) 🟢 · [L12-2](../quests/L12-2.md) 🔵 · [L12-3](../quests/L12-3.md) 🗺️ · [L12-4](../quests/L12-4.md) 💀 · [L12-5](../quests/L12-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -28,13 +28,22 @@ Act 4 adds a Flink session cluster (`make flink`, started by quest when a level 
 
 `WATERMARK FOR event_time AS event_time - INTERVAL '5' SECOND` says: events come at most five seconds out of order. Events later than that are dropped by windows. Too small a bound loses data; too large delays every result by that much.
 
+For a window from 0 to 10 and a bound of 5 seconds:
+
+![Timeline: events with times 3, 8, 12, 9, 16, and 7 arrive in this order. The watermark is the newest time minus 5. At 16 it is 11, the window from 0 to 10 closes with 3 events, and the event with time 7 is dropped.](../figures/l12-watermark.svg)
+
+1. Event 12 arrives. The watermark is 12 - 5 = 7. The window waits: events before 10 may still come.
+2. Event 9 arrives after 12, so it is out of order. The window is open and counts it.
+3. Event 16 moves the watermark to 11. That is past 10, so the window closes with the result 3.
+4. Event 7 arrives now. Its window is closed, and the event is dropped.
+
 ### 3. Append-only and updating results
 
 A window aggregate with a watermark emits each window once, final: an **append-only** result that any sink takes. An aggregate without windows (`GROUP BY` over the whole stream) changes its results as events come: an **updating** result (a changelog of `+I`, `-U`, `+U`). Only sinks that understand updates can take it, such as `upsert-kafka`, which writes the latest row per primary key.
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L12-1 Three clocks
 

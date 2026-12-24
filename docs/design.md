@@ -144,11 +144,13 @@ Learners explain the core ideas **in their own words** and write the code **with
 
 | Screen | Role | When |
 |---|---|---|
-| **`quest show`** | The brief for one quest: the traffic, which guide section to read, the prediction, the steps with their SLOs, and the file and line of each `TODO` | Every quest |
+| **Quest page** ([example](quests/L3-2.md)), or its short version `quest show` | One quest: when you pass, what to do in numbered steps, then the pictures, commands, and background | Every quest |
 | **Code** | Starter code under `levels/<level>/`. A `TODO` marks a place and asks a question | While building |
-| **Guide** (this site) | Ideas, diagrams, commands, "Why this way? / Other options", what changed since the book, official docs | One section at a time, when the brief links to it |
+| **Guide** (this site) | Ideas, "Why this way? / Other options", what changed since the book, official docs | One section at a time, when the quest page links to it |
 
-A fact lives in one place. The brief reads traffic, SLOs, and `TODO` positions from the files `quest check` uses, so it cannot drift from them, and a test checks that steps, `TODO`s, and guide headings agree. (Until 2026-12 the guide, `quest show`, and the `TODO`s each told part of the task, and learners had to keep all three open.)
+A fact lives in one place. The quest pages and `quest show` are made from the files `quest check` uses (traffic, SLOs, `TODO` positions) and from the guide (pictures, commands), so they cannot drift from them, and a test checks that steps, `TODO`s, and guide headings agree. Every page has the same four parts in the same order: *You pass when*, *Do this*, *Details*, *Stuck?*. Targets are said in plain words first and as an SLI second.
+
+Where the result depends on **which of several actors is first** (races, rebalances, commits and crashes, async work), prose is hard to follow. There the guide has a picture: one row per actor, time from left to right, numbered steps that a list below explains, and red where it goes wrong. The pictures show the problem, not the solution of a quest. (Until 2026-12 the guide, `quest show`, and the `TODO`s each told part of the task, and learners had to keep all three open.)
 
 After a failed check, `quest` names the step that is not done and where its code is. Boss fights only get the missed SLOs and why they matter: finding the cause is the exercise.
 
@@ -156,7 +158,7 @@ The guide lives outside the Codespace so reading does not use free core-hours.
 
 ### The loop of one level
 
-1. **Read** the book chapter, then the guide section `quest show` links to.
+1. **Read** the book chapter, then the guide section the quest page links to.
 2. **Predict**: write what you expect in the level's `NOTES.md`. `quest check` will not run until you do.
 3. **Observe** in the tutorial.
 4. **Build**: one step at a time, starting at the `TODO`s.
