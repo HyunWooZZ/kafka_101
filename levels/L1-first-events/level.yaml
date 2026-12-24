@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L1
 act: 1
 title: First Events
@@ -18,6 +20,7 @@ quests:
       Create the topic lobby.chat with at least 3 partitions and replication factor 3,
       write at least 10 keyed chat messages to it with the console producer,
       and read them back with the console consumer. Commands are in the guide.
+    read: ["1. A topic is a log, split into partitions", "Where to run the tools"]
     predict: ["L1-1 Prediction"]
     answer: ["L1-1 Observation"]
     inspect:
@@ -56,8 +59,11 @@ quests:
     title: Find the player
     points: 20
     goal: |
-      quest fills game.events with traffic and names one player. Find which partition holds that
-      player's events and how many there are, using only Kafka's command-line tools.
+      The first `quest check L1-2` fills game.events with 30,000 events and names one player. Find
+      which partition holds that player's events and how many there are, using only Kafka's
+      command-line tools (L1-1's commands help). Write both under L1-2 Answer in NOTES.md and run
+      the check again.
+    read: ["2. The key decides the partition"]
     predict: ["L1-2 Prediction"]
     inspect:
       kind: player_location

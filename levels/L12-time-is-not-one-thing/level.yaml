@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L12
 act: 4
 title: Time Is Not One Thing
@@ -21,6 +23,7 @@ quests:
       Open the SQL client (make flink-sql), create the game_events table from
       levels/L12-time-is-not-one-thing/sql/dashboard.sql with a watermark, and compare event_time,
       PROCTIME(), and CURRENT_WATERMARK(event_time) on live events. Commands are in the guide.
+    read: ["The lab: Flink", "1. Three clocks"]
     predict: ["L12-1 Prediction"]
     answer: ["L12-1 Observation"]
     review: |
@@ -34,8 +37,10 @@ quests:
     title: Count what happened, not what arrived
     points: 30
     goal: |
-      Fix TODO(L12-2) in levels/L12-time-is-not-one-thing/sql/dashboard.sql. Some game servers send
-      events up to 3 seconds late; every closed window must still show the right count.
+      The dashboard counts events per 10-second window, but in the window they arrived in. Some
+      game servers send events up to 3 seconds late. Every closed window must show how many events
+      happened in it.
+    read: ["1. Three clocks", "2. Watermarks are a promise about your data"]
     predict: ["L12-2 Prediction"]
     run:
       kind: flink
@@ -104,8 +109,9 @@ quests:
     title: Thirty seconds late
     points: 50
     goal: |
-      Ten seconds in, mobile players on bad networks join: one event in ten arrives up to 30 seconds late. Every
-      window must still end up right, and within 15 seconds of its last event. Fix TODO(L12-4).
+      Ten seconds in, mobile players on bad networks join: one event in ten arrives up to 30
+      seconds late. Every window must still end up right, and within 15 seconds of its last event.
+    read: ["3. Append-only and updating results"]
     predict: ["L12-4 Prediction"]
     answer: ["L12-4 Retrospective"]
     run:

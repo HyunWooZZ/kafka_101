@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Schema evolution" in the Avro section; then the registry's [schema evolution and compatibility](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
 > 🎯 Quests: L7-1 💀 · L7-2 🔵 · L7-3 🔵 · L7-4 🧠
-> 📜 SLA and SLOs: see `quest show L7-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -42,6 +42,8 @@ Some changes are worth breaking compatibility for, such as money with a currency
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 💀 L7-1 The other team's release
 
 The proposals are in `levels/L7-contract-breach/proposals/`. Write **L7-1 Prediction** first. To see and set the compatibility:
@@ -64,7 +66,7 @@ curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
 
 ### 🔵 L7-2 Catch it before merge
 
-The registry refuses a breaking change only when someone tries to register it, which is in production. Move the refusal earlier: `schemacheck` runs in CI on every pull request that touches a schema. Fill in `TODO(L7-2)` in `levels/L7-contract-breach/schemacheck/src/main/java/schemacheck/SchemaCheck.java`. In your own fork, a workflow like this runs it (the registry URL would be your team's):
+In your own fork, a workflow like this runs your check on every pull request that touches a schema (the registry URL would be your team's):
 
 ```yaml
 name: schema-check
@@ -88,15 +90,9 @@ jobs:
           REGISTRY_URL: ${{ secrets.REGISTRY_URL }}
 ```
 
-### 🔵 L7-3 We need v3 anyway
-
-Two upcaster instances move `game.events` (v2) into `game.events.v3` (v3); one crashes midway. The transactional loop from L5 is already there; fill in `TODO(L7-3)` in `levels/L7-contract-breach/upcaster/src/main/java/upcaster/Upcaster.java`, then write the **L7-3 ADR**.
-
-### 🧠 L7-4 Interview prep
-
-Three questions in `NOTES.md`.
-
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** `FULL_TRANSITIVE` on the subject, because the topic has readers on both sides of every deploy and keeps old data. A CI check that asks the registry (`/compatibility/subjects/{s}/versions`, every version the mode covers) before merge. For a change that must break the contract, a new topic and an exactly-once upcaster.
 

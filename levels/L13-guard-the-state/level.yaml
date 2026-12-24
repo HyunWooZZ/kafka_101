@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L13
 act: 4
 title: Guard the State
@@ -21,6 +23,7 @@ quests:
     goal: |
       Run the L13 job by hand with checkpoints, watch them in the web UI, stop it with a savepoint,
       and start it again from the savepoint. Commands are in the guide.
+    read: ["1. Checkpoints"]
     predict: ["L13-1 Prediction"]
     answer: ["L13-1 Observation"]
     review: |
@@ -35,8 +38,10 @@ quests:
     title: Nothing reaches the table
     points: 30
     goal: |
-      Fix TODO(L13-2) in levels/L13-guard-the-state/sql/activity.sql: studio.player_activity must
-      hold one row per player with exactly their events and purchases.
+      The job runs and reads, and the table stays empty. studio.player_activity must hold one row
+      per player with exactly their events and purchases. quest drops the table, submits your
+      script, sends the events, and compares every player's row with what the game servers sent.
+    read: ["3. Exactly-once sinks commit on checkpoints", "4. Upserts into Iceberg"]
     predict: ["L13-2 Prediction"]
     run:
       kind: flink
@@ -98,8 +103,10 @@ quests:
     title: The machine dies, twice
     points: 50
     goal: |
-      quest kills the TaskManager twice while 30,000 events come in. The table must still be exact,
-      at most 90 s behind, and take no more than 8 snapshots. Fix TODO(L13-4).
+      quest kills the TaskManager twice, 15 and 40 seconds into the traffic; Kubernetes starts a
+      new one each time. The table must still be exact, at most 90 seconds behind, and made of few
+      snapshots.
+    read: ["2. Restart from the last checkpoint", "3. Exactly-once sinks commit on checkpoints"]
     predict: ["L13-4 Prediction"]
     answer: ["L13-4 Retrospective"]
     run:

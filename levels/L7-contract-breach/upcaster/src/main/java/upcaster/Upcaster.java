@@ -58,9 +58,9 @@ public class Upcaster {
         pprops.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
         pprops.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
         pprops.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, id);
-        // TODO(L7-3): Get ready to upcast: read v2 records (as in L6) and write
-        // v3 ones (Schemas.gameEvent(3)). Questions: under which subject does
-        // v3 belong? Why not under game.events-value?
+        // TODO(L7-3): get ready to read v2 records (as in L6) and write v3 ones
+        // (Schemas.gameEvent(3)). Under which subject does v3 belong, and why
+        // not under game.events-value?
         pprops.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
 
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(cprops);
@@ -99,9 +99,8 @@ public class Upcaster {
 
     // upcast turns a v2 record value into a v3 one.
     static Object upcast(String topic, byte[] v2) throws Exception {
-        // TODO(L7-3): Decode v2, build v3 (an Avro record for the v3
-        // serializer). Questions: amount is in cents; what is amount_micros?
-        // Which events get a price, and what do the others get?
+        // TODO(L7-3): return the event as v3. amount is in cents; what is
+        // amount_micros? Which events get a price, and what do the others get?
         return v2;
     }
 

@@ -33,6 +33,15 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-24: one screen to work from
+
+- **`quest show` is now all you need while you work on a quest.** It prints the traffic, the guide section to read first (as a link), the prediction question, the steps with their SLOs, and the file and line of each `TODO`. Without an ID it shows the quest you are on. The SLA and why each SLO has its target moved to `quest show <id> --full`. Run `make build` after merging.
+- **`quest check` says what to look at next** when a quest does not pass: the step that is not done and where its code is. Boss fights only name the SLOs you missed and why they matter.
+- **L5-2, L10-2, and L16-2 have steps** too, like L3-2 and L3-4.
+- **Guides are shorter**: they keep the ideas and the commands. What a quest asks for is only in `quest show`.
+- **More hints offer several designs** (L2-2, L5-2, L6-3, L7-2, L8-2, L10-2, L14-4, L15-2, L15-4). Their number is the same.
+- **Only comments changed in the starters.** Traffic, SLOs, and points are the same, so every pass you have still counts. If a merge conflicts in a file you already solved, keep your version (`git checkout --ours <file>`); where your file has none of the new `TODO` marks, `quest show` prints the file without a line.
+
 ### 2026-12-22: L3 in smaller steps, with more ideas
 
 - **L3-2 and L3-4 are split into steps a and b**, each with the SLO to watch (`quest show L3-2`). The quests, their IDs, the traffic, and the grading are the same, so a pass you have still counts.

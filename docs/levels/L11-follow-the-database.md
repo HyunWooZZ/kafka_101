@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines", then Debezium's [PostgreSQL connector overview](https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-overview)
 > 🎯 Quests: L11-1 🟢 · L11-2 🔵 · L11-3 🔵 · L11-4 💀 · L11-5 🧠
-> 📜 SLA and SLOs: see `quest show L11-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,6 +30,8 @@ Saving an order and publishing an event are two writes to two systems; no protoc
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L11-1 Snapshot, then stream
 
 Run `quest check L11-2` once (it creates the `players` table and starts your connectors), then watch the topic and change a row yourself:
@@ -46,7 +48,7 @@ The values are Avro; the schema registry has the schemas (`curl localhost:30081/
 
 ### 🔵 L11-2 The changelog table
 
-Fix the sink in `connect/players-changelog.yaml`. quest recreates `players` with 2000 rows, applies both connector files, makes 4000 inserts, updates, and deletes, and compares the latest row per player in your table with the database. Try the view yourself:
+The view quest compares with the database, to try yourself:
 
 ```sql
 -- make duckdb
@@ -55,22 +57,14 @@ QUALIFY row_number() OVER (PARTITION BY player_id ORDER BY __lsn DESC) = 1
     AND __deleted = 'false';
 ```
 
-### 🔵 L11-3 The outbox
-
-Fix the purchase service and `connect/outbox-source.yaml`. quest recreates the `orders` and `outbox` tables, applies your connector, and feeds 30,000 game events to your service; the payment provider (`Payments.java`) declines 10% of payments. Then quest compares `game.purchases` with the purchases that were paid.
-
 ### 💀 L11-4 The slot that ate the disk
 
-Same connectors as L11-2. quest pauses `players-source` for 15 seconds during the changes, resumes it, then writes 64 MB to `audit_log` while `players` is quiet, and measures what your slot keeps:
+The noise goes to the table `audit_log`. What your slot keeps, which is what quest measures:
 
 ```sql
 SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn))
 FROM pg_replication_slots;
 ```
-
-### 🧠 L11-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
 
 ## Inspect and change settings
 
@@ -87,6 +81,8 @@ kubectl -n kafka exec deploy/postgres -- psql -U studio -d studio -c "SELECT pub
 Change a connector by editing its file and applying it (`kubectl -n kafka apply -f`); Strimzi updates it in place. A replication slot outlives its connector: one nobody reads keeps WAL on the database's disk, which is why quest removes connectors between attempts.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why not poll with `updated_at`?** Polling misses deletes and intermediate versions, depends on every writer, and loads the database. The WAL already has everything.
 - **Upserts instead of a changelog:** an upserted table (equality deletes in Iceberg) equals the source without a fold. The Apache Iceberg sink does not upsert yet, so the lab does it in Act 4 with Flink, which writes Iceberg upserts natively.

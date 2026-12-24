@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"
 > 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 💀 · L2-4 🧠
-> 📜 SLA and SLOs: see `quest show L2-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -46,6 +46,8 @@ A **delivery timeout** is how long the client keeps retrying a record before fai
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L2-1 Feel batching and compression
 
 Write your prediction in `NOTES.md` under **L2-1 Prediction** first. Then create a test topic and measure. These commands run the tools that ship inside the broker pod:
@@ -61,26 +63,9 @@ kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-producer-perf-test.sh \
 
 Repeat with `linger.ms` = 0, 5, 50 and `compression.type` = none, lz4, zstd. Put the results table under **L2-1 Observation**, then run `quest check L2-1`.
 
-### 🔵 L2-2 Fix the inherited shipper
-
-Open `levels/L2-event-night/shipper/src/main/java/shipper/Shipper.java`. Fill in the `TODO(L2-2)` items. Normal traffic, no failures: if events go missing here, it is not the network's fault.
-
-```bash
-quest show L2-2      # SLA and SLOs
-quest check L2-2     # builds, runs, and grades your shipper
-```
-
-`quest` builds the shipper with Gradle and plays the game servers: they write events to the shipper's standard input, one `key<TAB>json` line each, and `GameServer.events()` reads them. Use `System.err` or the logger for your own messages.
-
-### 💀 L2-3 Blackout on Event Night
-
-Same shipper, harder night: while it runs, the broker leading the most partitions is killed without warning. Kubernetes brings it back, but its partitions need new leaders first. This time the producer settings are what matter. Write **L2-3 Prediction** before you run it, and **L2-3 Retrospective** after you pass.
-
-### 🧠 L2-4 Interview prep
-
-Answer the three quiz questions in `NOTES.md` in your own words, then compare with the section below.
-
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** `acks=all` + idempotent producer + `min.insync.replicas=2` on the topic + no short delivery timeout + flush before exit + a non-zero exit code when anything failed.
 

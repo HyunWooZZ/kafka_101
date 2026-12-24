@@ -48,22 +48,20 @@ public class TableMaintenance {
         Map<StructLikeWrapper, List<DataFile>> groups = Files.smallFilesByPartition(table, base, SMALL_FILE_BYTES);
         System.out.printf("%d partition(s) with small files%n", groups.size());
 
-        // TODO(L10-2): for every partition with two or more small files:
-        //   read their rows (Files.readAll), write them into one new file
-        //   (Files.writeOne), and commit a rewrite that deletes the old files
-        //   and adds the new one. The sink commits at the same time: what must
-        //   the rewrite check against, so it never deletes rows the snapshot
-        //   you read did not have?
+        // TODO(L10-2a): turn each partition's small files into one
+        // (Files.readAll, Files.writeOne, and a rewrite commit). The sink commits
+        // at the same time: what must the rewrite check against, so that it never
+        // deletes rows the snapshot you read did not have?
     }
 
     /** Keeps the snapshot history short. */
     static void expireSnapshots(Table table) {
-        // TODO(L10-2): keep the 5 newest snapshots and expire the rest.
+        // TODO(L10-2b): keep the 5 newest snapshots and expire the rest.
     }
 
     /** Merges the many small manifests that frequent commits leave behind. */
     static void rewriteManifests(Table table) {
-        // TODO(L10-2): rewrite the table's manifests.
+        // TODO(L10-2b): rewrite the table's manifests.
     }
 
     // Keeps the compiler quiet until the TODOs use these.

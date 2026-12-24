@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L16
 act: 5
 title: Protect the Neighbors
@@ -21,6 +23,7 @@ quests:
     goal: |
       Start the security setup (make security), apply the two KafkaUsers, read a password from
       its Secret, and connect with SCRAM from the command line. Commands are in the guide.
+    read: ["The lab: security", "1. Authentication: who is this?"]
     predict: ["L16-1 Prediction"]
     answer: ["L16-1 Observation"]
     review: |
@@ -34,8 +37,13 @@ quests:
     title: Least privilege
     points: 30
     goal: |
-      Fix TODO(L16-2) in levels/L16-protect-the-neighbors/users/: each team can do its job and
-      nothing more. quest tries seven reads and writes with each team's login.
+      Each team can do its job and nothing more: live-ops reads game.events in the group live-ops,
+      and analytics owns every analytics.* topic. quest replaces every KafkaUser with yours, then
+      tries seven reads and writes with the teams' logins.
+    read: ["2. Authorization: what may they do?"]
+    steps:
+      - {id: a, title: "Every team can do its job", slos: [blocked_access]}
+      - {id: b, title: "No team can touch another team's data", slos: [unauthorized_access]}
     predict: ["L16-2 Prediction"]
     run:
       kind: tenants
@@ -102,8 +110,10 @@ quests:
     title: The backfill
     points: 50
     goal: |
-      The analytics team starts a 100 MB backfill while live traffic runs. Fix TODO(L16-4): their
-      writes stay within 2 MB/s, live-ops stays under a second, and every check from L16-2 holds.
+      The analytics team starts a 100 MB backfill, as fast as it can write, while live traffic
+      runs. Their writes must stay within 2 MB/s, live-ops must stay under a second, and every
+      check from L16-2 must still hold.
+    read: ["3. Quotas: how much?"]
     predict: ["L16-4 Prediction"]
     answer: ["L16-4 Retrospective"]
     run:

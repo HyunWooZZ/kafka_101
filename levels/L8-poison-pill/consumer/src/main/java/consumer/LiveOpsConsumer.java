@@ -59,15 +59,14 @@ public class LiveOpsConsumer {
         try (var db = Database.open(dsn)) {
             Database.ensureSchema(db, APPLIED_SCHEMA);
             Decoder decoder = new Decoder(registry);
-            // TODO(L8-2): Somewhere for bad records to go: -dlq. Somewhere for
-            // records to wait for another try: game.events.retry, read by whom?
+            // TODO(L8-2): where do bad records go, where do records wait for another
+            // try, and who tries again?
             System.err.println("dead-letter topic (unused so far): " + dlq);
 
             if (protocol.equals("share")) {
-                // TODO(L8-3): Consume as a share group instead (KafkaShareConsumer).
-                // Questions: what replaces committing offsets? What do you tell
-                // the broker about a poison record, and about one that failed
-                // only for now?
+                // TODO(L8-3): consume as a share group instead (KafkaShareConsumer).
+                // What replaces committing offsets, for a good record, a poison one,
+                // and one that failed only for now?
                 throw new UnsupportedOperationException("share groups are not implemented yet (TODO(L8-3))");
             }
 
@@ -110,11 +109,11 @@ public class LiveOpsConsumer {
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
                     PreparedStatement matchEnd = c.prepareStatement(APPLY_MATCH_END)) {
                 for (ConsumerRecord<byte[], byte[]> r : records) {
-                    // TODO(L8-2): Not every error is the end of the world. Which ones
-                    // are (Decoder.PoisonException?), and what should happen to this
+                    // TODO(L8-2): which errors will never go away
+                    // (Decoder.PoisonException?), and what should happen to this
                     // record instead?
                     Decoder.Event ev = decoder.decode(r.topic(), r.value());
-                    // TODO(L8-2): Some values are impossible (a purchase with a negative
+                    // TODO(L8-2): some values are impossible (a purchase with a negative
                     // amount). Should they count?
                     //
                     // TODO(L8-2): checkFraud throws Fraud.TryAgainException for a while

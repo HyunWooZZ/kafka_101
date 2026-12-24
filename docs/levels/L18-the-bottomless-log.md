@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6, "Kafka Internals" (physical storage, segments), then Kafka's [tiered storage](https://kafka.apache.org/documentation/#tiered_storage) docs and [KIP-405](https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage)
 > 🎯 Quests: L18-1 🟢 · L18-2 🔵 · L18-3 🗺️ · L18-4 💀 · L18-5 🧠
-> 📜 SLA and SLOs: see `quest show L18-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -36,6 +36,8 @@ A fetch for an offset older than the local tail goes to remote storage. The plug
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L18-1 Segments
 
 ```bash
@@ -50,10 +52,6 @@ kubectl -n kafka exec studio-broker-0 -- bash -c 'ls -l /var/lib/kafka/data-0/ka
 
 Then open the RustFS console and browse bucket `tiered`: each segment becomes a log object, its indexes, and a manifest.
 
-### 🔵 L18-2 Small disks, long memory
-
-Fix `topic.yaml`. quest creates `game.events` from it and the game servers write 60,000 events. After a minute it measures how many of the topic's records are still local (`--time -4` against `--time -2`), then reads the topic from the beginning and compares it with what the game servers sent.
-
 ### 🗺️ L18-3 Tiered versus diskless
 
 - **Tiered storage (KIP-405, production-ready since Kafka 3.9):** replication and the local tail as before, history in object storage.
@@ -61,15 +59,9 @@ Fix `topic.yaml`. quest creates `game.events` from it and the game servers write
 - **Object-storage-native systems:** WarpStream, AutoMQ, Aiven Inkless, Confluent Freight, and others already work this way behind the Kafka protocol.
 - **Kafka 4.4 delayed upload (KIP-1241)** changes when segments are copied; read it and note what it would change for the lab's settings.
 
-### 💀 L18-4 Thirty days, one crash
-
-The same run with more events, a 30-day retention, a tighter local share, and broker 1 crashing 30 s in while segments are being copied.
-
-### 🧠 L18-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
-
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Bigger disks or lower retention:** the old trade-off. Tiering removes it for append-only topics.
 - **Sinking to a lakehouse** (Act 3, L9-L10) gives history as tables for analytics. Tiered storage keeps it as a Kafka log for consumers that want to replay with the same code.

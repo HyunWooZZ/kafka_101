@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // A brief is what `quest show` prints: everything a learner needs while
@@ -121,12 +122,24 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		}
 	}
 
-	b.WriteString("\n📖 Read first\n")
-	if len(q.Read) == 0 {
-		fmt.Fprintf(&b, "   %s\n", guideURL(l.Guide, ""))
+	guide, err := os.ReadFile(filepath.Join(root, l.Guide))
+	if err != nil {
+		return "", err
 	}
-	for _, h := range q.Read {
-		fmt.Fprintf(&b, "   %s\n      %s\n", h, guideURL(l.Guide, h))
+	own := questHeading(string(guide), q.ID)
+	switch {
+	case q.Type == "quiz":
+		fmt.Fprintf(&b, "\n📖 Answer first, then compare with\n   %s\n", guideURL(l.Guide, "Why this way? / Other options"))
+	case len(q.Read) > 0:
+		b.WriteString("\n📖 Read first\n")
+		for _, h := range q.Read {
+			fmt.Fprintf(&b, "   %s\n      %s\n", h, guideURL(l.Guide, h))
+		}
+	case own == "":
+		fmt.Fprintf(&b, "\n📖 Read first\n   %s\n", guideURL(l.Guide, ""))
+	}
+	if own != "" {
+		fmt.Fprintf(&b, "\n🧰 In the guide for this quest: commands and details\n   %s\n", guideURL(l.Guide, own))
 	}
 
 	writeNotes := func(title string, headings []string, prompt bool) {
@@ -347,13 +360,33 @@ func runFacts(r *Run) []string {
 	switch {
 	case r.Kind == "cdc":
 		f = append(f, fmt.Sprintf("%s rows, %s changes at %s/s", thousands(int64(r.Players)), thousands(int64(r.Changes)), thousands(int64(r.Rate))))
+	case r.Kind == "active_active":
+		f = append(f, fmt.Sprintf("%s events at %s/s in each region", thousands(r.Events), thousands(int64(r.Rate))))
 	case r.Events > 1:
 		f = append(f, fmt.Sprintf("%s events at %s/s", thousands(r.Events), thousands(int64(r.Rate))))
 	case r.Rate > 0: // runs that last as long as their incidents, not a number of events
 		f = append(f, fmt.Sprintf("%s events/s", thousands(int64(r.Rate))))
 	}
 	if r.DuplicateRatio > 0 {
-		f = append(f, fmt.Sprintf("%s%% delivered twice", strconv.FormatFloat(r.DuplicateRatio*100, 'f', -1, 64)))
+		f = append(f, percent(r.DuplicateRatio)+" delivered twice")
+	}
+	if r.LateRatio > 0 {
+		f = append(f, fmt.Sprintf("%s up to %s late", percent(r.LateRatio), time.Duration(r.LateMaxDelayMs)*time.Millisecond))
+	}
+	if r.BotRatio > 0 {
+		f = append(f, percent(r.BotRatio)+" from bots")
+	}
+	if r.PoisonRatio > 0 {
+		f = append(f, percent(r.PoisonRatio)+" poison")
+	}
+	if r.FraudFailureRatio > 0 {
+		f = append(f, percent(r.FraudFailureRatio)+" told to try again later")
+	}
+	if r.FraudCheckMs > 0 {
+		f = append(f, fmt.Sprintf("%d ms per fraud check", r.FraudCheckMs))
+	}
+	if r.DeclineRatio > 0 {
+		f = append(f, percent(r.DeclineRatio)+" of payments declined")
 	}
 	if r.Topic.Partitions > 0 {
 		f = append(f, fmt.Sprintf("%d partitions", r.Topic.Partitions))
@@ -361,11 +394,16 @@ func runFacts(r *Run) []string {
 	if r.Instances > 0 {
 		f = append(f, fmt.Sprintf("%d instances of your program", r.Instances))
 	}
+	if r.JobEvery.Duration > 0 {
+		f = append(f, fmt.Sprintf("your job runs every %s", r.JobEvery.Duration))
+	}
 	if len(r.GroupProtocols) > 0 {
 		f = append(f, "played once per protocol: "+strings.Join(r.GroupProtocols, ", "))
 	}
 	return f
 }
+
+func percent(ratio float64) string { return strconv.FormatFloat(ratio*100, 'g', 4, 64) + "%" }
 
 func thousands(n int64) string {
 	s := strconv.FormatInt(n, 10)
@@ -387,6 +425,20 @@ func guideURL(guide, heading string) string {
 	}
 	slug := strings.ToLower(strings.TrimSpace(notSlug.ReplaceAllString(heading, "")))
 	return u + "#" + slugSpace.ReplaceAllString(slug, "-")
+}
+
+var anyHeading = regexp.MustCompile(`(?m)^#{2,3} (.+)$`)
+
+// questHeading returns the guide's heading for quest id ("🔵 L4-2 Fix the
+// payment topic"), or "" if the guide has nothing beyond the brief.
+func questHeading(guide, id string) string {
+	named := regexp.MustCompile(`\b` + regexp.QuoteMeta(id) + `\b`)
+	for _, m := range anyHeading.FindAllStringSubmatch(guide, -1) {
+		if named.MatchString(m[1]) {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 type noteHeading struct {

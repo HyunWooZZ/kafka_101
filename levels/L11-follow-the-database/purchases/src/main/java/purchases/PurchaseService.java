@@ -48,12 +48,10 @@ public class PurchaseService {
                         "item_id", ev.itemId(),
                         "amount", ev.amount()));
 
-                // TODO(L11-3): two systems, two writes. The event goes out
-                // before the order is saved, and nothing ties the two
-                // together. Write the order and an outbox row in one
-                // database transaction instead (outbox columns: aggregatetype,
-                // aggregateid, type, payload), drop the producer, and let
-                // your Debezium connector publish the outbox.
+                // TODO(L11-3): two systems, two writes, and the event goes out
+                // before the payment is decided. Which single write can hold both
+                // the order and its event, and who publishes it then? (The table
+                // outbox has the columns aggregatetype, aggregateid, type, payload.)
                 producer.send(new ProducerRecord<>("game.purchases", ev.playerId(), purchase));
 
                 try (Connection c = db.getConnection()) {

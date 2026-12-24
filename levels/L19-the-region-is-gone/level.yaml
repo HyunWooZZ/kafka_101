@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L19
 act: 5
 title: The Region Is Gone
@@ -20,6 +22,7 @@ quests:
     goal: |
       Start the DR cluster (make dr), apply the starter MirrorMaker 2, and list the topics on both
       clusters. Commands are in the guide.
+    read: ["The lab: the DR cluster", "1. MirrorMaker 2 is Kafka Connect"]
     predict: ["L19-1 Prediction"]
     answer: ["L19-1 Observation"]
     review: |
@@ -33,8 +36,9 @@ quests:
     title: Same name on the other side
     points: 30
     goal: |
-      Fix TODO(L19-2) in levels/L19-the-region-is-gone/mirror.yaml: after the failover, live-ops'
-      topic exists on the DR cluster with every event in it.
+      The studio's region disappears, and live-ops moves to the DR cluster with the same code. The
+      topic that code subscribes to must exist there, with every event in it.
+    read: ["2. Names"]
     predict: ["L19-2 Prediction"]
     run:
       kind: failover
@@ -92,8 +96,10 @@ quests:
     title: Carry on where you stopped
     points: 50
     goal: |
-      Fix TODO(L19-4): after the failover, live-ops resumes on the DR cluster where it stopped, with
-      nothing skipped and at most 1,000 events processed twice.
+      After the failover, live-ops must resume on the DR cluster where it stopped, with nothing
+      skipped and at most 1,000 events processed twice. A partition leader's broker crashes during
+      the game.
+    read: ["3. Offsets are per cluster"]
     predict: ["L19-4 Prediction"]
     answer: ["L19-4 Retrospective"]
     run:
@@ -167,11 +173,11 @@ quests:
     title: Both regions live
     points: 50
     goal: |
-      The studio now serves players from both regions: game servers in each region write game.events
-      to their own cluster, and each region's live-ops reads game.events plus the other region's
-      copy. Fix TODO(L19-6) in levels/L19-the-region-is-gone/active-active.yaml (two
-      KafkaMirrorMaker2, one per direction) so that each region holds every event of both regions
-      exactly once, even though the studio's region drops off the network for 20 seconds mid-game.
+      The studio now serves players from both regions: game servers in each region write
+      game.events to their own cluster, and each region's live-ops reads game.events plus the
+      other region's copy. Each region must hold every event of both regions exactly once, even
+      though the studio's region drops off the network for 20 seconds mid-game.
+    read: ["2. Names"]
     predict: ["L19-6 Prediction"]
     answer: ["L19-6 Retrospective"]
     run:

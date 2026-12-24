@@ -2,7 +2,7 @@
 
 > 📖 Read first: Apache Iceberg's [maintenance guide](https://iceberg.apache.org/docs/latest/maintenance/) and the [Java API quickstart](https://iceberg.apache.org/docs/latest/java-api-quickstart/)
 > 🎯 Quests: L10-1 🟢 · L10-2 🔵 · L10-3 🗺️ · L10-4 💀 · L10-5 🧠
-> 📜 SLA and SLOs: see `quest show L10-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,6 +30,8 @@ Offline mobile clients sync hours or days of play at once. With `day(event_time)
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L10-1 Count the files
 
 Reuse L9's sink (`levels/L9-topics-into-tables/connect/game-events-sink.yaml`). Run `quest check L9-2` once with `iceberg.control.commit.interval-ms: 10000`, then once with `300000`, and after each run count in `make duckdb`:
@@ -42,9 +44,7 @@ FROM iceberg_metadata(lake.studio.game_events) WHERE content = 'EXISTING' OR sta
 
 ### 🔵 L10-2 Write the maintenance job
 
-Fill in the TODOs in `levels/L10-small-file-hell/maintenance/src/main/java/maintenance/TableMaintenance.java`. `Files.java` gives you reading and writing; you decide what to commit. quest applies `connect/ingest.yaml` (a sink committing every 5 seconds), sends 30,000 events, runs your job every 15 seconds, waits for the sink to finish, runs your job once more, and checks rows, files per partition, snapshots, and failed runs.
-
-Run your job by hand against whatever is in the table:
+The sink that fills the table is `connect/ingest.yaml`. Run your job by hand against whatever is in the table:
 
 ```bash
 ./gradlew -q :levels:L10-small-file-hell:maintenance:installDist
@@ -72,14 +72,6 @@ kubectl -n kafka run spark --rm -it --restart=Never --image=apache/spark:4.0.1 -
 
 Compare it with your job in `NOTES.md`: time, memory, how it splits work (file groups), partial progress, conflicts.
 
-### 💀 L10-4 Late data at peak
-
-Same job, harder traffic: 10 seconds in, a third of the events start coming from clients that were offline for up to five days. Every partition must stay within the budget.
-
-### 🧠 L10-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
-
 ## Inspect and change settings
 
 Iceberg tables carry their own settings (target file size, metadata retention, commit retries). Read them with Spark (the `spark-sql` command above, with `-e` replaced):
@@ -94,6 +86,8 @@ ALTER TABLE lake.studio.game_events UNSET TBLPROPERTIES ('<property>');
 Your maintenance job takes its catalog, warehouse, and table on the command line (`-catalog`, `-warehouse`, `-table`); everything else it decides in code. The [table properties](https://iceberg.apache.org/docs/latest/configuration/) page lists what a table can set.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why not just commit less often?** Freshness is the reason the table exists. Commit as often as the SLA needs and compact behind it; that is the standard lakehouse pattern.
 - **Where maintenance runs in production:** Spark jobs on a schedule (Airflow), catalog services that compact on their own (managed offerings, some catalogs' table optimizers), or Flink's maintenance API next to the writer. All of them do what your job does: plan file groups, rewrite, commit with validation.

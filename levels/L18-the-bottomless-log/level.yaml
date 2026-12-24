@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L18
 act: 5
 title: The Bottomless Log
@@ -20,6 +22,7 @@ quests:
     goal: |
       Start tiered storage (make tiered-storage), look at a partition's segment files on a broker,
       and list the bucket in RustFS. Commands are in the guide.
+    read: ["The lab: tiered storage", "1. Segments"]
     predict: ["L18-1 Prediction"]
     answer: ["L18-1 Observation"]
     review: |
@@ -33,9 +36,11 @@ quests:
     title: Small disks, long memory
     points: 30
     goal: |
-      Fix TODO(L18-2) in levels/L18-the-bottomless-log/topic.yaml: after the game servers write,
-      at most half of game.events may stay on the brokers' disks, and every event must still be
-      readable from the beginning.
+      After the game servers write, at most half of game.events may stay on the brokers' disks,
+      and every event must still be readable from the beginning. quest creates the topic from your
+      file, waits after the traffic for segments to move, and measures what is still local with
+      the earliest-local offset (`--time -4` in L18-1).
+    read: ["1. Segments", "2. Two retentions"]
     predict: ["L18-2 Prediction"]
     run:
       kind: storage
@@ -92,8 +97,9 @@ quests:
     title: Thirty days, one crash
     points: 50
     goal: |
-      Fix TODO(L18-4): game.events keeps 30 days, at most 30% stays local, and a broker crashes
-      while segments are being copied. No event may be lost.
+      The same run with more events: game.events keeps 30 days, at most 30% of it stays local, and
+      broker 1 crashes 30 seconds in, while segments are being copied. No event may be lost.
+    read: ["2. Two retentions"]
     predict: ["L18-4 Prediction"]
     answer: ["L18-4 Retrospective"]
     run:

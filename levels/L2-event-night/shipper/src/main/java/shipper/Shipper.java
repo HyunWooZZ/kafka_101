@@ -9,6 +9,9 @@
 //
 // Your job is to fix this file until it meets the L2 SLOs.
 // You do not need to run it yourself: `quest check L2-2` builds, runs, and grades it.
+// quest plays the game servers: they write events to standard input, one
+// key<TAB>json line each, and GameServer.events() reads them. Print your own
+// messages with System.err.
 //
 // Rules: do not change the studio package (the game server) or the flag names.
 package shipper;
@@ -47,16 +50,16 @@ public class Shipper {
             ship(producer, topic, ev);
         }
 
-        // TODO(L2-2): The game server handing over every event does not mean Kafka stored every event.
-        // Question: at the moment send returns, where is the record?
+        // TODO(L2-2): at the moment send returns, where is the record? And what
+        // happens to it here?
         producer.close(Duration.ZERO); // do not hang on shutdown
     }
 
     // ship sends one event to Kafka. send is asynchronous; the outcome arrives in the callback.
     static void ship(Producer<String, String> producer, String topic, GameServer.Event ev) {
         producer.send(new ProducerRecord<>(topic, ev.key(), ev.value()), (metadata, exception) -> {
-            // TODO(L2-2): Failed sends go unnoticed.
-            // Question: how should a failed record be surfaced, and how should the program exit?
+            // TODO(L2-2): failed sends go unnoticed. How should one be surfaced, and
+            // how should the program exit?
         });
     }
 }

@@ -328,7 +328,6 @@ quests:
     title: Interview prep
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
-    read: ["Why this way? / Other options"]
     answer: ["L3-6 Quiz 1", "L3-6 Quiz 2", "L3-6 Quiz 3"]
     review: |
       1. No. Members beyond the partition count are idle. Add partitions (which changes key-to-partition

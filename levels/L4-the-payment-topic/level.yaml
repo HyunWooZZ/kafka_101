@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L4
 act: 1
 title: The Payment Topic
@@ -18,6 +20,7 @@ quests:
     goal: |
       Look inside the cluster: the controller quorum, a partition's leader and ISR, and the
       log segment files on a broker's disk. Commands are in the guide.
+    read: ["1. Replicas, ISR, and the high watermark"]
     predict: ["L4-1 Prediction"]
     answer: ["L4-1 Observation"]
     review: |
@@ -31,9 +34,11 @@ quests:
     title: Fix the payment topic
     points: 30
     goal: |
-      The first `quest check L4-2` creates the payments topic exactly as the previous owner left it,
-      full of payment events. Find what is wrong and fix it in place, without deleting the topic
-      and without losing a single event.
+      The first `quest check L4-2` creates the payments topic exactly as the previous owner left
+      it, with 20,000 payments in it. Describe it, find what is wrong, and fix it in place:
+      deleting and recreating the topic loses the payments. Then run the check again; it passes
+      only when every replica has fully caught up.
+    read: ["2. What acks=all really promises", "3. Unclean leader election", "4. Changing the replication factor is a reassignment"]
     predict: ["L4-2 Prediction"]
     inspect:
       kind: fix_topic
@@ -87,9 +92,11 @@ quests:
     title: "Split brain at the bank"
     points: 50
     goal: |
-      Payment servers write to your payments topic with acks=all while brokers misbehave: two brokers
-      freeze, then the third one crashes just as the two come back. Every payment that was acknowledged
-      must still be there at the end.
+      Payment servers write to your payments topic with acks=all while brokers misbehave: two
+      brokers freeze, then the third one crashes just as the two come back. Every payment that was
+      acknowledged must still be there at the end. There is nothing to code: this tests the
+      configuration you chose in L4-2.
+    read: ["2. What acks=all really promises", "3. Unclean leader election"]
     predict: ["L4-3 Prediction"]
     answer: ["L4-3 Retrospective"]
     run:
@@ -148,11 +155,11 @@ quests:
     title: Read in your own zone
     points: 30
     goal: |
-      The studio now runs Kafka across three availability zones, one node in each (`make zones`
-      starts that cluster). The live-ops dashboard runs in zone-a, and every byte it reads from a
-      broker in another zone shows up on the cloud bill. Fix TODO(L4-5) in
-      levels/L4-the-payment-topic/zones/broker.properties and consumer.properties so the dashboard
-      reads from its own zone, without losing an event.
+      The studio now runs Kafka across three availability zones, one node in each (`quest check
+      L4-5` starts that cluster, and so does `make zones`). The live-ops dashboard runs in zone-a,
+      and every byte it reads from a broker in another zone shows up on the cloud bill. Make it
+      read from its own zone, without losing an event.
+    read: ["5. Zones: where replicas live, and where consumers read"]
     predict: ["L4-5 Prediction"]
     run:
       kind: zones

@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L2
 act: 1
 title: Event Night
@@ -18,6 +20,7 @@ quests:
     goal: |
       Use kafka-producer-perf-test to measure throughput and latency while changing
       linger.ms and compression.type, and record the results as a table. Commands are in the guide.
+    read: ["5. Batching trades latency for throughput"]
     predict: ["L2-1 Prediction"]
     answer: ["L2-1 Observation"]
     review: |
@@ -30,8 +33,10 @@ quests:
     title: Fix the inherited shipper
     points: 30
     goal: |
-      Fill in the TODO(L2-2) items in levels/L2-event-night/shipper/src/main/java/shipper/Shipper.java.
-      Meet the SLOs under normal traffic with no failures.
+      The shipper loses events even on a quiet night: normal traffic and no failures, so the
+      network is not to blame. Every event a game server hands over must reach Kafka, once and
+      within a second, and a failed send must never go unnoticed.
+    read: ["1. `send` means \"queued\", not \"sent\""]
     predict: ["L2-2 Prediction"]
     run:
       program: ./levels/L2-event-night/shipper
@@ -65,7 +70,7 @@ quests:
     hints:
       - "send puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the producer closes with a zero timeout?"
       - "Compare flush(), close(), and close(Duration) on KafkaProducer: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
-      - "Pseudocode: in the callback, if exception != null, increment a failure counter (it runs on another thread) and log it -> after the loop, flush and close -> System.exit(1) if anything failed."
+      - "Ideas for a failed send. (1) The callback logs and counts failures, and main exits non-zero at the end if there were any. (2) Keep the Future that each send returns and check them all: no callback needed, but think about memory at millions of events. (3) Stop at the first failure: loud and quick, but what about the events after it? The callback runs on another thread. Whichever you pick, nothing may be left in the buffer when main ends: flush(), or close() with enough time."
       - "Last resort, the contract and the Java you need. Done when: every failed send is logged with its exception; nothing is left in the buffer when main ends (flush(), or close() with enough time); and the process exits non-zero if any send failed. Java: the callback lambda runs on the producer's I/O thread and can only capture effectively final locals, so keep the count in an AtomicLong (incrementAndGet, get); System.exit(1) sets the exit code."
     review: |
       send means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
@@ -76,10 +81,11 @@ quests:
     title: "Blackout on Event Night"
     points: 50
     goal: |
-      In the middle of Event Night traffic, the broker leading the most partitions crashes: its JVM is
-      killed with SIGKILL, so it cannot hand off leadership. Kubernetes restarts it, but until the
-      controller notices the crash, its partitions have no leader.
-      Keep the SLA with the same shipper. This time, the producer configuration is what matters.
+      Same shipper, harder night. In the middle of Event Night traffic, the broker leading the
+      most partitions crashes: its JVM is killed with SIGKILL, so it cannot hand off leadership.
+      Kubernetes restarts it, but until the controller notices the crash, its partitions have no
+      leader. This time, the producer configuration is what matters.
+    read: ["2. `acks`: when does a write count as successful?", "3. Retries create duplicates, unless the producer is idempotent", "4. Giving up is a setting too"]
     predict: ["L2-3 Prediction"]
     answer: ["L2-3 Retrospective"]
     run:

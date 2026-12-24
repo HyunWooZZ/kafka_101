@@ -18,10 +18,8 @@ spec:
     value.converter.schema.registry.url: http://schema-registry:8081
 
     # TODO(L11-2): a Debezium event is an envelope (before, after, source,
-    # op), and a delete is followed by a tombstone. The changelog wants one
-    # flat row per change, deletes included, with the change's LSN (column
-    # __lsn) and a delete marker (column __deleted). Which transform does
-    # that, and how?
+    # op), and a delete is followed by a tombstone. Which transform turns
+    # that into one flat row per change, with __lsn and __deleted?
 
     iceberg.catalog.type: rest
     iceberg.catalog.uri: http://lakekeeper:8181/catalog

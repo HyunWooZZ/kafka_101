@@ -82,4 +82,14 @@ A level is done when CI proves it is fair: the starter code fails, wrong variant
 
 **Quest IDs never change.** Learners' records (`record/progress.json`) and `NOTES.md` headings are keyed by quest ID, so a new quest takes the next free number in its level, even after the quiz (L4-5 came after the L4-4 quiz), and a removed quest's number is not reused. A change learners must act on (new quests, new lab pieces, new files, changed scoring) gets an entry in [Course updates](docs/updates.md) in the same pull request.
 
+**One screen to work from.** `quest show` is the brief for a quest, and each fact lives in one place:
+
+- `goal` in `level.yaml` says what happens and what must hold. No file paths, `TODO` names, or traffic numbers: the brief adds them from the starter and from `run`.
+- `read` lists the guide headings a quest needs. The guide's Quests section keeps only commands, reading, and tables, under a heading with the quest's ID, which the brief links to.
+- `steps` split a mission whose parts can be finished one at a time. Each step names its own SLOs and marks its code `TODO(L3-2b)`. Use them only if a step's SLO can hold while the other steps are not done; otherwise a failed check points at the wrong step. Boss fights have none.
+- A `TODO` marks a place and asks a question. It does not repeat the task.
+- Where many designs work, hints offer several with what each costs, and the last one says what must be true for any of them.
+
+`TestBriefsMatchFiles` checks that steps, `TODO`s, SLOs, and headings agree.
+
 **Learner programs are Java** ([design, section 9](docs/design.md#9-learner-code-in-java-decided-2026-12)). Each program is a Gradle subproject at `levels/<level>/<program>/` with its own `build.gradle.kts`, found by `settings.gradle.kts`; shared code for programs is in `java/studio`. `./gradlew build` compiles every program and runs the studio tests. Producer programs read the game servers' events with `studio.GameServer.events()`. A variant under `solutions/<level>/<variant>/` mirrors the level's layout, for example `final/shipper/src/main/java/shipper/Shipper.java`.

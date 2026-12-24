@@ -1,3 +1,5 @@
+# Spoilers: this file holds every hint and review of the level. `quest show`
+# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L17
 act: 5
 title: Scaling Out
@@ -21,6 +23,7 @@ quests:
     goal: |
       Start Cruise Control (make cruise-control), describe a topic to see its replicas and
       leaders, and ask Cruise Control for a dry-run proposal. Commands are in the guide.
+    read: ["The lab: Cruise Control", "1. Replicas stay where they are created"]
     predict: ["L17-1 Prediction"]
     answer: ["L17-1 Observation"]
     review: |
@@ -35,8 +38,10 @@ quests:
     title: The empty broker
     points: 30
     goal: |
-      Fix TODO(L17-2) in levels/L17-scaling-out/rebalance/add-broker.yaml: when quest adds broker 4,
-      your rebalance must give it its share of the replicas while the game keeps running.
+      quest adds broker 4 while the game keeps running, applies your rebalance, approves its
+      proposal, and waits for the moves. The new broker must end up with its share of the
+      replicas, with no event lost or duplicated.
+    read: ["2. Cruise Control: load, goals, proposals", "3. Throttles keep producers fast"]
     predict: ["L17-2 Prediction"]
     run:
       kind: rebalance
@@ -103,8 +108,10 @@ quests:
     title: Scaling in
     points: 50
     goal: |
-      The event is over and broker 4 has to go, with the game still running. Fix TODO(L17-4):
-      empty broker 4 so that quest can remove it from the cluster, and lose nothing.
+      The event is over and broker 4 has to go, with the game still running. quest applies your
+      rebalance, approves it, waits, and scales the brokers down to three. If broker 4 still holds
+      replicas, Strimzi keeps it and says why in the Kafka resource's status.
+    read: ["2. Cruise Control: load, goals, proposals"]
     predict: ["L17-4 Prediction"]
     answer: ["L17-4 Retrospective"]
     run:

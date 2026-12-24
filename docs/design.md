@@ -140,22 +140,26 @@ Per-learner namespaces with a TTL on a shared Kubernetes cluster, a leaderboard,
 
 Learners explain the core ideas **in their own words** and write the code **without AI**. The generation effect (answers you produce yourself stay longer) and retrieval practice (recalling is learning) are the reasons. Pasted code passes quests but does not teach why a rebalance happens.
 
-### Three screens
+### Three screens, one to work from
 
-| Screen | Role |
-|---|---|
-| **Guide** (this site) | Concepts, diagrams, "Why this way? / Other options", what changed since the book, official docs |
-| **Code** | Starter code under `levels/<level>/` with `TODO`s that ask questions |
-| **`quest` CLI** | `status`, `show`, `check`, `hint`, `pledge`, `doctor`, `reset` |
+| Screen | Role | When |
+|---|---|---|
+| **`quest show`** | The brief for one quest: the traffic, which guide section to read, the prediction, the steps with their SLOs, and the file and line of each `TODO` | Every quest |
+| **Code** | Starter code under `levels/<level>/`. A `TODO` marks a place and asks a question | While building |
+| **Guide** (this site) | Ideas, diagrams, commands, "Why this way? / Other options", what changed since the book, official docs | One section at a time, when the brief links to it |
+
+A fact lives in one place. The brief reads traffic, SLOs, and `TODO` positions from the files `quest check` uses, so it cannot drift from them, and a test checks that steps, `TODO`s, and guide headings agree. (Until 2026-12 the guide, `quest show`, and the `TODO`s each told part of the task, and learners had to keep all three open.)
+
+After a failed check, `quest` names the step that is not done and where its code is. Boss fights only get the missed SLOs and why they matter: finding the cause is the exercise.
 
 The guide lives outside the Codespace so reading does not use free core-hours.
 
 ### The loop of one level
 
-1. **Read** the book chapter and the guide.
+1. **Read** the book chapter, then the guide section `quest show` links to.
 2. **Predict**: write what you expect in the level's `NOTES.md`. `quest check` will not run until you do.
 3. **Observe** in the tutorial.
-4. **Build**: fill in the `TODO`s.
+4. **Build**: one step at a time, starting at the `TODO`s.
 5. **Check**: `quest check` grades against the SLOs.
 6. **Boss fight**: the same, with failures.
 7. **Reflect**: quiz answers and a retrospective.
@@ -170,7 +174,7 @@ The guide lives outside the Codespace so reading does not use free core-hours.
 
 ### Hint ladder
 
-`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code), or, where many designs work, several **ideas** with what each costs (L3) → **contract**, a last resort where the starter leaves a lot open: the "done when" checklist plus the language features the task needs, so a learner can tell a Kafka gap from a Java gap. Reference solutions are on the `solutions` branch, to compare after passing.
+`quest hint` opens one hint at a time, each costing points: **concept** (what to think about) → **docs** (where in the official docs, KIPs, or client API) → **pseudocode** (structure, never code), or, where many designs work, several **ideas** with what each costs → **contract**, a last resort where the starter leaves a lot open: what must be true whatever the design, plus the language features the task needs, so a learner can tell a Kafka gap from a Java gap. Reference solutions are on the `solutions` branch, to compare after passing.
 
 ### Turning AI off
 

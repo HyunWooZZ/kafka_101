@@ -51,6 +51,8 @@ public class PurchaseProcessor {
         cprops.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
         cprops.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
         cprops.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        // TODO(L5-2b): when an instance dies, how long do its partitions wait by
+        // default, and what lets it take them back after a restart?
 
         Properties pprops = new Properties();
         pprops.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, brokers);
@@ -74,15 +76,14 @@ public class PurchaseProcessor {
                         }
                     });
                 }
-                // TODO(L5-2): Input offsets are committed in the background
+                // TODO(L5-2a): input offsets are committed in the background
                 // (autocommit), and output records are sent in the background too.
-                // The two are not tied together. Question: after a crash, which
-                // purchases are written again, and which are never written?
+                // After a crash, which purchases are written again, and which are
+                // never written?
                 //
-                // TODO(L5-3): An instance can also stall (a long GC pause) instead of
-                // dying. The group gives its partitions to another instance, and then
-                // the stalled one wakes up and carries on. Question: what stops the
-                // zombie's writes from counting?
+                // TODO(L5-3): an instance can stall instead of dying, lose its
+                // partitions, wake up, and carry on. What stops its writes from
+                // counting?
             }
         } catch (WakeupException e) {
             // Shutting down.

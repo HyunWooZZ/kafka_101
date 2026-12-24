@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 11, "Securing Kafka", and the quotas section of chapter 3, then Strimzi's [user authentication and authorization](https://strimzi.io/docs/operators/latest/deploying#assembly-securing-access-str)
 > 🎯 Quests: L16-1 🟢 · L16-2 🔵 · L16-3 🗺️ · L16-4 💀 · L16-5 🧠
-> 📜 SLA and SLOs: see `quest show L16-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -36,6 +36,8 @@ Quotas limit a user's (or client ID's) produce and fetch bytes per second, and r
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L16-1 Who are you?
 
 ```bash
@@ -58,10 +60,6 @@ bin/kafka-console-consumer.sh --bootstrap-server localhost:9095 --consumer.confi
   --topic game.events --group live-ops --max-messages 3
 ```
 
-### 🔵 L16-2 Least privilege
-
-Fix the two files in `users/`. quest replaces every KafkaUser with yours, then tries seven reads and writes with each team's login, and each must be allowed or denied as the SLA says.
-
 ### 🗺️ L16-3 Beyond SCRAM
 
 - **mTLS:** clients present certificates (Strimzi's `type: tls`). Strong and passwordless, but needs a PKI and rotation.
@@ -70,16 +68,12 @@ Fix the two files in `users/`. quest replaces every KafkaUser with yours, then t
 
 ### 💀 L16-4 The backfill
 
-quest runs the analytics team's backfill job (Kafka's own `kafka-producer-perf-test`, writing 100 MB as fast as it can with the analytics login) while live traffic runs and live-ops reads it. Try it yourself in the broker pod with `/tmp/analytics.properties`:
+The backfill job is Kafka's own `kafka-producer-perf-test` with the analytics login. Try it yourself in the broker pod with `/tmp/analytics.properties` (like L16-1's `/tmp/live-ops.properties`):
 
 ```bash
 bin/kafka-producer-perf-test.sh --topic analytics.backfill --num-records 1600 --record-size 65536 \
   --throughput -1 --bootstrap-server localhost:9095 --command-config /tmp/analytics.properties
 ```
-
-### 🧠 L16-5 Interview prep
-
-Answer the quiz in `NOTES.md`, then read the next section.
 
 ## Inspect and change settings
 
@@ -94,6 +88,8 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server
 Change users by editing their files and applying them (`kubectl -n kafka apply -f levels/L16-protect-the-neighbors/users/`). The User Operator owns these users: an ACL or quota you change by hand with `kafka-acls.sh` or `kafka-configs.sh` is put back at its next reconciliation.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 - **Why not deny by default with `allow.everyone.if.no.acl.found`?** That setting opens every resource without ACLs to everyone: convenient for migrations and dangerous after them.
 - **Client-ID quotas** limit an application instead of a user, and default quotas give every user a baseline without listing them.

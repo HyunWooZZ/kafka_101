@@ -18,5 +18,5 @@ spec:
           name: game.events
           patternType: literal
         operations: [Read, Describe]
-      # TODO(L16-2): live-ops' dashboards cannot start. What else does a
+      # TODO(L16-2a): live-ops' dashboards cannot start. What else does a
       # consumer in a group need permission for?

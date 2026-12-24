@@ -1,8 +1,8 @@
 # L4 · The Payment Topic
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6 "Kafka Internals" and chapter 7 "Reliable Data Delivery"; chapter 12 for partition reassignment
-> 🎯 Quests: L4-1 🟢 · L4-2 🔵 · L4-3 💀 · L4-4 🧠
-> 📜 SLA and SLOs: see `quest show L4-2` and [how grading works](../slo.md)
+> 🎯 Quests: L4-1 🟢 · L4-2 🔵 · L4-3 💀 · L4-4 🧠 · L4-5 🔵 · L4-6 🗺️
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -52,6 +52,8 @@ Zones cost money too: clouds bill traffic between zones, in both directions. A c
 
 ## Quests
 
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
 ### 🟢 L4-1 Inside a broker
 
 Write **L4-1 Prediction** first. Then look around:
@@ -77,8 +79,6 @@ If `game.events` does not exist yet, play L1-2 or L2 first. Record what you find
 
 ### 🔵 L4-2 Fix the payment topic
 
-Write **L4-2 Prediction**, then run `quest check L4-2`. The first run creates `payments` as the previous owner left it, with 20,000 payments in it. Describe it, decide what is wrong, and fix it **in place**: deleting and recreating the topic loses the payments.
-
 The tools you need are `kafka-topics.sh --describe`, `kafka-configs.sh`, and `kafka-reassign-partitions.sh`. A reassignment plan is a JSON file; inside the broker pod you can write one with a heredoc:
 
 ```bash
@@ -87,11 +87,7 @@ kubectl -n kafka exec -i studio-broker-0 -- bash -c 'cat > /tmp/plan.json' <<'EO
 EOF
 ```
 
-Run `quest check L4-2` again when you are done. It passes only when the new replicas have fully caught up.
-
 ### 💀 L4-3 Split brain at the bank
-
-Payment servers write to your fixed `payments` topic with `acks=all` while brokers misbehave:
 
 ```
 t=5s    brokers 0 and 1 freeze (alive, but answering nobody)
@@ -100,12 +96,6 @@ later   Kubernetes replaces broker 2's pod and it rejoins
 ```
 
 Afterwards, run `kafka-topics.sh --describe --topic payments` and look at the `Elr` and `LastKnownElr` columns.
-
-Write **L4-3 Prediction** first: with the previous owner's settings, what happens to payments acknowledged while only broker 2 was answering?
-
-### 🧠 L4-4 Interview prep
-
-Three questions in `NOTES.md`.
 
 ### 🔵 L4-5 Read in your own zone
 
@@ -131,6 +121,8 @@ kubectl -n kafka exec zones-1 -- tail -5 /tmp/server.properties
 - **What still crosses zones.** Producers write to leaders, and every write is replicated to the two other zones. Follower fetching only fixes reads. Diskless topics ([KIP-1150](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150%3A+Diskless+Topics), Act 5) replace broker replication with object storage, which zones share.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What we chose:** replication factor 3, `min.insync.replicas=2`, unclean leader election off, and producers with `acks=all` that retry until acknowledged.
 

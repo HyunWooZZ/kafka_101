@@ -18,7 +18,7 @@ In L2 the SLA allows 30 seconds of delay, but on a normal day the SLO is 1 secon
 
 ## How a quest uses them
 
-`quest show <id>` prints the level's SLA and the quest's SLOs before you start. `quest check <id>` prints a table like this when your program finishes:
+`quest show <id>` prints the quest's SLOs before you start (`--full` adds the level's SLA and why each SLO has its target). `quest check <id>` prints a table like this when your program finishes:
 
 ```
    SLI               measured  SLO          result
