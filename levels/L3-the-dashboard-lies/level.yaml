@@ -276,8 +276,8 @@ quests:
     points: 40
     goal: |
       Another consumer, another owner: the season report counts correctly, but since each fraud
-      check takes 20 ms it makes no progress at all. Find out why its group never settles, and let
-      it finish. One more thing happens while it runs: a fraud check of one instance never
+      check takes 20 ms it hardly moves. Find out why its group never settles, and let it
+      finish. One more thing happens while it runs: a fraud check of one instance never
       returns. That process stays alive, so somebody has to notice and take over its partitions.
     read: ["6. Slow is not dead, and stuck is not slow"]
     predict: ["L3-7 Prediction"]
