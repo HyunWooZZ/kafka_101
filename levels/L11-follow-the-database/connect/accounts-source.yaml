@@ -26,6 +26,8 @@ spec:
     slot.name: accounts
     publication.name: accounts
     publication.autocreate.mode: filtered
+    # Before this goes to production, the slot also needs what you gave
+    # players-source.yaml in L11-4.
 
     key.converter: io.confluent.connect.avro.AvroConverter
     key.converter.schema.registry.url: http://schema-registry:8081

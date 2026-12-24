@@ -33,6 +33,15 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-25: fixes to the new quests
+
+The reference answers and hints of the quests added yesterday were checked the same way as the others. Quests, SLOs, and scores stay the same. If you already did one of these, compare:
+
+- **L11-6: do not use a publication with a column list on `accounts`**, as a hint and the guide suggested. The table has `REPLICA IDENTITY FULL`, and PostgreSQL then refuses the backend's updates and deletes.
+- **L11-6, L11-7:** `accounts-source.yaml` has a replication slot of its own, so it needs a heartbeat too, as in L11-4. And the salt shows up in Kafka Connect's log, unlike the password.
+- **L8-5:** the broker writes dead letters for share groups only. With `-dlq none`, a record that runs out of tries in your retry loop must not be written to a topic called `none`: keep it in the retry topic. Log why you reject a record, because the broker does not know.
+- **L15-4:** if a rule keeps quiet while the metrics are old, add one that pages when they stay old.
+
 ### 2026-12-24 (3): personal data, rebalance storms, and dead letters from the broker
 
 - **L11-6 Nobody needs the phone number** (🔵, 40 points) and **L11-7 The column nobody announced** (💀, 50 points) are new, after the L11-5 quiz: masking personal data while CDC reads it. New files: `connect/accounts-source.yaml` and `connect/accounts-changelog.yaml`.

@@ -52,7 +52,7 @@ L8-5:
   hints:
     - "Three parties must agree before the broker writes anything: the group (which topic?), the topic (may it be used for this?), and the broker (which names does it allow?). Look for errors.deadletterqueue in the group, topic, and broker configs."
     - "By default a dead letter only says where the record was. Look for the group setting that copies the record, and compare with what L8-2 asked of a dead letter."
-    - "Done when: group.properties sets errors.deadletterqueue.topic.name to a name that starts with dlq. and errors.deadletterqueue.copy.record.enable to true; topic.properties sets errors.deadletterqueue.group.enable to true; and with -dlq none the consumer produces no dead letter but still acknowledges poison with REJECT."
+    - "Done when: group.properties sets errors.deadletterqueue.topic.name to a name that starts with dlq. and errors.deadletterqueue.copy.record.enable to true; topic.properties sets errors.deadletterqueue.group.enable to true; and with -dlq none the consumer produces no dead letter, not from its retry path either, but still acknowledges poison with REJECT."
   review: |
     The broker parks the record in the same step that drops it from the group, so the order you
     had to get right in L8-2 (write, wait, then commit) is not yours any more. It also covers the
@@ -61,5 +61,9 @@ L8-5:
     What you give up is the reason. Your code knew why a record was bad and could say so in a
     header; the broker knows only that it was rejected, or tried too often. Many teams log the
     reason with the topic, partition, and offset, which the dead letter's headers also carry.
+    The broker does this for share groups only. If your retry topic is read by a consumer group,
+    a record that runs out of tries there has no dead-letter topic: keep it in the retry topic
+    and say so in the log. A topic called "none" is where such records disappear.
+
     The limits are on purpose: a prefix and a setting on the topic keep a group's owner from
     sending records to a topic that belongs to somebody else.

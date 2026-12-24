@@ -71,7 +71,8 @@ public class LiveOpsConsumer {
                 // and one that failed only for now?
                 //
                 // TODO(L8-5): with -dlq none there is no topic for you to write to.
-                // What must still happen to a poison record?
+                // What must still happen to a poison record, and to one that has
+                // run out of tries?
                 throw new UnsupportedOperationException("share groups are not implemented yet (TODO(L8-3))");
             }
 

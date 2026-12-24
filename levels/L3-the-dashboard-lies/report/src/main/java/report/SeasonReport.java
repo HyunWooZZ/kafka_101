@@ -21,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 import javax.sql.DataSource;
@@ -108,7 +109,7 @@ public class SeasonReport {
         // players wait for each other instead of deadlocking.
         List<GameEvent> sorted = events.stream()
                 .filter(ev -> ev.eventType().equals(GameEvent.PURCHASE) || ev.eventType().equals(GameEvent.MATCH_END))
-                .sorted(java.util.Comparator.comparing(GameEvent::playerId).thenComparing(GameEvent::eventId))
+                .sorted(Comparator.comparing(GameEvent::playerId).thenComparing(GameEvent::eventId))
                 .toList();
         if (sorted.isEmpty()) {
             return;
