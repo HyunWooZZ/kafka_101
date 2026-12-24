@@ -1,0 +1,35 @@
+# Reference solution for L11. Learners see this only after passing, to
+# compare approaches; there is more than one correct answer.
+# The Iceberg sink that lands changes to accounts in the append-only table
+# studio.accounts_changelog. quest applies it after accounts-source.yaml.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: accounts-changelog
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  config:
+    topics: crm.public.accounts
+    key.converter: io.confluent.connect.avro.AvroConverter
+    key.converter.schema.registry.url: http://schema-registry:8081
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: http://schema-registry:8081
+
+    # L11-2's transform. Nothing to hide here any more: the source does it.
+    transforms: unwrap
+    transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    transforms.unwrap.delete.tombstone.handling.mode: rewrite
+    transforms.unwrap.add.fields: op,lsn,source.ts_ms
+
+    iceberg.catalog.type: rest
+    iceberg.catalog.uri: http://lakekeeper:8181/catalog
+    iceberg.catalog.warehouse: lake
+    iceberg.tables: studio.accounts_changelog
+    iceberg.tables.auto-create-enabled: true
+    iceberg.tables.evolve-schema-enabled: true
+    iceberg.tables.schema-force-optional: true
+    iceberg.kafka.group.protocol: consumer
+    iceberg.control.commit.interval-ms: 5000

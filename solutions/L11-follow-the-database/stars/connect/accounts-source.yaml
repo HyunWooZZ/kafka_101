@@ -1,0 +1,36 @@
+# Wrong for L11-6: stars hide the values, and every account looks like the same person.
+# Debezium's PostgreSQL source for the accounts table (L11-6 and L11-7).
+# quest applies it with accounts-changelog.yaml. accounts holds player_id,
+# email, phone, country, plan, and version, and has REPLICA IDENTITY FULL:
+# an update or a delete also carries the whole old row.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: accounts-source
+  labels:
+    strimzi.io/cluster: lake
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: postgres
+    database.port: 5432
+    database.user: studio
+    database.password: studio
+    database.dbname: studio
+
+    # The topic is crm.public.accounts.
+    topic.prefix: crm
+    table.include.list: public.accounts
+
+    plugin.name: pgoutput
+    slot.name: accounts
+    publication.name: accounts
+    publication.autocreate.mode: filtered
+
+    key.converter: io.confluent.connect.avro.AvroConverter
+    key.converter.schema.registry.url: http://schema-registry:8081
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: http://schema-registry:8081
+
+    column.mask.with.8.chars: public.accounts.email,public.accounts.phone

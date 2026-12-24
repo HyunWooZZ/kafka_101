@@ -9,3 +9,9 @@ final          L11-3   pass
 starter        L11-4   fail
 noheartbeat    L11-4   fail
 final          L11-4   pass
+starter        L11-6   fail
+stars          L11-6   fail
+denylist       L11-6   pass
+final          L11-6   pass
+denylist       L11-7   fail
+final          L11-7   pass
