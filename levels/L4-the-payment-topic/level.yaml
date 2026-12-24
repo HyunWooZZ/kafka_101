@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L4
 act: 1
 title: The Payment Topic
@@ -23,11 +21,6 @@ quests:
     read: ["1. Replicas, ISR, and the high watermark"]
     predict: ["L4-1 Prediction"]
     answer: ["L4-1 Observation"]
-    review: |
-      A partition is a directory of segment files on each replica's disk. The leader appends; followers
-      fetch from it like consumers do. A follower that keeps up is in the ISR; the high watermark is the
-      offset every ISR member has, and consumers only see records below it. The KRaft controller quorum
-      decides who leads each partition and keeps its decisions in a replicated metadata log.
 
   - id: L4-2
     type: mission
@@ -78,14 +71,6 @@ quests:
         target: 0
         unit: events
         why: Fixing the topic must not cost a single payment. Deleting and recreating it would.
-    hints:
-      - "Three things are wrong. Two are topic configs you can change in place. One is the number of replicas, which no config changes: the replicas have to be moved."
-      - "Docs: kafka-configs.sh --alter for topic configs, and kafka-reassign-partitions.sh for replicas (https://kafka.apache.org/documentation/#basic_ops_increase_replication_factor). Book chapter 12 covers partition reassignment."
-      - "Pseudocode: write a reassignment JSON that lists three brokers for each partition; --execute it; --verify until it completes; then alter min.insync.replicas and unclean.leader.election.enable on the topic."
-    review: |
-      Replication factor is set per partition by its replica list, so increasing it is a reassignment:
-      the new replicas copy the log from the leader and join the ISR when caught up. min.insync.replicas
-      and unclean.leader.election.enable are topic configs you can change at any time.
 
   - id: L4-3
     type: boss
@@ -118,20 +103,6 @@ quests:
         target: 0
         unit: events
         why: The SLA says an acknowledged payment is never lost.
-    hints:
-      - "Walk through it on paper. While brokers 0 and 1 are frozen, who is in the ISR, and does Kafka still acknowledge writes? When broker 2 crashes and 0 and 1 return, which replicas have those writes?"
-      - "Book chapter 7: 'Replication', 'Unclean Leader Election', and 'Minimum In-Sync Replicas'. If L4-2 passes, check that nothing changed the configs since."
-      - "This boss fight has nothing to code: it tests the configuration you chose in L4-2 under fire. If you lose events, re-read your L4-2 settings and what each one prevents."
-    review: |
-      With min.insync.replicas=1, broker 2 kept acknowledging payments alone while 0 and 1 were frozen.
-      When 2 crashed, no in-sync replica was left. Kafka 4 remembers 2 as an eligible leader replica
-      (KIP-966), but a broker that crashed cannot prove its log is complete, so when it restarted the
-      controller dropped it from that list. With unclean election on, 0 or 1 became leader without those
-      payments, and 2 truncated its log to match: acknowledged payments gone.
-      With min.insync.replicas=2, Kafka refused those writes (the producer kept retrying), so nothing was
-      acknowledged on a single copy. With unclean election off, a partition whose only in-sync replica is
-      down stays offline until that replica returns: unavailable, but nothing lost.
-      This is the CAP trade-off Kafka lets you choose per topic.
 
   - id: L4-4
     type: quiz
@@ -139,14 +110,6 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
     answer: ["L4-4 Quiz 1", "L4-4 Quiz 2", "L4-4 Quiz 3"]
-    review: |
-      1. Writes keep working with one broker down (ISR of 2 still meets min.insync.replicas=2) and stop with
-         two down; reads continue from any remaining leader. No acknowledged record is lost.
-      2. The high watermark is the highest offset replicated to every ISR member. Consumers read only below it,
-         so they never see a record that a leader change could still remove.
-      3. It trades durability for availability: an out-of-sync replica becomes leader so writes resume, and
-         every record only the old leader had is lost. Enable it only where availability matters more than
-         completeness, such as metrics.
 
   # L4-5 and L4-6 came after the quiz: quest IDs never change, so learners'
   # records and notes stay valid (docs/updates.md).
@@ -187,19 +150,6 @@ quests:
         target: 0
         unit: events
         why: Reading closer must not mean reading less.
-    hints:
-      - "A consumer fetches from each partition's leader, wherever it is. Since Kafka 2.4 (KIP-392) a leader can point a consumer to another replica instead, if it knows where the consumer and every replica are."
-      - "Docs: broker.rack and replica.selector.class in https://kafka.apache.org/documentation/#brokerconfigs, client.rack in https://kafka.apache.org/documentation/#consumerconfigs, and KIP-392: https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica"
-      - "Pseudocode: brokers: name each broker's zone (use ${ZONE}) and turn on the rack-aware replica selector -> consumer: name the consumer's zone."
-      - "Last resort, the contract. Done when: every broker reports broker.rack equal to its zone (quest prints them at the start); the brokers use org.apache.kafka.common.replica.RackAwareReplicaSelector; and the dashboard's client.rack is zone-a, its real zone. A broker.rack the consumer's client.rack does not match exactly sends it back to the leader."
-    review: |
-      broker.rack tells Kafka each broker's zone. On its own it makes new topics spread their replicas
-      across zones. With replica.selector.class=RackAwareReplicaSelector, a partition's leader answers a
-      fetch from a consumer whose client.rack matches a follower's rack with "read from that replica"
-      (the preferred read replica), and the consumer fetches there until the next metadata refresh.
-      Followers serve only up to the high watermark, so reading from them adds a little latency, never
-      unreplicated data. Producers still write to the leader: follower fetching cuts the read half of
-      cross-zone traffic, which is usually the bigger half (many consumer groups read each byte).
 
   - id: L4-6
     type: exploration
@@ -209,11 +159,3 @@ quests:
       Read the guide's section on rack-aware placement, a controller quorum across zones, and
       cross-zone traffic, then answer in NOTES.md.
     answer: ["L4-6 Exploration"]
-    review: |
-      With broker.rack set, Kafka places a partition's replicas in as many different racks as it can,
-      so RF 3 across three zones survives losing a zone with min.insync.replicas=2 still met. Hand-written
-      replica assignments and reassignments must keep that property themselves (Cruise Control has a
-      rack-aware goal). Three KRaft controllers, one per zone, keep a majority when one zone fails; two
-      zones cannot (lose the zone with two controllers and the quorum is gone). What remains cross-zone is
-      replication (each write goes to two other zones) and producer traffic to leaders; diskless topics
-      (KIP-1150) aim at those.

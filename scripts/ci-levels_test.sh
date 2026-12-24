@@ -37,6 +37,8 @@ expect "a deleted level"      '[]' levels/L9-gone/level.yaml
 # Nothing: docs, contribution checks, this script.
 expect "docs and markdown"    '[]' docs/slo.md docs/ko/design.md README.md CONTRIBUTING.md mkdocs.yml
 expect "level guides"         '[]' docs/levels/L5-exactly-once.md docs/levels/L20-the-raid.md
+expect "hints and reviews"    '[]' spoilers/L5-exactly-once.yaml .vscode/settings.json
+expect "hints and a goal"     '["L2-event-night"]' spoilers/L2-event-night.yaml levels/L2-event-night/level.yaml
 expect "docs workflow"        '[]' .github/workflows/docs.yml
 expect "dev container"        '[]' .devcontainer/devcontainer.json
 expect "contribution checks"  '[]' .github/workflows/conventions.yml .github/pull_request_template.md \
@@ -79,35 +81,6 @@ expect "cluster script"       all scripts/cluster.sh
 expect "levels workflow"      all .github/workflows/levels.yml
 expect "Go modules"           all go.mod
 expect "shared beats a level" all levels/L1-first-events/NOTES.md internal/referee/topic.go
-
-# --hints-only: a level.yaml whose hints alone changed plays nothing.
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-cat >"$tmp/base.yaml" <<'YAML'
-id: L9
-quests:
-  - id: L9-1
-    goal: Do it.
-    hints:
-      - "First hint."
-    review: Done.
-YAML
-# hints_only <name> <0 if hints-only, 1 if not> <sed script applied to base.yaml>
-hints_only() {
-  local got=0
-  sed "$3" "$tmp/base.yaml" >"$tmp/new.yaml"
-  "$PICK" --hints-only "$tmp/base.yaml" "$tmp/new.yaml" || got=1
-  cases=$((cases + 1))
-  if [ "$got" != "$2" ]; then
-    echo "✗ --hints-only $1: got $got, want $2"
-    failures=$((failures + 1))
-  fi
-}
-hints_only "hint added"      0 '/First hint/a\
-      - "Second hint."'
-hints_only "hint reworded"   0 's/First hint/Better hint/'
-hints_only "goal changed"    1 's/Do it/Do more/'
-hints_only "after the hints" 1 's/review: Done/review: Redone/'
 
 # --list, for dispatched runs.
 cases=$((cases + 1))

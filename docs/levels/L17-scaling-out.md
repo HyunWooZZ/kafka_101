@@ -14,7 +14,7 @@ Both are the same job: moving replicas between brokers while the game keeps writ
 
 `make cruise-control` (quest starts it for this level) changes the Kafka cluster once; the brokers restart for Cruise Control's metrics reporter. It:
 
-- deploys Cruise Control, which samples load every 15 seconds into 15-second windows (instead of the default five-minute samples), so that proposals come within a minute, not hours;
+- deploys Cruise Control, which samples load every 15 seconds into 30-second windows (instead of the default five-minute samples), so that proposals come within a minute, not hours;
 - gets broker 4 ready to join: its node ID in the broker pool and its external NodePort, `localhost:30089`.
 
 quest adds and removes broker 4 by setting the `broker` KafkaNodePool's `replicas`.

@@ -1,0 +1,37 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L2-1:
+  review: |
+    Bigger batches (higher linger.ms) mean fewer requests and higher throughput, at the cost of per-record latency.
+    Compression works per batch, so bigger batches compress better.
+    Common production defaults: linger.ms 5-20, compression lz4 or zstd. Your traffic and latency SLO decide the right value.
+
+L2-2:
+  hints:
+    - "send puts the record in a client-side buffer and returns immediately. What happens to records still in the buffer when the producer closes with a zero timeout?"
+    - "Compare flush(), close(), and close(Duration) on KafkaProducer: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
+    - "Ideas for a failed send. (1) The callback logs and counts failures, and main exits non-zero at the end if there were any. (2) Keep the Future that each send returns and check them all: no callback needed, but think about memory at millions of events. (3) Stop at the first failure: loud and quick, but what about the events after it? The callback runs on another thread. Whichever you pick, nothing may be left in the buffer when main ends: flush(), or close() with enough time."
+    - "Last resort, the contract and the Java you need. Done when: every failed send is logged with its exception; nothing is left in the buffer when main ends (flush(), or close() with enough time); and the process exits non-zero if any send failed. Java: the callback lambda runs on the producer's I/O thread and can only capture effectively final locals, so keep the count in an AtomicLong (incrementAndGet, get); System.exit(1) sets the exit code."
+  review: |
+    send means "queued to send", not "sent". Flush the buffer before exiting, and count callback errors
+    instead of hiding them. The exit code is the only way a scheduler (Airflow, cron, Kubernetes Jobs) learns that a run failed.
+
+L2-3:
+  hints:
+    - "How long does it take for a new leader to be elected after a broker dies? What happens to a record with a 2-second delivery timeout during that window?"
+    - "Chapter 3: acks, and the section on the idempotent producer. What are the producer's defaults today? https://kafka.apache.org/documentation/#producerconfigs"
+    - "Pseudocode: acks from 1 to all, enable.idempotence back on, delivery.timeout.ms longer than an outage (or the default). Write down which of loss / duplication / giving up each one prevents."
+  review: |
+    acks=1 counts a write as successful once the leader has it. If the leader dies before followers copy it, the record is gone.
+    With acks=all and min.insync.replicas=2, an acknowledged record survives one broker failure.
+    Without idempotence, retrying a request whose response was lost creates duplicates. With it, the broker drops them using sequence numbers.
+    A short delivery timeout tends to mean "silently give up", not "fail fast". Choose it from your outage time and SLA.
+    Other options: write to local disk first and send later (store-and-forward), or send failed records to a separate store for replay.
+
+L2-4:
+  review: |
+    1. No. If min.insync.replicas is 1 and the ISR shrinks to the leader alone, acks=all is acknowledged by the leader alone.
+    2. Prevents: duplicates from producer retries within one producer session. Does not prevent: the application re-sending the same data after a restart -> transactions or idempotent consumers (L5).
+    3. Throughput favors bigger batches (linger.ms, batch.size); latency favors smaller ones. The latency SLO sets the upper bound on batching.

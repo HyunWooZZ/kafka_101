@@ -1,0 +1,43 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L5-1:
+  review: |
+    A transactional producer writes records to partitions immediately, then a commit or abort marker.
+    read_uncommitted consumers see records as soon as they are written, including ones that are later
+    aborted. read_committed consumers stop at the last stable offset and skip aborted records, so they
+    only ever see whole committed transactions.
+
+L5-2:
+  hints:
+    - "Two things. The output records and the input offsets must be committed together, or not at all: which Kafka feature makes several writes, including an offset commit, atomic? And how long does the group wait before giving a dead member's partitions to someone else?"
+    - "Book chapter 8, 'How Transactions Work' and 'How to Use Transactions'. The KafkaProducer Javadoc shows the transactional loop: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html"
+    - "Pseudocode for step a: a producer with a transactional.id unique to this instance, initTransactions() once; consumer with autocommit off and isolation.level=read_committed; loop: poll, beginTransaction, send the purchases, sendOffsetsToTransaction(next offsets, consumer.groupMetadata()), commitTransaction. On an error, abortTransaction and seek back to the committed offsets. Ideas for step b: a shorter session.timeout.ms, so the group notices a dead member sooner; a stable group.instance.id, so a restarted instance gets its partitions back at once; or both. Which one helps when the instance never comes back?"
+    - "Last resort, the contract and the Java you need. Done when: a poll's purchases and its input offsets commit in one transaction, or neither does; the consumer has autocommit off and isolation.level=read_committed; each instance has a stable transactional.id (from -group and -instance); after an abort, the consumer seeks back to the committed offsets before it polls again. Java: the offsets are a Map<TopicPartition, OffsetAndMetadata> holding each partition's last offset + 1. consumer.committed(consumer.assignment()) gives the offsets to seek back to; a null entry means nothing committed yet (seekToBeginning)."
+  review: |
+    A transaction makes the output records and the consumer's offset commit one atomic unit: after a crash,
+    either both are committed (the input is not read again) or both are aborted (the input is read again,
+    and the aborted outputs are invisible to read_committed readers). That is exactly-once from Kafka to Kafka.
+
+L5-3:
+  hints:
+    - "When the frozen instance wakes up, it still has an open transaction with outputs for partitions it no longer owns. What must happen to that transaction, and how does the broker know the instance is out of date?"
+    - "Book chapter 8, 'Zombie fencing' and KIP-447. sendOffsetsToTransaction sends consumer.groupMetadata(), whose generation is what fences a zombie; check how session.timeout.ms bounds how long a frozen member keeps its partitions."
+    - "Pseudocode: same as L5-2. If commitTransaction fails because the group moved on, abortTransaction and seek back to the committed offsets: the outputs were aborted and the input will be read again by whoever owns it now. Keep the session timeout short so the group reacts within the SLA."
+    - "Still too slow after the crash? The crashed instance left its transaction open, and nobody can read those partitions' offsets until it ends. Call initTransactions() at startup, before the first poll, so the restarted instance ends it at once. Guide, core idea 4."
+    - "Last resort, the contract and the Java you need. Done when: a commit that fails because the group moved on aborts the transaction and rewinds instead of carrying on; a fenced producer (ProducerFencedException) ends the program; initTransactions() runs at startup, before the first poll; the session timeout lets the group take a frozen member's partitions within the SLA. Java: ProducerFencedException is a KafkaException, so its catch block must come before the one for KafkaException, or it never runs."
+  review: |
+    Since KIP-447, the broker fences a zombie through the consumer group: the transactional offset commit carries
+    the member's group generation, and a stale generation fails, aborting the zombie's transaction. Its outputs
+    were written to the log but are never visible to read_committed readers. Before KIP-447, each input partition
+    needed its own transactional.id to get the same guarantee.
+
+L5-4:
+  review: |
+    1. Within Kafka: from input topics to output topics, including the consumer offsets, for read_committed readers.
+       Not for side effects outside Kafka (a database write, an email), which need idempotence or their own transaction.
+    2. The idempotent producer removes duplicates from retries within one producer session. Transactions add
+       atomic writes across partitions and the offset commit, and fencing across restarts.
+    3. Transactions add a few round trips per commit and hold back read_committed consumers until the commit,
+       so latency grows with the commit interval. Batch more records per transaction to amortize it.

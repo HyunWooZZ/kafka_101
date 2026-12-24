@@ -245,7 +245,10 @@ start_security() {
 }
 
 # start_cruise_control adds Cruise Control to the cluster (Act 5), sampling
-# load every 15 s into 15 s windows so that proposals come within a minute.
+# load every 15 s into 30 s windows so that proposals come within a minute or
+# so. A window must be longer than the 20 s that can pass between two samples'
+# timestamps (15 s sampling of 10 s reports): with 15 s windows, a third of all
+# start times left every other window empty, and no proposal ever came.
 # Cruise Control rejects a sampling interval shorter than its own metadata
 # refresh or the brokers' metrics reporter interval, so the patch lowers
 # both (10 s). It also gets broker 4

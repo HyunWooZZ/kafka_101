@@ -312,6 +312,55 @@ func TestLevelFiles(t *testing.T) {
 	}
 }
 
+// TestSpoilersStayOut checks that hints and reviews load from spoilers/, and
+// that they cannot slip back into level.yaml or name a quest that is gone.
+func TestSpoilersStayOut(t *testing.T) {
+	const level = "id: L9\nquests:\n  - id: L9-1\n    goal: Do it.\n"
+	cases := []struct{ name, level, spoilers, err string }{
+		{"in spoilers", level, "L9-1:\n  hints: [First.]\n  review: Done.\n", ""},
+		{"hints in level.yaml", level + "    hints: [First.]\n", "{}\n", "hints"},
+		{"unknown quest", level, "L9-7:\n  review: Done.\n", "L9-7"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			for path, text := range map[string]string{"levels/L9-x/level.yaml": c.level, "spoilers/L9-x.yaml": c.spoilers} {
+				p := filepath.Join(root, path)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			levels, err := LoadLevels(root)
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("got error %v, want one about %q", err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := levels[0].Quests[0]; len(q.Hints) != 1 || q.Review != "Done." {
+				t.Errorf("hints %q and review %q did not load", q.Hints, q.Review)
+			}
+		})
+	}
+}
+
+func TestMissedAFew(t *testing.T) {
+	for _, c := range []struct {
+		before, left int
+		want         bool
+	}{{57, 3, true}, {57, 0, false}, {20, 60, false}, {40, 10, false}} {
+		if got := missedAFew(c.before, c.left); got != c.want {
+			t.Errorf("missedAFew(%d, %d) = %v, want %v", c.before, c.left, got, c.want)
+		}
+	}
+}
+
 func TestSLOMet(t *testing.T) {
 	cases := []struct {
 		op     string

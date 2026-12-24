@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L11
 act: 3
 title: Follow the Database
@@ -29,11 +27,6 @@ quests:
     read: ["2. Snapshot, then stream"]
     predict: ["L11-1 Prediction"]
     answer: ["L11-1 Observation"]
-    review: |
-      Debezium first snapshots the table (op "r", read) at a consistent LSN, then streams changes
-      from the replication slot from that LSN on (c, u, d). A delete is two records: the delete
-      event and a tombstone (null value) so compaction can drop the key. The slot is the
-      database's promise to keep WAL until the connector confirms it.
 
   - id: L11-2
     type: mission
@@ -75,15 +68,6 @@ quests:
         target: 120
         unit: s
         why: The SLA promises the changelog within 2 minutes.
-    hints:
-      - "Debezium ships a single message transform for exactly this. https://debezium.io/documentation/reference/stable/transformations/event-flattening.html"
-      - "ExtractNewRecordState keeps only `after`. Its options decide what happens to deletes and tombstones (delete.tombstone.handling.mode) and which source fields become columns (add.fields, prefixed with __)."
-      - "Pseudocode: transforms: unwrap -> type io.debezium.transforms.ExtractNewRecordState -> delete.tombstone.handling.mode rewrite (adds __deleted, drops tombstones) -> add.fields op,lsn,source.ts_ms."
-    review: |
-      An append-only changelog is the robust bronze layer: it never loses history, never needs
-      updates, and any "current state" is a query (row_number() over the key ordered by __lsn).
-      The price is that readers fold the history every time, and the table grows with every
-      change, not with every player. L10's compaction and, in Act 4, upserts are the answers.
 
   - id: L11-3
     type: mission
@@ -129,17 +113,6 @@ quests:
         target: 0
         unit: records
         why: A declined payment was never a sale.
-    hints:
-      - "Two writes to two systems can never be atomic. Make it one write: what else can the database transaction that saves the order also save?"
-      - "The outbox pattern: insert the event into an outbox table in the same transaction, and let CDC publish the table. Debezium's outbox event router turns each row into a record for the topic its aggregatetype names. https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
-      - "Pseudocode: Java: charge (declined -> next event) -> begin -> insert order -> insert outbox(aggregatetype 'purchase', aggregateid player, type, payload JSON) -> commit; no producer. Charging first keeps the call to the payment provider out of the transaction. Connector: transforms outbox -> io.debezium.transforms.outbox.EventRouter -> route.topic.replacement game.${routedByValue}s."
-      - "Last resort, the contract and the Java you need. Done when: no KafkaProducer is left in PurchaseService; each accepted purchase inserts its order and one outbox row (aggregatetype 'purchase', aggregateid the player, a type, and the purchase JSON as payload) in one database transaction; a declined charge leaves neither; the connector routes outbox rows to game.purchases with Debezium's EventRouter. Java: the transaction is c.setAutoCommit(false) ... c.commit(), or c.rollback() on an SQLException; use a PreparedStatement with ? placeholders and executeUpdate()."
-    review: |
-      The dual write fails both ways: the event can go out for an order that rolls back (here:
-      declined payments), or the order commits and the event is lost when the service dies in
-      between. The outbox makes the event part of the order's transaction, and CDC turns the
-      committed log into Kafka records. It is at-least-once (a connector restart can repeat
-      events), so consumers still deduplicate by event ID, as in L3.
 
   - id: L11-4
     type: boss
@@ -189,17 +162,6 @@ quests:
         target: 180
         unit: s
         why: After the pause, the changelog must catch up within 3 minutes.
-    hints:
-      - "Run SELECT slot_name, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) FROM pg_replication_slots; in the database while the noise runs. Why does the slot stay behind when players changes nothing?"
-      - "pgoutput only sends changes of tables in the publication. With no event to read, the connector has nothing to confirm. Debezium can produce its own events on a schedule: heartbeats, optionally with a query. https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-wal-disk-space"
-      - "Pseudocode: heartbeat.interval.ms 1000 + heartbeat.action.query upsert into debezium_heartbeat + add public.debezium_heartbeat to table.include.list (so its changes reach the connector)."
-    review: |
-      A replication slot keeps WAL until its consumer confirms it, and Debezium confirms only what
-      it read. A captured table that is quiet while others are busy leaves the slot behind, and a
-      paused or dead connector stops it entirely. Heartbeats with an action query give the
-      connector something to read; monitoring slot lag catches the rest. PostgreSQL's
-      max_slot_wal_keep_size is the safety valve: it protects the disk by invalidating the slot,
-      which then needs a new snapshot.
 
   - id: L11-5
     type: quiz
@@ -207,13 +169,3 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L11-5 Quiz 1", "L11-5 Quiz 2", "L11-5 Quiz 3"]
-    review: |
-      1. Polling by updated_at misses deletes, misses rows updated twice between polls (only the
-         last version), depends on every writer setting the column, and loads the database with
-         queries. The WAL has every change, in commit order, at no extra cost.
-      2. A changelog keeps every version and never rewrites; reading the current state costs a
-         fold. Upserts keep the table equal to the source; writes cost delete files and
-         compaction. Many teams keep both: changelog as bronze, upserted table as silver.
-      3. max_slot_wal_keep_size caps the WAL a slot can hold. Past it, PostgreSQL invalidates the
-         slot to save the disk, and the connector must start over with a new snapshot: you trade
-         an outage of the database for a gap in the pipeline you have to repair.

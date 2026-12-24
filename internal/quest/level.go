@@ -3,6 +3,7 @@
 package quest
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"os"
@@ -51,8 +52,10 @@ type Quest struct {
 	Inspect *Inspect    `yaml:"inspect"`
 	SLOs    []SLO       `yaml:"slos"`
 	Chaos   []ChaosStep `yaml:"chaos"`
-	Hints   []string    `yaml:"hints"`
-	Review  string      `yaml:"review"`
+	// Hints and Review live in spoilers/<level>.yaml, so that a learner who
+	// opens level.yaml does not read them by accident.
+	Hints  []string `yaml:"-"`
+	Review string   `yaml:"-"`
 }
 
 // Run describes how to execute the learner's program.
@@ -343,8 +346,41 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	return err
 }
 
-// LoadLevels reads every levels/*/level.yaml under root, ordered by level
-// number (L2 before L10).
+// decodeStrict rejects fields v does not have: a misspelled one, or hints and
+// reviews put back into level.yaml.
+func decodeStrict(b []byte, v any) error {
+	d := yaml.NewDecoder(bytes.NewReader(b))
+	d.KnownFields(true)
+	return d.Decode(v)
+}
+
+// loadSpoilers fills in the quests' hints and reviews from path, which holds
+// them by quest ID.
+func (l *Level) loadSpoilers(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	spoilers := map[string]struct {
+		Hints  []string `yaml:"hints"`
+		Review string   `yaml:"review"`
+	}{}
+	if err := decodeStrict(b, &spoilers); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for i := range l.Quests {
+		q := &l.Quests[i]
+		q.Hints, q.Review = spoilers[q.ID].Hints, spoilers[q.ID].Review
+		delete(spoilers, q.ID)
+	}
+	for id := range spoilers {
+		return fmt.Errorf("%s: %s has no quest %q", path, l.ID, id)
+	}
+	return nil
+}
+
+// LoadLevels reads every levels/*/level.yaml under root, with its hints and
+// reviews from spoilers/, ordered by level number (L2 before L10).
 func LoadLevels(root string) ([]*Level, error) {
 	paths, err := filepath.Glob(filepath.Join(root, "levels", "*", "level.yaml"))
 	if err != nil {
@@ -357,10 +393,13 @@ func LoadLevels(root string) ([]*Level, error) {
 			return nil, err
 		}
 		var l Level
-		if err := yaml.Unmarshal(b, &l); err != nil {
+		if err := decodeStrict(b, &l); err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		l.dir = filepath.Dir(p)
+		if err := l.loadSpoilers(filepath.Join(root, "spoilers", filepath.Base(l.dir)+".yaml")); err != nil {
+			return nil, err
+		}
 		levels = append(levels, &l)
 	}
 	// IDs are "L<n>" without leading zeros, so a shorter ID is a smaller number.

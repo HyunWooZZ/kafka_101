@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L20
 act: 6
 title: The Raid
@@ -74,10 +72,6 @@ quests:
         target: 60
         unit: s
         why: Finance's dashboard may lag a minute on launch night, not more.
-    hints:
-      - "Replay L5-2 first: it is the same quest with fewer events and no broker crash. What changes when the broker leading a partition of game.purchases dies mid-transaction?"
-      - "A transactional producer whose transaction cannot complete must abort and rewind its consumer to the last committed offsets; a fenced producer must stop. Both paths are exercised here."
-      - "Pseudocode: on any send or commit failure, abortTransaction(), seek every assigned partition to its committed offset, and continue; on ProducerFencedException, close and exit."
 
   - id: L20-2
     type: boss
@@ -156,10 +150,6 @@ quests:
         target: 60
         unit: s
         why: Live-ops catches up within a minute of the last event.
-    hints:
-      - "Replay L8-2 first. Then think about what a broker crash adds: DLQ and retry sends that fail for a while."
-      - "A send to the DLQ or retry topic that fails is not a reason to commit the offset anyway, nor to crash: retry the send (the producer does, within delivery.timeout.ms) and commit only after it is acknowledged."
-      - "Pseudocode: wait for every DLQ and retry send's future before commitSync(); deadlocks and serialization failures in PostgreSQL are retried, not fatal."
 
   - id: L20-3
     type: boss
@@ -213,10 +203,6 @@ quests:
         target: 60
         unit: s
         why: Moderators act while the match is still running. A broker crash may hold back the watermark while its partitions elect new leaders.
-    hints:
-      - "Replay L14-4 first: the same detection, with fewer events, one surge, and no broker crash. What changes when twice as many bots play at once, and when a partition pauses for a leader election?"
-      - "Thresholds that hold for a few cheaters must also hold for many: count per player and reason, and keep one alert per player and reason, not one per window."
-      - "Pseudocode: keep L14's HOP windows and the ROW_NUMBER() deduplication; check that the thresholds do not depend on how many cheaters there are."
 
   - id: L20-4
     type: boss
@@ -241,10 +227,10 @@ quests:
       grace: 60s
       incidents:
         - {name: hot_partition, at: 40s, for: 50s}
-        - {name: broker_down, at: 110s, for: 50s}
-        - {name: consumer_stalled, at: 190s, for: 50s}
-        - {name: consumer_gone, at: 270s, for: 50s}
-        - {name: producers_stopped, at: 350s, for: 50s}
+        - {name: broker_down, at: 110s, for: 80s}  # as in L15
+        - {name: consumer_stalled, at: 220s, for: 50s}
+        - {name: consumer_gone, at: 300s, for: 50s}
+        - {name: producers_stopped, at: 380s, for: 50s}
     slos:
       - sli: missed_incidents
         op: "<="
@@ -261,10 +247,6 @@ quests:
         target: 60
         unit: s
         why: The SLA gives a minute from start to page.
-    hints:
-      - "Replay L15-4 first. Incidents now follow each other faster: does one incident's alert still fire (or fire wrongly) when the next one starts?"
-      - "A broker coming back leaves under-replicated partitions and a short throughput dip; consumer lag recovers after a stall. Rules that look at a long window or lack a for: may page for the aftermath."
-      - "Pseudocode: keep each rule's condition specific to its incident, use for: of 10-20 s, and windows no longer than 30 s."
 
   - id: L20-5
     type: exploration
@@ -275,8 +257,3 @@ quests:
       you built, one architecture decision record, and the postmortem of one raid quest you failed
       (or nearly failed). The guide has templates.
     answer: ["L20-5 Architecture", "L20-5 ADR", "L20-5 Postmortem"]
-    review: |
-      Good architecture documents show data flow, ownership, and failure domains, not just boxes.
-      ADRs record the context, the options, and why one was chosen, so the next person can change
-      it on purpose. Postmortems are blameless: timeline, impact against the SLOs, contributing
-      causes, and actions with owners. Together they are how a platform outlives its builders.

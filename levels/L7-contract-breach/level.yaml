@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L7
 act: 2
 title: Contract Breach
@@ -52,16 +50,6 @@ quests:
         target: 0
         unit: changes
         why: A gate that blocks safe changes gets switched off by the team it blocks.
-    hints:
-      - "For each change, ask two questions: can new code read old data, and can old code read new data? Which readers exist here?"
-      - "Compatibility types and what each checks against: https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html#compatibility-types"
-      - "Pseudocode: classify each change (backward? forward? against the latest only, or every version?) -> find the one level that matches the 'safe' column -> curl -X PUT .../config/game.events-value."
-    review: |
-      BACKWARD (the default) lets new readers read old data, so it accepts dropping a field. Old
-      readers that still expect it break: deleting amount passes BACKWARD and breaks finance.
-      FORWARD protects old readers but not replays. FULL protects both, against the latest version
-      only. Removing a default is compatible with the latest version (it has the field) but not
-      with v1 data still in the topic. Only FULL_TRANSITIVE checks every version both ways.
 
   - id: L7-2
     type: mission
@@ -112,16 +100,6 @@ quests:
         target: 0
         unit: cases
         why: A check that passes a breaking change, or blocks a new topic, is worse than none.
-    hints:
-      - "A CI check should ask the registry, not reimplement it. Which endpoint answers 'would you accept this?' without registering anything?"
-      - "The compatibility endpoints, with and without a version: https://docs.confluent.io/platform/current/schema-registry/develop/api.html#compatibility and RestService.testCompatibility, where a null version means every version the mode covers."
-      - "Ideas for asking. (1) Confluent's RestService: testCompatibility(request, subject, version, ...). (2) Plain java.net.http.HttpClient: POST the schema to /compatibility/subjects/<subject>/versions and read is_compatible. (3) Avro's own SchemaCompatibility, in the program: no call for the check itself, but then you rebuild the registry's rules (which mode, which versions) and must keep them in step. Whichever you pick: check against every version the subject's mode covers, not just the latest; a 404 subject has nothing to break; a 422 or any other error fails the build."
-      - "Last resort, the contract and the Java you need. Done when: the check asks the registry, against every version the subject's compatibility covers; it exits 0 if the registry would accept the schema or the subject does not exist yet (404); it exits non-zero, printing the registry's reasons, for an incompatible schema or any other error (including an unreachable registry). Java: new RestService(registry).testCompatibility(request, subject, null, false, true) returns the list of problems (a null version means every version, and the last true asks for the reasons). The request is a RegisterSchemaRequest with setSchema(text). A RestClientException carries the HTTP status in getStatus()."
-    review: |
-      /compatibility/subjects/{s}/versions/latest checks one version; /compatibility/subjects/{s}/versions
-      checks every version the subject's compatibility requires, which is what a transitive mode
-      means. A new subject has nothing to break. A file the registry cannot even parse must fail
-      the build: "the check could not run" is not "compatible".
 
   - id: L7-3
     type: mission
@@ -189,16 +167,6 @@ quests:
         target: 30
         unit: s
         why: game.events.v3 must keep up, or nobody can switch to it.
-    hints:
-      - "The processor already moves records exactly once (L5). What has to change between reading a record and producing it?"
-      - "v3 is Schemas.gameEvent(3); it belongs under the output topic's subject. A KafkaAvroSerializer registers it there with the first record, or you register it once at startup (SchemaRegistryClient.register) and set auto.register.schemas=false. price is a union: its record schema is the union's second branch. amount is in cents, amount_micros in millionths of a dollar."
-      - "Pseudocode: decode v2 (cache schemas by ID, as in L6) -> build v3: price = {amount * 10000, \"USD\"} on purchases, null otherwise -> encode with the v3 ID -> produce inside the transaction."
-      - "Last resort, the contract and the Java you need. Done when: every record is read as v2 and written as v3 inside L5's transaction; a purchase gets price {amount_micros: amount * 10000, currency: \"USD\"} and every other event gets null; v3 is registered under the output topic's subject, never under game.events-value. Java: a v3 record is new GenericData.Record(Schemas.gameEvent(3)); copy each shared field with put(name, in.get(name)). price is a union, so its record schema is V3.getField(\"price\").schema().getTypes().get(1). amount comes back as an Object: cast it to Long before multiplying."
-    review: |
-      An incompatible change becomes a new contract: a new topic (or a new subject) that readers
-      move to at their own pace, fed by an upcaster from the old one. Doing it exactly once is L5's
-      transactional loop. Other options: dual writes from the producer (two writes that can
-      disagree), or a breaking change in place with every reader redeployed at once (a big bang).
 
   - id: L7-4
     type: quiz
@@ -206,10 +174,3 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L7-4 Quiz 1", "L7-4 Quiz 2", "L7-4 Quiz 3"]
-    review: |
-      1. Renaming a field is a delete plus an add: incompatible unless the new name has a default
-         and old readers do not need the old one. Avro aliases let a reader accept the old name.
-      2. Producers might register schemas the topic's owner never reviewed. Turning off
-         auto-registration and registering from CI makes the schema part of the review.
-      3. Compatibility checks types, not meaning: changing amount from cents to dollars in the same
-         long field passes every mode. Semantics need data contracts: documentation, rules, tests.

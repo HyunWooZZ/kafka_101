@@ -33,6 +33,13 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-24 (2): hints out of sight, fairer L15 and L17
+
+- **Hints and reviews moved from `level.yaml` to `spoilers/`**, which VS Code hides, so opening a level file no longer spoils it. `quest hint` works as before, with the hints you already opened. `quest show` prints a quest's review again once you have passed it. Run `make build` after merging.
+- **L15-2, L15-4, and L20-4: a broker now stays down for 80 seconds** instead of 50. The alert needs 40 to 52 seconds, so a right answer sometimes failed. L20-4's later incidents moved back by 30 seconds.
+- **L17 no longer hangs or fails a right answer.** Cruise Control could start in a rhythm that never gave it a usable load window, so no proposal ever came; its windows are 30 seconds now. If you have already started Cruise Control, run `make down` and `make up` once to get the new setting. And when its plan leaves a few replicas on broker 4 in L17-4, quest runs your rebalance once more.
+- **`quest check` says so when your program did not finish cleanly**, also in quests without steps, and `quest show` lists the other files a run uses.
+
 ### 2026-12-24: safer reference answers
 
 The reference solutions and the hints behind them were checked against the current docs. Nothing you passed changes, and scores stay. If you keep using your code (the raid runs your L5, L8, L14, and L15), these are worth a look:

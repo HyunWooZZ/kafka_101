@@ -1,0 +1,81 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L3-1:
+  review: |
+    A partition is read by exactly one member of a group at a time, so a group can use at most
+    as many consumers as the topic has partitions; extra members sit idle as standbys.
+    Every join or leave triggers a rebalance. With the classic protocol the group stops while
+    assignments are recomputed; cooperative rebalancing and the new consumer protocol (KIP-848)
+    move only the partitions that need to move.
+
+L3-2:
+  hints:
+    - "Two separate problems, and each has many good answers. Speed (L3-2a): almost all the time goes into waiting, one record after another, so what could happen at the same time, and which records must still stay in order? Duplicates (L3-2b): when an event_id arrives again, perhaps after a restart, who remembers that it was already counted? Solve one, run quest check, look at its SLO, then solve the other."
+    - "Ideas for speed (L3-2a); pick one, or mix them. (1) One task per partition for each poll, then wait for all of them: simple, but a poll takes as long as its slowest partition. (2) A queue and a long-lived worker per partition, with the poll loop only handing out records: no waiting on the slowest, but you must bound the queues (KafkaConsumer.pause and resume) and know what is finished before you commit. (3) A thread pool split by player_id (hash the key to a worker): more parallelism than partitions and each player still in order, but offsets finish out of order. (4) Separate the slow check from the write, and write many events in one transaction. Ask of any design: what order does it keep, how do I know a record is done, what happens when a worker fails, what bounds memory? KafkaConsumer itself may be used by one thread only."
+    - "Ideas for duplicates (L3-2b). (1) A table of applied event_ids, written in the same transaction as the player_stats update: a repeat inserts nothing, so it updates nothing (INSERT ... ON CONFLICT DO NOTHING; executeUpdate returns the number of rows added). (2) The same in a single SQL statement, WITH ... INSERT ... RETURNING, which also suits batches. (3) Store the events themselves, keyed by event_id, and compute a player's totals from them. (4) A set of seen IDs in memory: tempting and fast, but what does it know after a restart, or after a partition moves to another instance? L3-3 will ask. Create tables with Database.ensureSchema. https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT"
+    - "Parallel and still slow? Measure before changing the design: print the records and partitions in each poll, and how long the poll took to process. One poll returns at most max.poll.records records (500 by default), often all from one partition, so there may be nothing to run in parallel. If you wait for a whole poll, its biggest partition decides the time: max.partition.fetch.bytes caps one partition's share. If the time goes into the database, count your transactions: one per event is the expensive way. https://kafka.apache.org/documentation/#consumerconfigs"
+    - "Last resort: what must be true, whatever your design. Every event passes fraudCheck. Two events of the same player are applied in the order of their partition. An event_id counted once never counts again, even after a crash between any two lines of your code, so the memory of it and its effect commit together. A failed write is noticed, not only printed. Unfinished work in memory has a limit. Java for it: ExecutorService and Future.get() (rethrows a task's failure as ExecutionException), or ArrayBlockingQueue (put blocks when full) with one thread per queue; Executors.newVirtualThreadPerTaskExecutor for cheap waiting tasks; a lambda captures only effectively final locals; a transaction is setAutoCommit(false), then commit(), or rollback() on SQLException."
+  review: |
+    Kafka guarantees order only within a partition, so partitions can always be processed concurrently.
+    A task per partition, a queue per partition, and a pool split by key are all common; they differ in
+    what waits for what, and in how hard it is to know which offsets are finished (L3-3). Upstream at-least-once
+    delivery means consumers must be idempotent: record what was applied in the same transaction
+    as the effect, so a retry finds it and does nothing.
+
+L3-3:
+  hints:
+    - "Two things go wrong after a crash. Some offsets may be committed for records nobody finished. And the group may not notice the dead member for a long time: how long is the default session timeout, and what happens to that member's partitions meanwhile?"
+    - "Docs: enable.auto.commit, commitSync, session.timeout.ms, and group.instance.id (static membership, KIP-345) in https://kafka.apache.org/documentation/#consumerconfigs. Book chapter 4: 'Commits and Offsets' and 'Static Group Membership'."
+    - "Ideas; which fit depends on your L3-2 design. When to commit: (1) if you wait for every record of a poll, commit the whole poll before the next one; (2) with queues or a thread pool, track what is finished per partition and commit only up to the first unfinished offset (commitSync takes a map of offsets), and decide what happens to queued work when a partition is taken away (ConsumerRebalanceListener); (3) keep the offsets in PostgreSQL, in the same transaction as the effects, and seek to them on assignment. Recovering from a dead member: (1) notice it sooner with a shorter session timeout; (2) let a restarted pod take its partitions back without a rebalance, with a stable group.instance.id. What does each one do for a pod that restarts, and for a pod that never comes back?"
+    - "Last resort: what must be true, whatever your design. A committed offset never passes a record that is not in the database, also at shutdown and after a failed write. Records read again change nothing. A dead instance's partitions are read again well within the 30 s SLA, whether it comes back or not. Java for it: commitSync throws CommitFailedException when the partitions have already moved on; catch it and keep going, because the new owner replays those records and your idempotent apply absorbs them. The committed offset is the next one to read: last finished offset + 1. -group and -instance together make a stable group.instance.id."
+  review: |
+    A committed offset is a promise: everything before it is done. Commit after processing, never before,
+    and accept that a crash replays the uncommitted tail (your idempotent apply makes that harmless).
+    A crashed member keeps its partitions until its session expires; static membership lets a restarted
+    instance with the same group.instance.id take them back without a rebalance, and a shorter session
+    timeout bounds how long a dead member blocks them.
+    Other options: storing offsets in the database in the same transaction as the effects (exactly-once
+    into the database without deduplication tables), or the new consumer protocol (KIP-848), which
+    reassigns incrementally on the broker side.
+
+L3-4:
+  hints:
+    - "Two problems. Order (L3-4b): a key's partition is hash(key) mod the partition count, so growing the topic moves half the players, and their older events still wait in the old partition while newer ones arrive in the new one. Discovery (L3-4a): how soon does a consumer learn that new partitions exist at all?"
+    - "Docs: PostgreSQL INSERT ... ON CONFLICT DO UPDATE ... WHERE (the update happens only if the condition holds), and metadata.max.age.ms (5 minutes by default) in https://kafka.apache.org/documentation/#consumerconfigs. Book chapter 2: 'How to Choose the Number of Partitions'."
+    - "Ideas for the order problem. You cannot make the events arrive in order any more, so make the result not depend on it. (1) Let the database decide: write a status only if it is newer than the stored one, in the same statement. (2) Read the row with a lock (SELECT ... FOR UPDATE), compare in Java, then write. (3) Reduce a batch to the newest event per player first, which also saves writes, and still compare with the stored row. What makes an event newer, and what if two events have the same event_time? A stored row already has last_event_time and last_event_id. For discovery, the group only has to refresh its metadata more often than every 5 minutes."
+    - "An instance died with a deadlock (SQLSTATE 40P01)? Now that a moved player's events sit in two partitions, two partitions' transactions can lock the same rows in opposite orders. Three ways out: retry the transaction (with a JDBC batch, the deadlock's SQLState is on getNextException()), lock rows in a fixed order (sort a batch by player_id, for each table), or keep transactions so small that they lock one player at a time."
+    - "Last resort: what must be true, whatever your design. player_status changes only for an event newer than the stored one, compared by (event_time, event_id), so events applied in any order leave the latest; new partitions are noticed within seconds (metadata.max.age.ms); a deadlock is retried or cannot happen, and never loses events. Java for it: SQLException.getSQLState() is \"40P01\" for a deadlock (with a JDBC batch, walk getNextException()); retry in a bounded loop with a Thread.sleep backoff, and rethrow anything else."
+  review: |
+    Kafka orders records per partition, not per key across a partition change: after growing a topic, a
+    key's old records and new records live in different partitions and are consumed independently. Writes
+    that must follow the latest event need their own ordering rule, such as "apply only if newer" on a
+    version or timestamp, which also handles late and replayed events.
+    Other options: create the topic with enough partitions from the start (cheap now, painful later),
+    or drain the old topic and cut over to a new one with more partitions, which keeps per-key order at
+    the cost of a coordinated switch.
+
+L3-5:
+  hints:
+    - "In the classic protocol the members assign partitions among themselves, so every member must rejoin and one of them must already know the new partitions. In the new protocol the group coordinator on the broker assigns them. Which one learns about new partitions first, and who waits for whom?"
+    - "Docs: group.protocol in https://kafka.apache.org/documentation/#consumerconfigs and KIP-848 (https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)."
+    - "If an instance dies during the consumer play, its partitions wait much longer than in the classic play. With KIP-848 the session timeout is a broker setting (group.consumer.session.timeout.ms, 45 s by default); the client's session.timeout.ms is not even allowed. Keep your instances alive, or think about what that default means for your SLA."
+  review: |
+    With KIP-848 the broker's group coordinator owns assignment: it sees new partitions and members as soon
+    as they appear and moves partitions one member at a time through heartbeats, without a group-wide
+    barrier. The classic protocol depends on a client leader with fresh metadata and on every member
+    rejoining. KIP-848 is generally available since Kafka 4.0; Java clients opt in with group.protocol=consumer.
+    Settings move too: session and heartbeat timeouts and the assignor are now broker or group configs
+    (group.consumer.session.timeout.ms, 45 s by default), so a client-side session timeout of 10 s no longer
+    protects your SLA when an instance dies.
+
+L3-6:
+  review: |
+    1. No. Members beyond the partition count are idle. Add partitions (which changes key-to-partition
+       mapping for future records) or make each record cheaper to process.
+    2. Lag in records says how much work is waiting; lag in time says how stale the results are, which
+       is what an SLA talks about. Alert on time.
+    3. At-most-once: commit before processing (a crash loses records). At-least-once: commit after
+       processing (a crash replays records, so processing must be idempotent). Exactly-once: offsets and
+       results committed atomically, in Kafka transactions (L5) or in the same database transaction.

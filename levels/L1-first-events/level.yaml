@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L1
 act: 1
 title: First Events
@@ -48,11 +46,6 @@ quests:
         target: 0
         unit: records
         why: An unkeyed chat message can land in any partition, out of order with its room.
-    review: |
-      A topic is a set of partitions; each partition is an append-only log replicated to several brokers.
-      Reading does not remove anything: read with --from-beginning again and you get the same messages,
-      because consumers only move their own position (offset). Records with the same key go to the same
-      partition, so their order is preserved.
 
   - id: L1-2
     type: mission
@@ -86,14 +79,6 @@ quests:
         op: ">="
         target: 1
         why: The number of events you counted matches the topic.
-    hints:
-      - "The producer chose the partition from the record key (the player ID). Can you print the key and the partition of every record?"
-      - "kafka-console-consumer.sh can print more than the value: look at its formatter properties such as print.key and print.partition. https://kafka.apache.org/documentation/#basic_ops_consumer_group"
-      - "Pseudocode: consume game.events from the beginning, printing partition and key; filter the lines for the player; count them and note the partition. Pass --timeout-ms so the consumer exits when it runs out of records."
-    review: |
-      The default partitioner hashes the key (murmur2) modulo the number of partitions, so every event of a
-      player lands in the same partition, in order. That is also why adding partitions later moves keys:
-      the modulo changes.
 
   - id: L1-3
     type: quiz
@@ -101,11 +86,3 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
     answer: ["L1-3 Quiz 1", "L1-3 Quiz 2", "L1-3 Quiz 3"]
-    review: |
-      1. A queue hands each message to one consumer and forgets it. Kafka keeps a log: any number of groups
-         read it independently, at their own pace, and can re-read it until retention removes it.
-      2. Order is guaranteed within a partition only. To keep related events in order, give them the same key.
-         Global order needs a single partition, which caps throughput at one consumer.
-      3. KRaft moved cluster metadata from ZooKeeper into Kafka itself: a quorum of controllers keeps a
-         replicated metadata log. One system to run, faster failover, and far more partitions per cluster.
-         Kafka 4.0 removed ZooKeeper support entirely.

@@ -80,7 +80,11 @@ func (r *Runner) runRebalance(ctx context.Context, q *Quest, runDir string) (boo
 		r.printf("➖ The event is over: broker %d is to go\n", newBroker)
 	}
 	start := time.Now()
-	rebalanced, why := r.rebalance(ctx, path, name, run.RebalanceTimeout.Duration)
+	move := r.rebalance
+	if !adding {
+		move = r.emptyNewBroker
+	}
+	rebalanced, why := move(ctx, path, name, run.RebalanceTimeout.Duration)
 	took := time.Since(start)
 	if rebalanced {
 		r.printf("✅ KafkaRebalance %s finished in %s\n", name, took.Round(time.Second))
@@ -206,6 +210,38 @@ func (r *Runner) rebalance(ctx context.Context, path, name string, timeout time.
 	r.clearRebalances(ctx)
 	return false, fmt.Sprintf("not done after %s (state %s)", timeout, orNone(last))
 }
+
+// emptyNewBroker runs a rebalance that should move every replica off broker 4,
+// and runs it once more if a few stayed. Cruise Control plans with the
+// partitions it has load samples for (min.valid.partition.ratio is 0.5 in the
+// lab), and quest has just recreated the topic: a correct rebalance can miss
+// some partitions, and Strimzi then keeps the broker. A rebalance that leaves
+// many replicas there has the wrong mode, and gets no second try.
+func (r *Runner) emptyNewBroker(ctx context.Context, path, name string, timeout time.Duration) (bool, string) {
+	deadline := time.Now().Add(timeout)
+	before, err := r.replicasOn(ctx, newBroker)
+	if err != nil {
+		return false, err.Error()
+	}
+	ok, why := r.rebalance(ctx, path, name, timeout)
+	if !ok {
+		return ok, why
+	}
+	left, err := r.replicasOn(ctx, newBroker)
+	if err != nil {
+		return false, err.Error()
+	}
+	if !missedAFew(before, left) {
+		return true, ""
+	}
+	r.printf("🔁 %d of %d replicas are still on broker %d: Cruise Control planned before it knew every partition. Running it once more\n",
+		left, before, newBroker)
+	return r.rebalance(ctx, path, name, time.Until(deadline))
+}
+
+// missedAFew reports whether a rebalance off a broker left so few of its
+// replicas behind that the plan was incomplete rather than wrong.
+func missedAFew(before, left int) bool { return left > 0 && left*4 < before }
 
 // rebalanceState is the KafkaRebalance's state: the type of its true
 // condition other than Warning (Strimzi reports both, as "Rebalancing
@@ -346,7 +382,7 @@ spec:
   brokers: [%d]
 `, newBroker)
 	f.Close()
-	if ok, why := r.rebalance(ctx, f.Name(), "quest-reset", 15*time.Minute); !ok {
+	if ok, why := r.emptyNewBroker(ctx, f.Name(), "quest-reset", 15*time.Minute); !ok {
 		return fmt.Errorf("empty broker %d: %s", newBroker, why)
 	}
 	if !r.scaleDownFourth(ctx) {
@@ -387,16 +423,29 @@ func (r *Runner) spreadOntoNewBroker(ctx context.Context, t TopicSpec) error {
 
 // replicaShare is broker's share of all partition replicas in the cluster.
 func (r *Runner) replicaShare(ctx context.Context, broker int32) (float64, error) {
+	on, total, err := r.countReplicas(ctx, broker)
+	if err != nil || total == 0 {
+		return 0, err
+	}
+	return float64(on) / float64(total), nil
+}
+
+func (r *Runner) replicasOn(ctx context.Context, broker int32) (int, error) {
+	on, _, err := r.countReplicas(ctx, broker)
+	return on, err
+}
+
+// countReplicas counts the partition replicas on broker and in the cluster.
+func (r *Runner) countReplicas(ctx context.Context, broker int32) (on, total int, err error) {
 	cl, err := kgo.NewClient(kgo.SeedBrokers(r.Cluster.Brokers...))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer cl.Close()
 	m, err := kadm.NewClient(cl).Metadata(ctx)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	total, on := 0, 0
 	for _, t := range m.Topics {
 		for _, p := range t.Partitions {
 			for _, rep := range p.Replicas {
@@ -407,8 +456,5 @@ func (r *Runner) replicaShare(ctx context.Context, broker int32) (float64, error
 			}
 		}
 	}
-	if total == 0 {
-		return 0, nil
-	}
-	return float64(on) / float64(total), nil
+	return on, total, nil
 }

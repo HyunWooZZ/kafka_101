@@ -1,0 +1,48 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L15-1:
+  review: |
+    The Kafka Exporter turns cluster state into metrics: offsets per partition, committed
+    offsets and lag per group, replicas and in-sync replicas, the broker count. rate() over
+    offsets is throughput; lag divided by throughput is how far behind a group is in time.
+    Broker internals (request latency, log flush, JVM) come from each broker's JMX, which the
+    lab does not scrape.
+
+L15-2:
+  hints:
+    - "In Prometheus, graph kafka_consumergroup_lag{consumergroup=\"live-ops\"} and rate(kafka_topic_partition_current_offset{topic=\"game.events\"}[20s]) while quest runs. What does each incident do to them?"
+    - "An alert rule is a PromQL expression that is true while something is wrong, held for a while (for:) and labelled with incident. Silence is rate(...) == 0; falling behind is lag going up."
+    - "Ideas for \"live-ops falls behind\", all on sum() over live-ops' partitions. (1) kafka_consumergroup_lag above a fixed number. (2) Lag that keeps growing (deriv). (3) A committed offset that stands still (rate of kafka_consumergroup_current_offset is 0) while the log end moves. Silence: sum(rate(kafka_topic_partition_current_offset{topic=\"game.events\"}[20s])) == 0. Give each a short for: (5 to 10 s) and its incident label, then ask of each rule: what does it do during the other two incidents?"
+  review: |
+    Good alerts describe symptoms users feel (live-ops is behind, nothing arrives), not every
+    cause. `for:` trades detection time for fewer flaps, and the scrape interval and rate()
+    window add delay of their own: here, page within a minute, not within a second.
+
+L15-3:
+  review: |
+    KIP-714 lets brokers ask clients to push their own metrics (OpenTelemetry format) through a
+    plugin, so operators see producer send latency, consumer poll intervals, and errors without
+    touching every application. It needs a ClientTelemetry plugin on the brokers and a
+    subscription saying which metrics, from which clients, how often.
+
+L15-4:
+  hints:
+    - "When live-ops is gone, its lag grows too. How do you tell a slow group from a group with nobody in it? Look at kafka_consumergroup_members."
+    - "Lag in records means nothing without throughput: 3000 records is 6 s at 500/s and an hour at 1/s. Divide lag by the produce rate to get lag in seconds. Guard the division against no traffic."
+    - "Ideas for telling them apart. Stalled: lag / rate > 15 s, and members > 0, and rate > 0. Gone: members == 0; look in Prometheus whether the series drops to 0 or disappears (then absent()). Hot: compare the partitions with each other, for example min(rate per partition) / max(rate per partition) < 0.2, or the busiest partition's share of the total."
+  review: |
+    Lag in seconds (records behind divided by the produce rate) is the number that matches the
+    SLA and stays comparable across topics and traffic levels. Kafka 4.x tools, Burrow, and
+    managed services report it directly. Splitting stalled from gone, and both from silence,
+    is what makes a page actionable.
+
+L15-5:
+  review: |
+    1. Records behind depend on throughput: the same number is seconds at peak and hours at
+       night. Alert on time behind, or on lag that keeps growing.
+    2. Under-replicated partitions, offline partitions, active controller count, request
+       latency and queue time, ISR shrink/expand rate, disk usage, and network handler idle.
+    3. for: keeps a condition true for a while before paging. Too short flaps on noise; too
+       long misses the SLA. Rate windows and scrape intervals add their own delay.
