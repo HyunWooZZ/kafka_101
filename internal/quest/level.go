@@ -129,6 +129,10 @@ type Run struct {
 	// DLQ is a dead-letter topic quest creates for the run and passes as
 	// -dlq. The referee compares it with the ledger's poison records.
 	DLQ TopicSpec `yaml:"dlq"`
+	// BrokerDLQ makes the broker write a share group's dead letters: quest
+	// applies the learner's two properties files, passes -dlq none, and
+	// grades the topic the group's file names. DLQ gives its partitions.
+	BrokerDLQ *BrokerDLQ `yaml:"broker_dlq"`
 	// ExtraTopics are created fresh for the run, for the learner's own use
 	// (a retry topic, for example).
 	ExtraTopics []TopicSpec `yaml:"extra_topics"`
@@ -279,6 +283,13 @@ type TopicSpec struct {
 	Configs           map[string]string `yaml:"configs"`
 }
 
+// BrokerDLQ names the learner's settings (properties files) for a share
+// group's dead-letter queue: the group's, and those of the topic.
+type BrokerDLQ struct {
+	Group string `yaml:"group"`
+	Topic string `yaml:"topic"`
+}
+
 // Step is one part of a quest. Its code is marked TODO(<quest ID><step ID>),
 // like TODO(L3-2b), and its SLOs (names of the quest's SLIs) tell the learner
 // when it is done. SLOs no step names must hold in every step.
@@ -310,7 +321,7 @@ func (s SLO) Met(v float64) bool {
 type ChaosStep struct {
 	At Duration `yaml:"at"`
 	// Action is one of kill_leader, kill_instance, start_instance,
-	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
+	// freeze_instance, thaw_instance, hang_instance, kill_brokers, freeze_brokers, thaw_brokers,
 	// add_partitions, kill_registry, schema_version, kill_connect,
 	// pause_connector, resume_connector, set_dials, kill_taskmanager,
 	// add_column (masking runs only).

@@ -8,6 +8,8 @@
 // quest passes -dlq (the dead-letter topic) and creates game.events.retry
 // for you. `quest check L8-2` runs 3 instances; `quest check L8-3` runs 12,
 // once with -group-protocol classic and once with -group-protocol share.
+// `quest check L8-5` runs the share group with -dlq none: the broker writes
+// the dead letters (settings in ../broker-dlq).
 //
 // Rules: keep the flag names; call Fraud.checkFraud for every event.
 package consumer;
@@ -67,6 +69,9 @@ public class LiveOpsConsumer {
                 // TODO(L8-3): consume as a share group instead (KafkaShareConsumer).
                 // What replaces committing offsets, for a good record, a poison one,
                 // and one that failed only for now?
+                //
+                // TODO(L8-5): with -dlq none there is no topic for you to write to.
+                // What must still happen to a poison record?
                 throw new UnsupportedOperationException("share groups are not implemented yet (TODO(L8-3))");
             }
 

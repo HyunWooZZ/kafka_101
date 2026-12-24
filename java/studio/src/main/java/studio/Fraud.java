@@ -1,6 +1,8 @@
 package studio;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -9,12 +11,15 @@ public final class Fraud {
     // Set by quest for quests that need a different fraud service; programs do not read them.
     static final String ENV_CHECK_MS = "STUDIO_FRAUD_CHECK_MS";
     static final String ENV_FAILURE_RATIO = "STUDIO_FRAUD_FAILURE_RATIO";
+    static final String ENV_HANG_FILE = "STUDIO_FRAUD_HANG_FILE";
 
     /** How long checkFraud keeps failing for an affected event, from its event_time. */
     static final Duration OUTAGE = Duration.ofSeconds(10);
 
     private static final Duration COST = cost(System.getenv(ENV_CHECK_MS));
     private static final double FAILURE_RATIO = ratio(System.getenv(ENV_FAILURE_RATIO));
+    // While this file exists, no call of this instance returns.
+    private static final Path HANG_FILE = System.getenv(ENV_HANG_FILE) == null ? null : Path.of(System.getenv(ENV_HANG_FILE));
 
     private Fraud() {}
 
@@ -61,8 +66,15 @@ public final class Fraud {
     public static void fraudCheck(String eventId) {
         try {
             Thread.sleep(COST);
+            hangWhile(HANG_FILE);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    static void hangWhile(Path file) throws InterruptedException {
+        while (file != null && Files.exists(file)) {
+            Thread.sleep(100);
         }
     }
 

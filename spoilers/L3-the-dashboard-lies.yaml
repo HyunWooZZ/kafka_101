@@ -79,3 +79,19 @@ L3-6:
     3. At-most-once: commit before processing (a crash loses records). At-least-once: commit after
        processing (a crash replays records, so processing must be idempotent). Exactly-once: offsets and
        results committed atomically, in Kafka transactions (L5) or in the same database transaction.
+
+L3-7:
+  hints:
+    - "Read the instances' log lines, then do the arithmetic: how many records does one poll return at most, what does one record cost, and how does that compare with the 6 s?"
+    - "Ideas. (1) Hand the loop less per poll: max.poll.records. (2) Make a poll's work shorter: the checks wait for a remote service, so several can run at once. (3) Allow more time: max.poll.interval.ms; then ask what notices the instance whose check never returns. (4) Process on other threads and keep polling: then nothing at all notices a stuck check, unless you give each one a time limit. https://kafka.apache.org/documentation/#consumerconfigs"
+    - "Done when: the slowest full poll takes clearly less than max.poll.interval.ms, so commits succeed; and an instance whose check hangs still leaves the group within seconds, because it stops calling poll or because your code gives up on the check."
+  review: |
+    Two clocks watch a consumer. The session timeout watches the process: a background thread
+    heartbeats, whatever your code does. max.poll.interval.ms watches your code: a member that
+    does not come back to poll in time leaves the group. 500 records (max.poll.records) at 20 ms
+    are 10 s of work for a 6 s promise, so every member was thrown out before it could commit,
+    its partitions went to another one, and that one started over at the same offset.
+
+    Raising the interval stops the storm and also the detection: the hung instance would hold
+    its partitions for as long as you allowed. Smaller polls or parallel checks keep both.
+    In production, alert on the rebalance rate of a group, not only on its lag.

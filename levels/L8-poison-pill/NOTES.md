@@ -38,3 +38,11 @@
 ## L8-4 Quiz 3
 
 > What does a dead-letter topic need around it so that it is not just a slow way to lose data?
+
+## L8-5 Prediction
+
+> Your consumer rejects a poison record and writes nothing itself. Which settings decide whether the record is kept, and what happens to it if one of them is missing?
+
+## L8-5 Comparison
+
+> Look at one dead letter the broker wrote and one your code wrote in L8-3. What does each tell the person who has to repair it?

@@ -184,3 +184,70 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L8-4 Quiz 1", "L8-4 Quiz 2", "L8-4 Quiz 3"]
+
+  - id: L8-5
+    type: mission
+    title: Let the broker keep the dead letters
+    points: 30
+    goal: |
+      Kafka 4.4 can write a share group's dead letters itself, so your code no longer has to
+      produce them and wait. Set it up: quest applies your settings to the group and to the topic
+      they name, then runs your L8-3 consumer with -dlq none. Every poison record must be in that
+      topic as it arrived, and every good event must count once.
+    read: ["5. Dead letters written by the broker"]
+    predict: ["L8-5 Prediction"]
+    answer: ["L8-5 Comparison"]
+    run:
+      kind: consumer
+      program: ./levels/L8-poison-pill/consumer
+      format: avro
+      schema_versions: [2]
+      poison_ratio: 0.005
+      instances: 6
+      group: live-ops-dlq
+      group_protocols: [share]
+      drain_by: effects
+      broker_dlq:
+        group: levels/L8-poison-pill/broker-dlq/group.properties
+        topic: levels/L8-poison-pill/broker-dlq/topic.properties
+      topic:
+        name: game.events
+        partitions: 6
+        replication_factor: 3
+        configs:
+          min.insync.replicas: "2"
+      dlq:
+        partitions: 6
+        replication_factor: 3
+      # Emptied, so that a consumer that reads it does not replay what L8-2
+      # and L8-3 left there.
+      extra_topics:
+        - name: game.events.retry
+          partitions: 6
+          replication_factor: 3
+      events: 20000
+      rate: 2000
+      seed: 85
+      drain_timeout: 60s
+      timeout: 120s
+    slos:
+      - sli: missing_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: Every good event changes player_stats once.
+      - sli: duplicate_effects
+        op: "<="
+        target: 0
+        unit: effects
+        why: And only once.
+      - sli: dlq_missing
+        op: "<="
+        target: 0
+        unit: records
+        why: A dead letter without the original bytes cannot be replayed.
+      - sli: dlq_extra
+        op: "<="
+        target: 0
+        unit: records
+        why: Good events do not belong there.

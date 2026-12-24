@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class FraudTest {
     // FNV-1a of each ID modulo a million, computed with Go's hash/fnv.
@@ -30,6 +33,24 @@ class FraudTest {
         assertEquals(Duration.ZERO, Fraud.cost("0"));
         assertEquals(0, Fraud.ratio(null));
         assertEquals(0.01, Fraud.ratio("0.01"));
+    }
+
+    @Test
+    void hangsWhileTheFileExists(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("hang-1");
+        Fraud.hangWhile(null);
+        Fraud.hangWhile(file);
+        Files.createFile(file);
+        Thread call = Thread.ofVirtual().start(() -> {
+            try {
+                Fraud.hangWhile(file);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertFalse(call.join(Duration.ofMillis(300)));
+        Files.delete(file);
+        assertTrue(call.join(Duration.ofSeconds(5)));
     }
 
     @Test

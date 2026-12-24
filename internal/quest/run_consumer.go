@@ -24,6 +24,7 @@ import (
 const (
 	envFraudFailureRatio = "STUDIO_FRAUD_FAILURE_RATIO"
 	envFraudCheckMs      = "STUDIO_FRAUD_CHECK_MS"
+	envFraudHangFile     = "STUDIO_FRAUD_HANG_FILE"
 )
 
 // resetDatabase gives every run an empty public schema with only the tables
@@ -76,6 +77,17 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		}
 	}
 
+	dlqArg := run.DLQ.Name
+	if run.BrokerDLQ != nil {
+		name, ok, err := r.prepareBrokerDLQ(ctx, run)
+		if !ok || err != nil {
+			return false, nil, err
+		}
+		graded := *run
+		graded.DLQ.Name = name
+		run, dlqArg = &graded, "none"
+	}
+
 	insts := newInstances(bin, r.Out, func(i int) []string {
 		args := []string{
 			"-brokers", strings.Join(r.Cluster.Brokers, ","),
@@ -89,14 +101,16 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 		if run.avro() {
 			args = append(args, "-registry", RegistryURL)
 		}
-		if run.DLQ.Name != "" {
-			args = append(args, "-dlq", run.DLQ.Name)
+		if dlqArg != "" {
+			args = append(args, "-dlq", dlqArg)
 		}
 		if run.Kind == "processor" {
 			return append(args, "-output", run.Output.Name)
 		}
 		return append(args, "-db", DSN)
 	})
+	insts.hangDir = runDir
+	insts.unhang() // an interrupted run may have left files
 	if run.FraudFailureRatio > 0 {
 		insts.env = append(insts.env, fmt.Sprintf("%s=%g", envFraudFailureRatio, run.FraudFailureRatio))
 	}
@@ -240,6 +254,13 @@ func (r *Runner) gradeEffects(ctx context.Context, run *Run, ledgerPath string, 
 		if err != nil {
 			return err
 		}
+		// The broker writes its dead letters after the acknowledgement.
+		for i := 0; run.BrokerDLQ != nil && dl.Missing > 0 && i < 10; i++ {
+			time.Sleep(2 * time.Second)
+			if dl, err = referee.CheckDLQ(ctx, r.Cluster.Brokers, run.DLQ.Name, ledgerPath); err != nil {
+				return err
+			}
+		}
 		r.printf("   poison sent %d · dead letters in %s %d · poison missing %d · not poison %d\n",
 			dl.Poison, run.DLQ.Name, dl.Records, dl.Missing, dl.Extra)
 		for _, s := range dl.Sample {
@@ -328,6 +349,8 @@ func instanceAction(insts *instances, step ChaosStep) (string, error) {
 		return fmt.Sprintf("consumer instance %d started again", i), insts.Start(i)
 	case "freeze_instance":
 		return fmt.Sprintf("consumer instance %d frozen (SIGSTOP), like a long GC pause", i), insts.Freeze(i)
+	case "hang_instance":
+		return fmt.Sprintf("a fraud check of consumer instance %d never returns; the process is alive and heartbeats", i), insts.Hang(i)
 	case "thaw_instance":
 		return fmt.Sprintf("consumer instance %d resumed (SIGCONT)", i), insts.Thaw(i)
 	}

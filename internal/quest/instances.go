@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -21,6 +22,8 @@ type instances struct {
 	out  io.Writer
 	// env is added to the environment of every instance.
 	env []string
+	// hangDir holds a file hang-<i> while instance i's fraud checks hang.
+	hangDir string
 
 	mu    sync.Mutex
 	procs map[int]*exec.Cmd
@@ -47,6 +50,9 @@ func (s *instances) Start(i int) error {
 	}
 	cmd := exec.Command(s.bin, s.args(i)...)
 	cmd.Env = append(os.Environ(), s.env...)
+	if s.hangDir != "" {
+		cmd.Env = append(cmd.Env, envFraudHangFile+"="+s.hangFile(i))
+	}
 	w := &prefixWriter{prefix: fmt.Sprintf("   [%d] ", i), out: s.out}
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
@@ -121,6 +127,31 @@ func (s *instances) Crashed() int {
 	defer s.mu.Unlock()
 	return s.crashed
 }
+
+func (s *instances) hangFile(i int) string {
+	return filepath.Join(s.hangDir, fmt.Sprintf("hang-%d", i))
+}
+
+// Hang makes instance i's fraud checks never return: the process lives and
+// heartbeats, but its work stands still. StopAll ends it.
+func (s *instances) Hang(i int) error {
+	if s.hangDir == "" {
+		return errors.New("no directory for hang files")
+	}
+	return os.WriteFile(s.hangFile(i), nil, 0o644)
+}
+
+// unhang lets every hanging fraud check return.
+func (s *instances) unhang() {
+	if s.hangDir == "" {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(s.hangDir, "hang-*"))
+	for _, f := range files {
+		os.Remove(f)
+	}
+}
+
 func (s *instances) Freeze(i int) error { return s.signal(i, syscall.SIGSTOP) }
 func (s *instances) Thaw(i int) error   { return s.signal(i, syscall.SIGCONT) }
 
@@ -128,6 +159,7 @@ func (s *instances) Thaw(i int) error   { return s.signal(i, syscall.SIGCONT) }
 // ones) and kills those still running after grace. It returns how many had
 // to be killed.
 func (s *instances) StopAll(grace time.Duration) int {
+	s.unhang()
 	s.mu.Lock()
 	s.stopping = true
 	running := map[int]*exec.Cmd{}

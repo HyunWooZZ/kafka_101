@@ -47,3 +47,19 @@ L8-4:
        retry topic keeps the partition moving but gives up order for the retried record.
     3. A DLQ nobody reads is a slow data loss: it needs an owner, alerts on its growth, a way to
        inspect records (original bytes plus error headers), and a replay path once the cause is fixed.
+
+L8-5:
+  hints:
+    - "Three parties must agree before the broker writes anything: the group (which topic?), the topic (may it be used for this?), and the broker (which names does it allow?). Look for errors.deadletterqueue in the group, topic, and broker configs."
+    - "By default a dead letter only says where the record was. Look for the group setting that copies the record, and compare with what L8-2 asked of a dead letter."
+    - "Done when: group.properties sets errors.deadletterqueue.topic.name to a name that starts with dlq. and errors.deadletterqueue.copy.record.enable to true; topic.properties sets errors.deadletterqueue.group.enable to true; and with -dlq none the consumer produces no dead letter but still acknowledges poison with REJECT."
+  review: |
+    The broker parks the record in the same step that drops it from the group, so the order you
+    had to get right in L8-2 (write, wait, then commit) is not yours any more. It also covers the
+    records nobody rejected: those released until the delivery-count limit.
+
+    What you give up is the reason. Your code knew why a record was bad and could say so in a
+    header; the broker knows only that it was rejected, or tried too often. Many teams log the
+    reason with the topic, partition, and offset, which the dead letter's headers also carry.
+    The limits are on purpose: a prefix and a setting on the topic keep a group's owner from
+    sending records to a topic that belongs to somebody else.
