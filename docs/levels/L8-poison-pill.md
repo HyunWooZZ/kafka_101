@@ -74,6 +74,20 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server
 
 A share group's behavior (where a new group starts, how long a record stays locked to one consumer) is a set of group configs, shown by the last command, and changed with `--alter --add-config`. The delivery-count limit is a broker setting. Check the [share group configs](https://kafka.apache.org/documentation/#groupconfigs) before you rely on a default.
 
+### A dead-letter topic written by the broker
+
+For a share group, the broker itself can write rejected and exhausted records to a topic (KIP-1191, Kafka 4.4). Three settings must agree, or it writes nothing: the topic's name starts with `dlq.` (the broker setting `errors.deadletterqueue.topic.name.prefix`), the topic allows it, and the group names the topic.
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.live-ops \
+  --partitions 6 --replication-factor 3 --config errors.deadletterqueue.group.enable=true
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type groups --entity-name <share group> \
+  --add-config errors.deadletterqueue.topic.name=dlq.live-ops,errors.deadletterqueue.copy.record.enable=true
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-features.sh --bootstrap-server localhost:9092 describe | grep share.version
+```
+
+Without `copy.record.enable` a dead letter holds only headers that say where the record was. The feature `share.version` must be 2: a cluster created on 4.4 has it, one upgraded from an older version needs `kafka-features.sh upgrade --feature share.version=2`.
+
 ## Why this way? / Other options
 
 > 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
@@ -93,7 +107,7 @@ A share group's behavior (where a new group starts, how long a record stays lock
 ## What changed since the book
 
 - **Share groups** (KIP-932): early access in Kafka 4.0, production-ready in 4.2. The Java client has `KafkaShareConsumer`.
-- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. The lab runs Kafka 4.4, so the broker can do it: set `errors.deadletterqueue.topic.name` on the share group with `kafka-configs.sh --entity-type groups`. L8-3 still grades the dead letters your code writes, so try the broker-side DLQ after you pass and compare.
+- **DLQ for share groups** (KIP-1191, Kafka 4.4): rejected and exhausted records can go to a dead-letter topic on the broker side. The lab runs Kafka 4.4, so the broker can do it; [the commands are above](#a-dead-letter-topic-written-by-the-broker). L8-3 still grades the dead letters your code writes, so try the broker's after you pass and compare.
 - **KIP-848** (L3) and share groups both move assignment to the broker; the classic protocol remains available.
 
 ## Official docs
