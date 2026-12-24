@@ -135,13 +135,9 @@ func l11WherePII() *Fig {
 	}
 	for i, row := range []string{"a", "b", "c", "d"} {
 		cut := 20 * float64(i+1)
-		tone := Red
-		if i == 0 {
-			tone = Gray
-		}
 		f.Bar(row, 0, 19, Gray, "real value")
 		if i > 0 {
-			f.Bar(row, 20, cut-1, tone, "real value")
+			f.Bar(row, 20, cut-1, Red, "real value")
 		}
 		f.Step(i+1, row, cut+2, Green, "").Bar(row, cut+5, 100, Green, "hidden")
 	}

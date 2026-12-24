@@ -50,6 +50,7 @@ type Fig struct {
 	back  strings.Builder // regions and lane lines, behind everything
 	body  strings.Builder
 	boxes []box // texts and circles
+	bars  []box // bars and the cells of logs, without their texts
 	lines []box // arrows, from (x0, y0) to (x1, y1)
 	marks []int
 	errs  []string
@@ -145,6 +146,12 @@ func (f *Fig) text(x, y float64, anchor, class, s string) {
 	fmt.Fprintf(&f.body, `<text class="%s" x="%g" y="%g" text-anchor="%s">%s</text>`+"\n", class, round(x), y, anchor, html.EscapeString(s))
 }
 
+// overlaps reports whether two boxes share more than an edge.
+func (b box) overlaps(o box) bool {
+	const edge = 0.01 // neighbors may touch
+	return b.x0 < o.x1-edge && o.x0 < b.x1-edge && b.y0 < o.y1-edge && o.y0 < b.y1-edge
+}
+
 // crosses reports whether line l touches the text in b.
 func (b box) crosses(l box) bool {
 	for i := range 101 {
@@ -163,6 +170,7 @@ func round(x float64) float64 { return math.Round(float64(x*10)) / 10 }
 func (f *Fig) Bar(row string, t0, t1 float64, tone Tone, label string) *Fig {
 	y, x0, x1 := f.y(row), at(t0), at(t1)
 	fmt.Fprintf(&f.body, `<rect class="%s" x="%g" y="%g" width="%g" height="%g" rx="5"/>`+"\n", tone, round(x0), y-barH/2, round(x1-x0), barH)
+	f.bars = append(f.bars, box{fmt.Sprintf("bar %q on %s", label, row), x0, y - barH/2, x1, y + barH/2})
 	if label != "" {
 		if w := textWidth(label, "label"); w > x1-x0 {
 			f.errs = append(f.errs, fmt.Sprintf("%q does not fit its bar: %.0f units more", label, (w-x1+x0)*100/(right-left)))
@@ -301,6 +309,7 @@ func (f *Fig) Log(row string, t float64, cells ...Cell) *Fig {
 	for _, c := range cells {
 		w := max(cellW, textWidth(c.Label, "label")+12)
 		fmt.Fprintf(&f.body, `<rect class="cell %s" x="%g" y="%g" width="%g" height="%g"/>`+"\n", c.Tone, round(x), y-barH/2, round(w), barH)
+		f.bars = append(f.bars, box{fmt.Sprintf("cell %q on %s", c.Label, row), x, y - barH/2, x + w, y + barH/2})
 		f.text(x+w/2, y+5, "middle", "label", c.Label)
 		x += w
 		f.wrong = f.wrong || c.Tone == Red

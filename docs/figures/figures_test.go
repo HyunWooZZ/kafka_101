@@ -29,8 +29,15 @@ func TestFigures(t *testing.T) {
 					}
 				}
 				for _, b := range f.boxes[i+1:] {
-					if a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 {
+					if a.overlaps(b) {
 						t.Errorf("%q overlaps %q", a.what, b.what)
+					}
+				}
+			}
+			for i, a := range f.bars {
+				for _, b := range f.bars[i+1:] {
+					if a.overlaps(b) {
+						t.Errorf("%s overlaps %s", a.what, b.what)
 					}
 				}
 			}

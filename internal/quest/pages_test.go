@@ -456,13 +456,18 @@ func guideSection(guide, heading string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// sectionsFor returns the guide's headings followed by a comment that names
-// the quest: <!-- pictures for L18-2 -->. It is for a section with a picture
-// that a quest needs but does not list in its reading.
+// picturesFor is a guide's heading followed by a comment that names a quest:
+// <!-- pictures for L18-2 -->. It is for a section with a picture that a quest
+// needs but does not list in its reading.
+var picturesFor = regexp.MustCompile(`(?m)^### (.+)\n\n<!-- pictures for (L\d+-\d+) -->$`)
+
+// sectionsFor returns the headings whose comment names the quest.
 func sectionsFor(guide, id string) []string {
 	var out []string
-	for _, m := range regexp.MustCompile(`(?m)^### (.+)\n\n<!-- pictures for `+id+` -->$`).FindAllStringSubmatch(guide, -1) {
-		out = append(out, m[1])
+	for _, m := range picturesFor.FindAllStringSubmatch(guide, -1) {
+		if m[2] == id {
+			out = append(out, m[1])
+		}
 	}
 	return out
 }
