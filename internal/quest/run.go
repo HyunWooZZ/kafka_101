@@ -435,7 +435,7 @@ func (r *Runner) chaos(ctx context.Context, topic string, step ChaosStep, at tim
 }
 
 func (r *Runner) printSLOs(q *Quest, sli map[string]float64) bool {
-	all := append([]SLO{{SLI: "completed", Op: ">=", Target: 1, Why: "exits without error within the time limit"}}, q.SLOs...)
+	all := append([]SLO{completedSLO}, q.SLOs...)
 	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\n   SLI\tmeasured\tSLO\tresult")
 	passed := true

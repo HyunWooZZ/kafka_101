@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
 > 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠
-> 📜 SLA and SLOs: see `quest show L3-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -35,6 +35,13 @@ Each partition is read by exactly one member of the group. Order is guaranteed o
 - A group can use at most as many members as there are partitions. Extra members wait as standbys.
 - Within one instance you can always process **different partitions in parallel**. Inside one partition, keep the order **where it matters**: here, between events of the same player.
 
+There are many ways to do that: a pool of threads, queues with workers, batches. Whatever you build, be able to answer:
+
+1. Which events can now be applied out of order, and does it matter?
+2. How do you know that a record is finished? (L3-3 builds on this.)
+3. What happens when one worker fails?
+4. What stops work from piling up in memory?
+
 ### 2. The offset you commit is a promise
 
 The committed offset says "everything before this is done". When a member dies, the next owner of its partitions starts from the last committed offset.
@@ -53,12 +60,16 @@ Lag is measured from committed offsets, so committing early also makes lag **lie
 
 The game servers also deliver at least once, so the same `event_id` can appear twice in the topic. Re-reading after a crash adds more repeats. A consumer whose effect is *"add 1"* must remember which events it already applied, **in the same transaction as the effect**. Otherwise a crash between the two leaves them inconsistent.
 
+If you need a table for that, create it with `Database.ensureSchema`: several instances start at the same moment, PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements, and `ensureSchema` runs them one instance at a time.
+
 ### 4. Rebalances and dead members
 
 A member that stops heartbeating keeps its partitions until its **session timeout** expires (45 s by default). Meanwhile nobody reads them and lag grows. Two tools:
 
 - **Static membership** (`group.instance.id`, KIP-345): a restarted member with the same instance ID gets its partitions back immediately, without a rebalance.
 - **Shorter session timeout**: dead members are detected sooner, at the risk of kicking out members that are only slow.
+
+With the new consumer protocol (KIP-848, L3-5) the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default), so an instance that dies keeps its partitions that long.
 
 ### 5. Growing a topic moves keys
 
@@ -77,6 +88,8 @@ Counting (`player_stats`) does not care about order; a "latest state" table (`pl
 - **Contention.** A moved player's rows are now updated from two partitions at once, so two transactions can lock the same rows in opposite orders and deadlock (PostgreSQL error 40P01). Retry the transaction, or lock rows in a fixed order.
 
 ## Quests
+
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section above to read first. This page keeps what a terminal shows badly: the ideas, and the commands of L3-1.
 
 ### 🟢 L3-1 Who reads which partition
 
@@ -107,49 +120,6 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-consumer-groups.sh \
 ```
 
 Try 1, 3, and 7 instances, and record what you see under **L3-1 Observation**.
-
-### 🔵 L3-2 Make the dashboard honest
-
-Two instances share 6 partitions. The game servers send 60,000 events at 3,000 per second and deliver about 2% of them twice. `Fraud.fraudCheck` takes about 1 ms per event. The code is in `levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java`.
-
-Two independent problems, so take them one at a time and run `quest check L3-2` after each. The quest passes when both are solved, but each has its own SLO to watch:
-
-| Step | Problem | Where | SLO to watch |
-|---|---|---|---|
-| **a. Keep up** | One record at a time is too slow | `TODO(L3-2a)`: the poll loop | `drain_seconds` ≤ 15 |
-| **b. Count once** | A repeated `event_id` counts twice | `TODO(L3-2b)`: the `player_stats` statements | `duplicate_effects` = 0 |
-
-`missing_effects` must be 0 after both steps: going faster must not drop events.
-
-**There is no single right answer.** A pool of threads, queues with workers, and batches are all reasonable, and you may restructure the code as you like. Whatever you build, be able to answer:
-
-1. Which events can now be applied out of order, and does it matter?
-2. How do you know that a record is finished? (L3-3 builds on this.)
-3. What happens when one worker fails?
-4. What stops work from piling up in memory?
-
-If you need a table of your own, create it with `Database.ensureSchema`: several instances start at the same moment, PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements, and `ensureSchema` runs them one instance at a time.
-
-### 💀 L3-3 Rolling restart at peak
-
-Three instances, 75,000 events at 3,000 per second. One is killed, comes back with a backlog, and is killed again while it is still catching up, like a pod in a crash loop; then another one is killed. This one is about the `TODO(L3-3)`: when offsets are committed, and how fast the group recovers from a dead member.
-
-### 🔵 L3-4 More partitions, please
-
-Three instances, then six. Midway, the consumers stall for a few seconds (so the old partitions hold a backlog), operations grows `game.events` to 12 partitions, and three more instances start. Every player's `player_status` must match their latest event, and the group must catch up within the SLA. The traffic is 48,000 events at 3,000 per second. Two steps again:
-
-- **a. Find the new partitions** (`TODO(L3-4a)`, the consumer settings): watch `drain_seconds`.
-- **b. Keep the latest status** (`TODO(L3-4b)`, only the `player_status` statement): watch `wrong_player_status`.
-
-### 🗺️ L3-5 The new group protocol
-
-The same scenario, played twice: with the classic protocol and with the new consumer protocol (KIP-848). quest runs your consumer with `-group-protocol classic` and then `-group-protocol consumer`; make `consumer` set `group.protocol=consumer` (`TODO(L3-5)`). Both plays must keep the SLOs. quest prints `max_partition_stall_seconds` (the longest time any partition had unread records while its committed offset did not move) and `drain_seconds` side by side; explain the difference in your notes.
-
-Watch out: with KIP-848 the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default). The client's `session.timeout.ms` is not allowed with this protocol (the consumer refuses to start), so an instance that dies keeps its partitions for 45 s.
-
-### 🧠 L3-6 Interview prep
-
-Three questions in `NOTES.md`.
 
 ## Inspect and change settings
 

@@ -1,7 +1,8 @@
 // quest is the learner's companion in the terminal.
 //
 //	quest status          levels, quests, and progress
-//	quest show <id>       goal, SLA, and SLOs of a quest
+//	quest show [id]       what to do in a quest (the one you are on by default);
+//	                      --full adds the SLA and why each SLO has its target
 //	quest check <id>      run and grade a quest
 //	quest hint <id>       reveal the next hint (costs points)
 //	quest pledge          declare a no-AI run
@@ -17,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -87,12 +89,21 @@ func run(args []string) error {
 		status(levels, prog)
 		return nil
 	case "show":
+		full := slices.Contains(args, "--full")
+		args = slices.DeleteFunc(args, func(a string) bool { return a == "--full" })
+		if len(args) < 2 {
+			l, q := quest.Current(levels, prog)
+			if q == nil {
+				fmt.Println("Every quest is passed 🎉 Pick one to look at again: quest show <id>")
+				return nil
+			}
+			return show(root, l, q, prog.Record(q.ID), full)
+		}
 		l, q, err := needID()
 		if err != nil {
 			return err
 		}
-		show(root, l, q, prog.Record(q.ID))
-		return nil
+		return show(root, l, q, prog.Record(q.ID), full)
 	case "hint":
 		_, q, err := needID()
 		if err != nil {
@@ -111,7 +122,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return check(root, l, q, prog)
+		return check(root, levels, l, q, prog)
 	case "doctor":
 		return doctor()
 	case "reset":
@@ -146,7 +157,6 @@ func status(levels []*quest.Level, prog *quest.Progress) {
 		badge = "  🧠 no-AI run"
 	}
 	fmt.Printf("Partition Studio · score %d%s\n\n", prog.Total(), badge)
-	icons := map[string]string{"tutorial": "🟢", "mission": "🔵", "boss": "💀", "quiz": "🧠"}
 	for _, l := range levels {
 		fmt.Printf("Act %d · %s %s  (📖 %s)\n", l.Act, l.ID, l.Title, l.Book)
 		for _, q := range l.Quests {
@@ -155,41 +165,29 @@ func status(levels []*quest.Level, prog *quest.Progress) {
 			if r.Passed {
 				mark = "✅"
 			}
-			fmt.Printf("  %s %s %-6s %s  [%d/%d pts]\n", mark, icons[q.Type], q.ID, q.Title, r.Score, q.Points)
+			fmt.Printf("  %s %s %-6s %s  [%d/%d pts]\n", mark, quest.Icons[q.Type], q.ID, q.Title, r.Score, q.Points)
 		}
 		fmt.Println()
 	}
-	fmt.Println("Next: quest show <id> -> read the guide -> write your prediction in NOTES.md -> quest check <id>")
+	fmt.Println("Next:", next(levels, prog))
 }
 
-func show(root string, l *quest.Level, q *quest.Quest, r *quest.QuestRecord) {
-	fmt.Printf("%s · %s (%s, %d pts)\n\n", q.ID, q.Title, q.Type, q.Points)
-	fmt.Println(strings.TrimSpace(q.Goal))
-	if l.SLA != "" {
-		fmt.Printf("\n📜 SLA (the promise this level must keep)\n%s\n", indent(strings.TrimSpace(l.SLA)))
+func show(root string, l *quest.Level, q *quest.Quest, r *quest.QuestRecord, full bool) error {
+	brief, err := quest.Brief(root, l, q, r, full)
+	if err != nil {
+		return err
 	}
-	if len(q.SLOs) > 0 {
-		fmt.Println("\n🎯 SLOs (how you are graded)")
-		for _, s := range q.SLOs {
-			fmt.Printf("  - %s %s %v %s\n      why: %s\n", s.SLI, s.Op, s.Target, s.Unit, s.Why)
-		}
+	fmt.Print(brief)
+	return nil
+}
+
+// next names the quest to go on with.
+func next(levels []*quest.Level, prog *quest.Progress) string {
+	_, q := quest.Current(levels, prog)
+	if q == nil {
+		return "every quest is passed 🎉"
 	}
-	if len(q.Chaos) > 0 {
-		fmt.Println("\n💀 Failures will be injected while your program runs.")
-	}
-	fmt.Printf("\n📖 Guide: %s\n📝 Notes: %s\n", l.Guide, rel(root, l.NotesPath()))
-	if len(q.Predict) > 0 {
-		fmt.Printf("   Fill before running: %s\n", strings.Join(q.Predict, ", "))
-	}
-	if len(q.Answer) > 0 {
-		fmt.Printf("   Fill to pass: %s\n", strings.Join(q.Answer, ", "))
-	}
-	if r.HintsUsed > 0 {
-		fmt.Printf("\n💡 Hints revealed so far:\n")
-		for i := 0; i < r.HintsUsed && i < len(q.Hints); i++ {
-			fmt.Printf("  %d. %s\n", i+1, strings.TrimSpace(q.Hints[i]))
-		}
-	}
+	return fmt.Sprintf("quest show   (%s · %s)", q.ID, q.Title)
 }
 
 func hint(q *quest.Quest, prog *quest.Progress) error {
@@ -208,7 +206,7 @@ func hint(q *quest.Quest, prog *quest.Progress) error {
 	return prog.Log(quest.Event{Kind: "hint", Quest: q.ID, Hint: r.HintsUsed})
 }
 
-func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) error {
+func check(root string, levels []*quest.Level, l *quest.Level, q *quest.Quest, prog *quest.Progress) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	runner := &quest.Runner{
@@ -235,6 +233,11 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 			fmt.Printf("\n🔍 Review\n%s\n", indent(strings.TrimSpace(q.Review)))
 		}
 	} else {
+		advice, err := quest.Advice(root, l, q, sli)
+		if err != nil {
+			return err
+		}
+		fmt.Print(advice)
 		fmt.Printf("\n🔁 Not yet. Attempt %d. Stuck? `quest hint %s`\n", r.Attempts, q.ID)
 	}
 	if err := prog.Save(); err != nil {
@@ -250,6 +253,7 @@ func check(root string, l *quest.Level, q *quest.Quest, prog *quest.Progress) er
 	if !passed {
 		return errNotPassed
 	}
+	fmt.Println("\n▶ Next:", next(levels, prog))
 	return nil
 }
 

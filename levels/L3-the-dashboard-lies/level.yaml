@@ -21,6 +21,7 @@ quests:
     goal: |
       Run the starter consumer as 1, then 3, then 7 instances in the same group, and watch
       the partition assignment with kafka-consumer-groups.sh. Commands are in the guide.
+    read: ["1. A group splits partitions, not records"]
     predict: ["L3-1 Prediction"]
     answer: ["L3-1 Observation"]
     review: |
@@ -35,14 +36,15 @@ quests:
     title: Make the dashboard honest
     points: 30
     goal: |
-      Two instances must keep up with Event Night traffic (60,000 events at 3,000 per second,
-      6 partitions), and duplicates sent by the game servers (about 2%) must count once.
-      Work in levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java, one step at a time;
-      run quest check after each and look at that step's SLO:
-        a. Keep up: TODO(L3-2a), graded by drain_seconds.
-        b. Count once: TODO(L3-2b), graded by duplicate_effects.
-      missing_effects must stay 0 in both. There is no single right design: threads, queues,
-      batches, and more are all reasonable. Restructure the code as you like.
+      The game servers send events faster than this consumer handles them, and deliver some of
+      them twice. Two instances must keep up and count every event once. Each event must still
+      pass Fraud.fraudCheck, which takes about 1 ms.
+      There is no single right design: threads, queues, batches, and more are all reasonable.
+      Restructure the code as you like.
+    read: ["1. A group splits partitions, not records", "3. At-least-once everywhere means idempotent consumers"]
+    steps:
+      - {id: a, title: "Keep up: one record at a time is too slow", slos: [drain_seconds]}
+      - {id: b, title: "Count once: a repeated event_id counts twice", slos: [duplicate_effects]}
     predict: ["L3-2 Prediction"]
     run:
       kind: consumer
@@ -97,7 +99,8 @@ quests:
     goal: |
       Three instances run during peak traffic. One of them crashes (SIGKILL), comes back, and crashes
       again while it is still catching up, like a pod in a crash loop; then another one crashes.
-      Traffic: 75,000 events at 3,000 per second, 6 partitions. Keep the SLA.
+      The dashboard must stay exact and never fall more than 30 seconds behind.
+    read: ["2. The offset you commit is a promise", "4. Rebalances and dead members"]
     predict: ["L3-3 Prediction"]
     answer: ["L3-3 Retrospective"]
     run:
@@ -164,10 +167,13 @@ quests:
     goal: |
       Traffic doubled and six partitions cap the group at six consumers, so operations grows game.events
       to 12 partitions in the middle of the run and the deployment scales from 3 to 6 instances.
-      Every player's status must match their latest event, and the group must keep up
-      (48,000 events at 3,000 per second). In levels/L3-the-dashboard-lies/consumer/src/main/java/consumer/DashboardConsumer.java:
-        a. Find the new partitions: TODO(L3-4a), graded by drain_seconds.
-        b. Keep the latest status: TODO(L3-4b), graded by wrong_player_status.
+      The consumers stall for a few seconds right before that, so the old partitions still hold a
+      backlog when the new ones start to fill. The group must keep up, and every player's status
+      must match their latest event.
+    read: ["5. Growing a topic moves keys"]
+    steps:
+      - {id: a, title: "Find the new partitions while running", slos: [drain_seconds]}
+      - {id: b, title: "Keep the latest status, not the last one applied", slos: [wrong_player_status]}
     predict: ["L3-4 Prediction"]
     answer: ["L3-4 Retrospective"]
     run:
@@ -242,8 +248,11 @@ quests:
     points: 20
     goal: |
       Play the L3-4 scenario twice: once with the classic group protocol and once with the new consumer
-      protocol (KIP-848). quest passes -group-protocol classic or consumer to your consumer; fill in
-      TODO(L3-5) so that "consumer" turns it on. Compare the two plays in your notes.
+      protocol (KIP-848). quest passes -group-protocol classic or consumer to your consumer; make
+      "consumer" turn it on. Watch out: with the new protocol the client's session.timeout.ms is not
+      allowed, and the consumer refuses to start. Compare the two plays in your notes: how long did
+      a partition wait (max_partition_stall_seconds), and why?
+    read: ["4. Rebalances and dead members", "What changed since the book"]
     predict: ["L3-5 Prediction"]
     answer: ["L3-5 Comparison"]
     run:
@@ -319,6 +328,7 @@ quests:
     title: Interview prep
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with the guide.
+    read: ["Why this way? / Other options"]
     answer: ["L3-6 Quiz 1", "L3-6 Quiz 2", "L3-6 Quiz 3"]
     review: |
       1. No. Members beyond the partition count are idle. Add partitions (which changes key-to-partition
