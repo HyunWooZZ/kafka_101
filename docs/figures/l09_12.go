@@ -80,3 +80,90 @@ func l12Watermark() *Fig {
 		Bar("w", 2, 68, Blue, "open: counts 3, 8, 9").Bar("w", 71, 84, Green, "3 events").
 		Arrow("e", 90, "w", 91, Red).Step(4, "w", 92, Red, "_<7: dropped")
 }
+
+func l9HiddenPartition() *Fig {
+	return NewMap("l9-hidden-partition", "The table derives the day from event_time, files each row under it, and a query on event_time opens only the days it needs",
+		"# Partitioned by day(event_time)", "r=new rows|event_time", "p1=files of the 24th", "p2=files of the 25th", "q=query|on the 25th",
+		"# Not partitioned", "p3=files of any day", "q3=query|on the 25th").
+		Bar("r", 8, 32, Blue, "24th, 23:59").Bar("r", 60, 84, Orange, "25th, 00:01").Step(1, "r", 37, Gray, "=filed by day").
+		Arrow("r", 20, "p1", 20, Blue).Arrow("r", 72, "p2", 72, Orange).
+		Bar("p1", 8, 32, Blue, "file").Step(2, "p1", 37, Gray, "=not opened").
+		Bar("p2", 60, 84, Orange, "file").Arrow("p2", 72, "q", 72, Green).
+		Bar("q", 60, 84, Green, "reads one day").Step(3, "q", 89, Green, "").
+		Bar("p3", 8, 32, Blue, "file").Bar("p3", 60, 84, Orange, "file").Arrow("p3", 20, "q3", 38, Red).Arrow("p3", 72, "q3", 54, Red).
+		Bar("q3", 34, 58, Red, "opens every file").Step(4, "q3", 63, Red, "")
+}
+
+func l10Rewrite() *Fig {
+	return NewMap("l10-rewrite", "A rewrite adds the big file and removes the small ones in one snapshot; adding it alone would show every row twice",
+		"s5=snapshot 5", "f=data files", "s6=snapshot 6|rewrite", "x=snapshot 6|if it only added").
+		Bar("s5", 0, 38, Blue, "lists a, b, c, d").Step(1, "s5", 43, Blue, "=a reader here goes on with these").
+		Arrow("s5", 4, "f", 4, Blue).Arrow("s5", 14, "f", 14, Blue).Arrow("s5", 24, "f", 24, Blue).Arrow("s5", 34, "f", 34, Blue).
+		Bar("f", 0, 8, Blue, "a").Bar("f", 10, 18, Blue, "b").Bar("f", 20, 28, Blue, "c").Bar("f", 30, 38, Blue, "d").Flow("f", 41, 58, Gray, "same rows").Bar("f", 60, 92, Green, "abcd").Step(2, "f", 97, Green, "").
+		Arrow("s6", 76, "f", 76, Green).Bar("s6", 60, 92, Green, "lists abcd").Step(3, "s6", 55, Green, "").
+		Bar("x", 0, 38, Red, "lists a, b, c, d").Bar("x", 60, 92, Red, "and abcd").Step(4, "x", 43, Red, "").Note("x", 76, "_every row twice")
+}
+
+func l10Expire() *Fig {
+	return NewMap("l10-expire", "Old snapshots keep small files alive until they are expired; the sink's newest snapshot holds its Kafka offsets and must stay",
+		"s=snapshots", "f=files on disk", "e=keep 7 and 8", "x=keep only 8").
+		Bar("s", 0, 14, Blue, "4 sink").Bar("s", 16, 30, Blue, "5 sink").Bar("s", 36, 53, Orange, "6 your job").Bar("s", 55, 69, Blue, "7 sink").Bar("s", 71, 88, Orange, "8 your job").Note("s", 62, "offset 900").
+		Arrow("s", 7, "f", 7, Blue).Arrow("s", 23, "f", 23, Blue).Arrow("s", 44, "f", 44, Orange).Arrow("s", 62, "f", 62, Blue).Arrow("s", 79, "f", 79, Orange).
+		Bar("f", 0, 30, Gray, "small files, still here").Bar("f", 36, 88, Green, "one big file with the same rows").Step(1, "f", 33, Gray, "").
+		Bar("e", 0, 30, Green, "deleted").Step(2, "e", 34, Green, "").Bar("e", 55, 69, Green, "7 sink").Bar("e", 71, 88, Green, "8 your job").Step(3, "e", 92, Green, "").
+		Bar("x", 0, 30, Green, "deleted").Bar("x", 55, 69, Red, "gone").Bar("x", 71, 88, Green, "8 your job").Step(4, "x", 51, Red, "<offset 900 is lost")
+}
+
+func l11Envelope() *Fig {
+	return NewMap("l11-envelope", "The transform turns the after part of a change into a row and adds operation, position, and a delete mark as columns",
+		"# An update", "u=Debezium record", "ur=row in the table",
+		"# A delete", "d=Debezium record", "dr=row in the table", "dx=without __deleted").
+		Bar("u", 0, 24, Gray, "before: coins 4").Bar("u", 28, 52, Blue, "after: coins 5").Bar("u", 56, 68, Orange, "op: u").Bar("u", 72, 92, Orange, "lsn: 105").
+		Arrow("u", 40, "ur", 40, Blue).Arrow("u", 62, "ur", 62, Orange).Arrow("u", 82, "ur", 82, Orange).
+		Bar("ur", 28, 52, Blue, "p7, coins 5").Bar("ur", 56, 68, Orange, "__op u").Bar("ur", 72, 92, Orange, "__lsn 105").Step(1, "ur", 23, Blue, "").Step(2, "ur", 97, Orange, "").
+		Bar("d", 0, 24, Gray, "before: p7").Bar("d", 28, 52, Red, "after: nothing").Bar("d", 56, 68, Orange, "op: d").Bar("d", 72, 92, Orange, "lsn: 109").
+		Arrow("d", 12, "dr", 34, Gray).Arrow("d", 62, "dr", 66, Orange).Arrow("d", 82, "dr", 88, Orange).
+		Bar("dr", 28, 40, Gray, "p7").Bar("dr", 56, 77, Green, "__deleted true").Bar("dr", 80, 97, Orange, "__lsn 109").Step(3, "dr", 48, Green, "").
+		Step(4, "dx", 23, Red, "=no row: the table still says coins 5")
+}
+
+func l11WherePII() *Fig {
+	f := NewMap("l11-where-pii", "The later a column is hidden, the more places hold the real value: database, connector, topic, or the table's files",
+		"h=", "a=publication|column list", "b=connector setting", "c=sink transform", "d=query view")
+	for i, place := range []string{"database", "connector", "topic", "table files", "query"} {
+		f.Note("h", 10+20*float64(i), place)
+	}
+	for i, row := range []string{"a", "b", "c", "d"} {
+		cut := 20 * float64(i+1)
+		tone := Red
+		if i == 0 {
+			tone = Gray
+		}
+		f.Bar(row, 0, 19, Gray, "real value")
+		if i > 0 {
+			f.Bar(row, 20, cut-1, tone, "real value")
+		}
+		f.Step(i+1, row, cut+2, Green, "").Bar(row, cut+5, 100, Green, "hidden")
+	}
+	return f
+}
+
+func l12Clocks() *Fig {
+	return New("l12-clocks", "An event that happened in the first window arrives in the second; counting by arrival puts it into the wrong one",
+		"e=event time|when it happened", "p=processing time|when Flink sees it", "m=watermark|nothing older comes").
+		Bar("e", 0, 48, Green, "window 12:00 to 12:05").Bar("e", 52, 100, Gray, "window 12:05 to 12:10").
+		Step(1, "e", 41, Blue, "_<12:04 login").Arrow("e", 43, "p", 54, Blue).
+		Bar("p", 0, 48, Gray, "window 12:00 to 12:05").Bar("p", 52, 60, Red, "").Bar("p", 60, 100, Red, "window 12:05 to 12:10").Step(2, "p", 56, Red, "_>arrives at 12:06: counted here").
+		Bar("m", 0, 72, Gray, "before 12:05: first window still open").Step(3, "m", 76, Green, "").Bar("m", 79, 100, Green, "past 12:05")
+}
+
+func l12Updating() *Fig {
+	return New("l12-updating", "A window sends one final result; a count without a window corrects itself with every event, which only an upsert sink can take",
+		"e=events", "w=with a window", "n=without a window", "u=upsert sink|keeps the last", "a=append-only sink|keeps all").
+		Bar("e", 4, 12, Blue, "+1").Bar("e", 30, 38, Blue, "+1").Bar("e", 56, 64, Blue, "+1").
+		Bar("w", 0, 76, Gray, "waits for the end of the window").Step(1, "w", 80, Green, "").Bar("w", 83, 97, Green, "3").
+		Arrow("n", 21, "u", 21, Orange).Arrow("n", 47, "u", 47, Orange).Arrow("n", 73, "u", 73, Orange).
+		Bar("n", 15, 26, Orange, "1").Bar("n", 41, 52, Orange, "no, 2").Bar("n", 67, 78, Orange, "no, 3").Step(2, "n", 82, Orange, "").
+		Bar("u", 15, 26, Gray, "1").Bar("u", 41, 52, Gray, "2").Bar("u", 67, 78, Green, "3").Step(3, "u", 82, Green, "").
+		Bar("a", 15, 26, Red, "1").Bar("a", 41, 52, Red, "1, 2").Bar("a", 67, 78, Red, "1, 2, 3").Step(4, "a", 82, Red, "")
+}

@@ -44,6 +44,13 @@ partition payments-0, replication factor 3
 | 3 | 2 | writes OK | writes refused, nothing at risk |
 | 3 | 3 | writes refused | writes refused |
 
+![Three brokers, of which two fail one after the other. With min.insync.replicas 1 a write is acknowledged on three, two, and then one copy. With 2 the last write is refused.](../figures/l4-min-isr.svg)
+
+1. All three replicas are in sync: an acknowledged write has three copies.
+2. Broker 2 is down. `acks=all` now means two copies, and nothing in the answer tells the producer.
+3. Broker 1 is down too. With `min.insync.replicas=1` the leader still says OK, on a single copy. If broker 0 fails now, the write is gone.
+4. With `min.insync.replicas=2` the leader refuses the write. The producer knows, and can try again later.
+
 ### 3. Unclean leader election
 
 When every in-sync replica is down, Kafka can wait for one of them to come back (the partition is **offline**), or make an out-of-sync replica leader (**unclean election**). The second keeps the partition available but silently drops whatever only the old leader had. When the old leader returns, it truncates its log to match the new one.
@@ -71,6 +78,13 @@ Replication factor is not a config: it is the length of each partition's replica
 Cloud regions have availability zones: separate buildings with their own power and network. A cluster spread over three zones survives losing one, if every partition has a replica in each zone. `broker.rack` tells Kafka which zone (rack) a broker is in, and then it spreads a new topic's replicas over as many racks as it can.
 
 Zones cost money too: clouds bill traffic between zones, in both directions. A consumer fetches from each partition's leader, and with leaders spread evenly over three zones, two thirds of what it reads crosses a zone. Since Kafka 2.4 ([KIP-392](https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica)) a consumer can read from a follower instead: it sends its `client.rack`, and a leader whose brokers run `replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector` answers "read from the replica in your rack". Followers serve only up to the high watermark, so the consumer never sees unreplicated data; it may see new records a little later.
+
+![Three zones with one broker each. A consumer in zone a that reads from leaders fetches P1 and P2 from other zones, which is billed. With follower fetching it reads all three partitions from its own zone.](../figures/l4-zones.svg)
+
+1. P0's leader is in the consumer's own zone: free.
+2. The leaders of P1 and P2 are in zones b and c. Everything read from them crosses a zone and is billed.
+3. With follower fetching the consumer reads P1 and P2 from the followers in its own zone.
+4. Followers still copy from leaders in other zones. That traffic is the price of surviving the loss of a zone.
 
 ## Quests
 

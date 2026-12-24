@@ -40,3 +40,14 @@ func l2Retry() *Fig {
 		Step(5, "p2", 56, Blue, ">sends number 7 again").Arrow("p2", 56, "l2", 62, Blue).
 		Step(6, "l2", 64, Green, "_>has 7 already: only answers").Arrow("l2", 66, "p2", 86, Green)
 }
+
+func l2HotKey() *Fig {
+	return NewMap("l2-hot-key", "One key with most of the traffic makes one partition hot; more partitions do not split it, a smaller unit does",
+		"# Key: the player. One star makes a third of the traffic", "a0=partition 0", "a1=partition 1", "a2=partition 2",
+		"# Twice the partitions", "b0=partitions 0, 3", "b1=partition 1", "b2=partitions 2, 4, 5",
+		"# Key: something smaller, such as a session", "c0=partition 0", "c1=partition 1", "c2=partition 2").
+		Bar("a0", 0, 34, Blue, "many players").Bar("a1", 0, 30, Red, "the star").Bar("a1", 30, 56, Blue, "many players").Step(1, "a1", 61, Red, "=one consumer reads it all").Bar("a2", 0, 34, Blue, "many players").
+		Bar("b0", 0, 17, Blue, "").Bar("b0", 19, 36, Blue, "").Bar("b1", 0, 30, Red, "the star").Bar("b1", 30, 46, Blue, "").Step(2, "b1", 61, Red, "=still in one piece").
+		Bar("b2", 0, 16, Blue, "").Bar("b2", 18, 34, Blue, "").Bar("b2", 36, 52, Blue, "").
+		Bar("c0", 0, 44, Blue, "sessions").Bar("c1", 0, 45, Blue, "sessions").Bar("c2", 0, 43, Blue, "sessions").Step(3, "c1", 50, Green, "=even; in order within one session")
+}

@@ -79,6 +79,12 @@ What helps is a smaller promise. Ask what the readers really need in order, and 
 | a session, an order, a match | what belongs together | small, and there are many |
 | the player plus a random suffix (salting) | nothing across suffixes | as small as you choose |
 
+![With the player as key, one star fills partition 1. With twice the partitions the star's part stays in one piece. With a smaller unit as key, such as a session, all partitions are even.](../figures/l2-hot-key.svg)
+
+1. All events of the star have one key, so they are in one partition, and one consumer has to read all of them.
+2. More partitions spread the other players. The star's events still have one key and stay in one piece.
+3. A smaller unit splits the star's events over all partitions. The price: only events of the same unit are in order.
+
 ## Quests
 
 Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.

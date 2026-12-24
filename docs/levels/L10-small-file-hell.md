@@ -16,6 +16,13 @@ Freshness wants frequent commits; queries want few, big files. You keep both wit
 
 Compaction reads a partition's small files, writes the same rows into one bigger file, and commits a **rewrite**: one snapshot that removes the old files and adds the new one. Readers see the old files or the new one, never both, so no row appears twice or goes missing.
 
+![Snapshot 5 lists small files a to d. The job writes their rows into one file abcd. Snapshot 6 lists only abcd. If it had only added abcd, every row would be there twice.](../figures/l10-rewrite.svg)
+
+1. Snapshot 5 lists four small files. A query that has started on it goes on with these files.
+2. The job writes the same rows into one big file. No snapshot lists it yet, so nobody sees it.
+3. Snapshot 6 adds the big file and removes the small ones, in one step.
+4. A commit that only adds the big file would list the old and the new copy: every row twice.
+
 ### 2. Optimistic concurrency next to a streaming writer
 
 Your job and the sink commit to the same table. Each commit is based on the snapshot its writer read. If the catalog's pointer moved in the meantime, Iceberg refreshes and re-applies the change, as long as it does not conflict. An append (the sink) never conflicts with a rewrite of other files. A rewrite whose files were removed by someone else does: `validateFromSnapshot(base)` tells Iceberg which snapshot you read, so it can refuse instead of resurrecting deleted rows.
@@ -33,6 +40,13 @@ Your job and the sink commit to the same table. Each commit is based on the snap
 ### 3. Snapshots and manifests pile up too
 
 Each snapshot keeps every file it references alive: time travel has a storage price. **Expiring** snapshots drops old ones and deletes files only they referenced. One of them is special: the Iceberg sink keeps its committed Kafka offsets in the summary of its own snapshots (L9), so its newest one must survive, however many snapshots compaction adds after it. Every commit also adds a manifest; **rewriting manifests** merges them, so planning reads a few manifests instead of hundreds. In the Java API that needs `clusterBy`: without it, `rewriteManifests().commit()` merges nothing and only adds a snapshot.
+
+![Snapshots 4 and 5 keep the small files on disk after compaction. Expiring them deletes the files. Snapshot 7 is the sink's newest and holds offset 900. Keeping only snapshot 8 loses that offset.](../figures/l10-expire.svg)
+
+1. Your job replaced the small files in snapshot 6, but snapshots 4 and 5 still list them. They stay on disk.
+2. Expiring the old snapshots deletes the files that only they listed.
+3. Two snapshots stay: the newest one, and the sink's newest one, which holds its Kafka offsets.
+4. "Keep only the newest" would drop number 7, and with it the place where the sink has to go on.
 
 ### 4. Late data lands in old partitions
 

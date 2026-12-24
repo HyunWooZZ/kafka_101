@@ -40,6 +40,12 @@ Extra Metrics' metrics include:
 
 "Lag above 10,000 records" means seconds at peak and hours at night. **Lag in time** (records behind divided by the produce rate) matches the SLA's language: live-ops is 30 s behind.
 
+![10,000 records behind are 3 seconds at peak and almost 3 hours at night. 30 seconds behind are 90,000 records at peak and 30 at night, and both mean that the SLA is reached.](../figures/l15-lag-time.svg)
+
+1. At peak, 10,000 records are 3 seconds of work. The alert wakes somebody although nothing is wrong.
+2. At night one record comes every second. When 10,000 are waiting, the dashboard has been behind for almost 3 hours.
+3. 30 seconds behind are the SLA's limit at any hour, whatever number of records that is.
+
 ### 3. Rules, `for`, and delay
 
 A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, Extra Metrics' own collection interval, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.

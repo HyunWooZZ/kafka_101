@@ -30,9 +30,22 @@ SASL/SCRAM-SHA-512 proves a password without sending it. The broker maps the log
 
 An ACL allows (or denies) a principal an operation on a resource. Resources are topics, groups, the cluster, and transactional IDs, matched by literal name or by prefix. A consumer in a group needs Read on the topic **and** on the group.
 
+![live-ops reads events only with Read on the topic and on its group. With the topic alone it is refused. The prefix analytics. covers analytics.daily and analytics.new, but not game.events.](../figures/l16-acl.svg)
+
+1. live-ops has Read on the topic and on its group, and its consumer works.
+2. With the topic alone, the consumer cannot join its group and is refused. The error names the group, not the topic.
+3. A prefix rule covers every topic whose name begins with it, also one that is created tomorrow.
+4. What no rule allows is refused.
+
 ### 3. Quotas: how much?
 
 Quotas limit a user's (or client ID's) produce and fetch bytes per second, and request time, per broker. The broker does not reject: it delays its responses until the client's rate fits, and well-behaved clients wait. A burst of about ten seconds' worth is allowed at the start. Because each broker enforces the quota on its own, a client that writes to partitions led by three brokers gets three times the quota.
+
+![One client writes to three brokers, and each allows 2 MB/s. Together the client gets 6 MB/s, three times the quota.](../figures/l16-quota.svg)
+
+1. Broker 0 allows 2 MB/s. When the client is faster, the broker answers later, and the client slows down.
+2. Broker 1 does the same with its own 2 MB/s. It does not know what the other brokers allow.
+3. The client writes to partitions on all three brokers and gets 6 MB/s in total.
 
 ## Quests
 

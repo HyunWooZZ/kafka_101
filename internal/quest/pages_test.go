@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -281,8 +282,9 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 		}
 		w("\n")
 	}
+	pictured := append(slices.Clone(q.Read), sectionsFor(guide, q.ID)...)
 	figures := false
-	for _, h := range q.Read {
+	for _, h := range pictured {
 		figures = figures || len(guideFigures(guide, h)) > 0
 	}
 	at := places(q, todos, q.ID)
@@ -340,7 +342,7 @@ func renderPage(root string, l *Level, q *Quest) (string, error) {
 	w("\n%s\n", pageSections[2])
 	if figures {
 		w("\n### Pictures\n")
-		for _, h := range q.Read {
+		for _, h := range pictured {
 			for i, f := range guideFigures(guide, h) {
 				if i == 0 {
 					w("\nFrom %s:\n", link(h))
@@ -452,6 +454,17 @@ func guideSection(guide, heading string) string {
 		}
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// sectionsFor returns the guide's headings followed by a comment that names
+// the quest: <!-- pictures for L18-2 -->. It is for a section with a picture
+// that a quest needs but does not list in its reading.
+func sectionsFor(guide, id string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`(?m)^### (.+)\n\n<!-- pictures for `+id+` -->$`).FindAllStringSubmatch(guide, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 // guideFigure is a picture in a guide and the numbered list that explains it.

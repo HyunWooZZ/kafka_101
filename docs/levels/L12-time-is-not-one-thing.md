@@ -24,6 +24,12 @@ Act 4 adds a Flink session cluster (`make flink`, started by quest when a level 
 
 **Event time** is when it happened (`event_time` in the record). **Processing time** is when an operator sees it (`PROCTIME()`). The **watermark** is Flink's running claim that no event older than it will come any more. Windows by event time close when the watermark passes their end.
 
+![A login at 12:04 reaches Flink at 12:06. By event time it belongs to the window until 12:05, by processing time it is counted in the next one. The watermark keeps the first window open until it has passed 12:05.](../figures/l12-clocks.svg)
+
+1. A login happens at 12:04. By event time it belongs to the first window.
+2. It reaches Flink at 12:06. By processing time it is counted in the second window, which is wrong for every question about when players log in.
+3. The watermark says up to where nothing older is expected. The first window closes only when the watermark has passed 12:05, and the late login is in it.
+
 ### 2. Watermarks are a promise about your data
 
 `WATERMARK FOR event_time AS event_time - INTERVAL '5' SECOND` says: events come at most five seconds out of order. Events later than that are dropped by windows. Too small a bound loses data; too large delays every result by that much.
@@ -40,6 +46,13 @@ For a window from 0 to 10 and a bound of 5 seconds:
 ### 3. Append-only and updating results
 
 A window aggregate with a watermark emits each window once, final: an **append-only** result that any sink takes. An aggregate without windows (`GROUP BY` over the whole stream) changes its results as events come: an **updating** result (a changelog of `+I`, `-U`, `+U`). Only sinks that understand updates can take it, such as `upsert-kafka`, which writes the latest row per primary key.
+
+![Three events. A window sends the result 3 once at its end. Without a window the count is corrected to 1, 2, and 3. An upsert sink ends with 3. An append-only sink keeps 1, 2, and 3 side by side.](../figures/l12-updating.svg)
+
+1. A window waits for its end and sends one result, which never changes.
+2. Without a window there is no end. Every event corrects the result: 1, no, 2, no, 3.
+3. An upsert sink replaces the row of the same key and ends with 3.
+4. An append-only sink cannot replace anything. It would keep 1, 2, and 3 as if they were three results, so Flink refuses to write there.
 
 ## Quests
 

@@ -32,6 +32,13 @@ partition = murmur2(key) mod number_of_partitions
 
 Records with the same key always go to the same partition, so **order is kept per key**. Records without a key are spread over partitions in batches (the sticky partitioner). Order is guaranteed **only inside one partition**.
 
+![Records with key p42 both go to partition 1, the logout after the login. The record with key p7 goes to partition 2. The record without a key goes to any partition.](../figures/l1-key-partition.svg)
+
+1. p42's login goes to partition 1, because that is what the formula gives for the key `p42`.
+2. p42's logout has the same key, so it goes to the same partition, behind the login. Their order is safe.
+3. p7 has another key and lands in partition 2. Nothing says whether p7's login or p42's logout is read first.
+4. A record without a key can land in any partition, so it has no order with anything.
+
 ### 3. KRaft: Kafka manages its own metadata
 
 Older Kafka needed a separate ZooKeeper cluster to store which brokers exist, which topics exist, and who leads each partition. Since Kafka 4.0 that is gone. A quorum of **controllers** keeps the metadata in a replicated log inside Kafka itself. In this lab, three pods are brokers (`studio-broker-0`, `-1`, `-2`) and one pod is a dedicated controller (`studio-controller-3`). Production clusters run three or five controllers so the quorum survives a controller failure.

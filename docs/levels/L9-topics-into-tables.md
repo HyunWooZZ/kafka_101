@@ -51,6 +51,13 @@ Each task writes Parquet files for the records it reads. A **coordinator** asks 
 
 A partition spec like `day(event_time)` is derived from a column. Writers do not fill a `dt` column, and queries filter on `event_time` and still skip whole days. Schema evolution adds columns by ID, so renames and new fields never rewrite data. But a **required** column cannot lose its values: a field can only go away if its column is optional.
 
+![New rows go into files by the day of their event_time. A query on the 25th opens only that day's file. In a table without partitions the same query opens every file.](../figures/l9-hidden-partition.svg)
+
+1. Writers only give `event_time`. The table works out the day and files each row under it.
+2. A query filters on `event_time`. The table knows that the files of the 24th cannot match, and nobody opens them.
+3. Only the files of the 25th are read, although the query never mentions a partition.
+4. Without partitioning, rows of all days share the files, and the same query may have to open all of them.
+
 ## Quests
 
 Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.

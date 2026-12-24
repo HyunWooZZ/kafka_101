@@ -36,9 +36,22 @@ Three connectors run on a Connect cluster next to the target:
 - **MirrorCheckpointConnector** translates consumer group offsets into `<source>.checkpoints.internal`, and optionally into the target's groups.
 - **MirrorHeartbeatConnector** emits heartbeats that prove the link works.
 
+![MirrorSource carries records, topic settings, and offset pairs. MirrorCheckpoint carries each group's place in DR's offsets. MirrorHeartbeat says that the link is alive. Without checkpoints the events are in DR but a group's place is not.](../figures/l19-connectors.svg)
+
+1. The source connector copies the records and the topics' settings, and notes which offsets belong together.
+2. The checkpoint connector uses these pairs to say where each consumer group is, in the other cluster's offsets.
+3. The heartbeat connector writes a sign of life. If it stops, the link is broken, even if no events are being sent.
+4. Without checkpoints every event is on the DR cluster, and still no group knows where to go on.
+
 ### 2. Names
 
 `DefaultReplicationPolicy` names the copy `studio.game.events`, so that two-way mirroring cannot loop and consumers can tell copies apart. `IdentityReplicationPolicy` keeps `game.events`, which is simpler for one-way DR.
+
+![With default names the copy is called studio.game.events and stays in DR. With the same name in both directions the copy in DR looks like an original, goes back to the studio, and every event is there twice.](../figures/l19-names.svg)
+
+1. The default name says where the topic comes from. The mirror in the other direction sees that this is the studio's own topic, and leaves it alone.
+2. With the same name on both sides, nothing tells the copy from DR's own events.
+3. The mirror in the other direction copies it back. The studio has every event twice, and the next round has begun.
 
 ### 3. Offsets are per cluster
 

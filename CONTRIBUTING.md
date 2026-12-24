@@ -100,12 +100,17 @@ go test ./internal/quest -run TestQuestPages -update
 
 `TestBriefsMatchFiles` checks that steps, `TODO`s, SLOs, and headings agree.
 
-**Pictures for order.** If the result depends on which of two or more actors is first (a race, a crash between two steps, a rebalance, async work), the guide section needs a picture. A hand-over where each step simply waits for the one before it does not. `docs/figures/*.go` draws them: one row per actor, time from left to right, numbered steps, red where it goes wrong.
+**Pictures.** `docs/figures/*.go` draws two kinds, with the same colors and numbers, and red where it goes wrong:
+
+- **Order** (`New`): if the result depends on which of two or more actors is first (a race, a crash between two steps, a rebalance, async work), the guide section needs a picture. One row per actor, time from left to right.
+- **Structure** (`NewMap`): if the point is what is where, or which way something goes (partitions, zones, schemas, files), a picture helps. One row per place or case.
+
+Settings, names, and lists are better as text or a table.
 
 ```bash
 go test ./docs/figures -update                          # draw the .svg files again
 ```
 
-Put the picture into the guide with an alternative text and a numbered list right below it, one item per number. The tests check that, that nothing overlaps or is cut off, and that a quest page shows the picture. Look at it in light and dark mode too. A picture shows the problem and the mechanism the section explains, never a quest's solution.
+Put the picture into the guide with an alternative text and a numbered list right below it, one item per number. The tests check that, that nothing overlaps or is cut off, and that a quest page shows the picture. A page shows the pictures of the sections in its `read` list; a section that no quest reads names one with `<!-- pictures for L18-2 -->` below its heading. Look at the picture in light and dark mode too, and draw it once with `GOARCH=amd64` (CI's architecture). A picture shows the problem and the mechanism the section explains, never a quest's solution.
 
 **Learner programs are Java** ([design, section 9](docs/design.md#9-learner-code-in-java-decided-2026-12)). Each program is a Gradle subproject at `levels/<level>/<program>/` with its own `build.gradle.kts`, found by `settings.gradle.kts`; shared code for programs is in `java/studio`. `./gradlew build` compiles every program and runs the studio tests. Producer programs read the game servers' events with `studio.GameServer.events()`. A variant under `solutions/<level>/<variant>/` mirrors the level's layout, for example `final/shipper/src/main/java/shipper/Shipper.java`.
