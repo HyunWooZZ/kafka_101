@@ -17,9 +17,12 @@
 #                                             workflow, not in the guides)
 #   workflow, .devcontainer/, LICENSE,
 #   contribution checks and their hooks,
-#   this script, its test, ci-plan.sh         nothing (the plan job runs this
-#                                             script on every pull request, and
-#                                             the test job runs its test)
+#   this script, its test, ci-plan.sh,        nothing (the plan job runs these
+#   ci-shards.*                               scripts on every pull request, and
+#                                             the test job runs their test)
+#   unit tests (*_test.go, src/test/),       nothing (the test job runs them;
+#   internal/quest/brief.go                   the brief is text, and its test
+#                                             renders every quest's)
 #   code one act owns: a path under an       the levels of act N (`act: N` in
 #   actN/ directory or a file named actN_*,  level.yaml). Shared code calls into
 #   Act 2's Java helpers, Act 3's lab        it only for that act's quests
@@ -79,6 +82,9 @@ classify() {
   local picked=() f l act
   while IFS= read -r f; do
     [ -n "$f" ] || continue
+    case "$f" in
+      *_test.go | */src/test/* | internal/quest/brief.go) continue ;;
+    esac
     act=$(act_of "$f")
     if [ -n "$act" ]; then
       for l in $(levels_of_act "$act"); do picked+=("$l"); done
@@ -95,7 +101,7 @@ classify() {
         ;;
       .github/workflows/conventions.yml | .github/pull_request_template.md | scripts/check-title.sh | scripts/hooks/*)
         ;;
-      scripts/ci-levels.sh | scripts/ci-levels_test.sh | scripts/ci-plan.sh)
+      scripts/ci-levels.sh | scripts/ci-levels_test.sh | scripts/ci-plan.sh | scripts/ci-shards.*)
         ;;
       *)
         echo "$f is shared: verifying every level" >&2

@@ -3,8 +3,10 @@
 # quest passes or fails as expected. Used by CI to prove a level is fair:
 # the starter code must fail, and the reference solution must pass.
 #
-#   scripts/verify-level.sh <level-dir-name>    e.g. L2-event-night
+#   scripts/verify-level.sh <level-dir-name> [quests]
+#                           e.g. L2-event-night, or L11-follow-the-database L11-3,L11-4
 #
+# With quests (comma-separated), only their expectations are played.
 # Expectations live in solutions/<level>/expect.txt, one per line:
 #   <variant> <quest-id> pass|fail
 # Variant "starter" is the code as shipped. Any other variant is a directory
@@ -14,6 +16,7 @@
 set -euo pipefail
 
 LEVEL="$1"
+QUESTS="${2:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LEVEL_DIR="$ROOT/levels/$LEVEL"
 SOL_DIR="$ROOT/solutions/$LEVEL"
@@ -25,13 +28,35 @@ fill_notes() {
   rm -f "$LEVEL_DIR/NOTES.md.bak"
 }
 
+# expectations prints the lines to play: all, or those of QUESTS.
+expectations() {
+  awk -v only="$QUESTS" '
+    BEGIN { n = split(only, q, ","); for (i = 1; i <= n; i++) pick[q[i]] = 1 }
+    /^[[:space:]]*(#|$)/ { next }
+    only == "" || ($2 in pick)' "$SOL_DIR/expect.txt"
+}
+
+# A level split into several CI jobs must not lose a quest between them.
+if grep -q "^$LEVEL " scripts/ci-shards.txt; then
+  for q in $(QUESTS="" expectations | awk '{print $2}' | sort -u); do
+    if ! awk -v l="$LEVEL" '$1 == l {print $2}' scripts/ci-shards.txt | tr ',' '\n' | grep -qxF "$q"; then
+      echo "::error::$q is in $LEVEL's expect.txt, but no job in scripts/ci-shards.txt plays it"
+      exit 1
+    fi
+  done
+fi
+want_runs=$(expectations | wc -l)
+if [[ $want_runs -eq 0 ]]; then
+  echo "::error::$LEVEL has no expectations for quests '$QUESTS'"
+  exit 1
+fi
+
 failures=0
 ran=0
 # The loop reads expectations on fd 3 and every command gets /dev/null as
 # stdin: a command that reads stdin (kubectl exec -i, for one) would
 # otherwise swallow the remaining expectations and end the loop early.
 while read -r variant quest want <&3; do
-  [[ -z "$variant" || "$variant" == \#* ]] && continue
   ran=$((ran + 1))
   git checkout -q -- "levels/$LEVEL"
   if [[ "$variant" != "starter" ]]; then
@@ -67,11 +92,10 @@ while read -r variant quest want <&3; do
     echo "::error::$variant / $quest: got $got, want $want"
     failures=$((failures + 1))
   fi
-done 3< "$SOL_DIR/expect.txt"
+done 3< <(expectations)
 
 git checkout -q -- "levels/$LEVEL"
-want_runs=$(grep -cvE '^\s*(#|$)' "$SOL_DIR/expect.txt")
-if [[ $ran != "$want_runs" ]]; then
+if [[ $ran -ne $want_runs ]]; then
   echo "::error::ran $ran of $want_runs expectations"
   exit 1
 fi

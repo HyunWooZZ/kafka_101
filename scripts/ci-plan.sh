@@ -4,6 +4,8 @@
 # changed files affects):
 #
 #   workflow_dispatch     the levels asked for
+#   schedule              every level: the weekly run finds what changed
+#                         outside the repository (images, Maven, GitHub)
 #   a push to a pull      only what changed since the previous push, if the
 #   request               run for that push passed. Every level the earlier
 #                         commits affected has passed on one of them since.
@@ -35,18 +37,34 @@ passed() {
   [ "${n:-0}" -gt 0 ]
 }
 
+# level_results turns one run's jobs (stdin, "<name>\t<conclusion>") into a
+# line per level with a result: "<level> <commit $1> <success|failure>".
+level_results() {
+  sed -nE 's/^verify \(([^ )]+)[^)]*\)\t(.*)$/\1 \2/p' | awk -v c="$1" '
+    !($1 in n) { order[++levels] = $1 }
+    { n[$1]++; if ($2 == "success") ok[$1]++; if ($2 == "failure") bad[$1]++ }
+    END {
+      for (i = 1; i <= levels; i++) {
+        l = order[i]
+        if (bad[l]) print l, c, "failure"
+        else if (ok[l] == n[l]) print l, c, "success"
+      }
+    }'
+}
+
 # results prints, for every level a levels run of this pull request
 # finished (passed or failed), the newest such result: "<level> <commit>
 # <success|failure>". It walks back from commit $1 through the commits since
-# the base $2 (event $3). Cancelled or skipped jobs are no result: the run
-# before decides for that level.
+# the base $2 (event $3). A level played in several jobs (ci-shards.txt)
+# failed if one of them did, and passed if all did. Cancelled or skipped jobs
+# are no result: the run before decides for that level.
 results() {
   local c id
   for c in $(git -C "$ROOT" rev-list "$2..$1"); do
     for id in $(gh run list -R "$REPO" --workflow levels.yml --commit "$c" --event "$3" \
       --json databaseId,status -q '.[] | select(.status == "completed") | .databaseId' 2>/dev/null); do
       gh run view -R "$REPO" "$id" --json jobs -q '.jobs[] | "\(.name)\t\(.conclusion)"' 2>/dev/null |
-        sed -nE 's/^verify \((.+)\)\t(success|failure)$/\1 '"$c"' \2/p'
+        level_results "$c"
     done
   done | awk '!seen[$1]++'
 }
@@ -75,7 +93,16 @@ ancestor() {
   git -C "$ROOT" merge-base --is-ancestor "$1" "$2" 2>/dev/null
 }
 
+# For scripts/ci-levels_test.sh.
+if [ "${1:-}" = "--level-results" ]; then
+  level_results "$2"
+  exit 0
+fi
+
 case "$EVENT" in
+  schedule)
+    echo "the weekly run: playing every level" >&2
+    exec "$levels" --list all ;;
   workflow_dispatch)
     exec "$levels" --list "$INPUT" ;;
   pull_request)
