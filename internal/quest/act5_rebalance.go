@@ -416,6 +416,10 @@ func (r *Runner) spreadOntoNewBroker(ctx context.Context, t TopicSpec) error {
 		return fmt.Errorf("move replicas onto broker %d: %w", newBroker, err)
 	}
 	return waitFor(ctx, 3*time.Minute, func() (bool, error) {
+		moving, err := adm.ListPartitionReassignments(ctx, topics.TopicsSet())
+		if err != nil || len(moving) > 0 {
+			return false, nil
+		}
 		share, err := r.replicaShare(ctx, newBroker)
 		return err == nil && share > 0, nil
 	})
