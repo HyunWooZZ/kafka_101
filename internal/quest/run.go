@@ -261,13 +261,20 @@ func (r *Runner) runProtocols(ctx context.Context, q *Quest, bin, runDir string)
 		if err != nil {
 			return false, nil, err
 		}
+		if sli == nil {
+			// The play never started (already reported): a table of zeros
+			// would look like a perfect result.
+			return false, nil, nil
+		}
 		passed = passed && ok
 		results[i] = sli
 		for k, v := range sli {
 			all[k+"@"+p] = v
 		}
 	}
-	r.printComparison(q, results)
+	if len(results) > 1 {
+		r.printComparison(q, results)
+	}
 	return passed, all, nil
 }
 
