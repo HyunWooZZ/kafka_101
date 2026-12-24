@@ -38,6 +38,11 @@ type Quest struct {
 	Title  string `yaml:"title"`
 	Goal   string `yaml:"goal"`
 	Points int    `yaml:"points"`
+	// Read lists the guide's headings to read before this quest, without the
+	// leading #s.
+	Read []string `yaml:"read"`
+	// Steps split a mission into parts a learner can finish one at a time.
+	Steps []Step `yaml:"steps"`
 	// Predict lists NOTES.md sections that must be written before a run.
 	Predict []string `yaml:"predict"`
 	// Answer lists NOTES.md sections that must be written to pass.
@@ -269,6 +274,18 @@ type TopicSpec struct {
 	ReplicationFactor int16             `yaml:"replication_factor"`
 	Configs           map[string]string `yaml:"configs"`
 }
+
+// Step is one part of a quest. Its code is marked TODO(<quest ID><step ID>),
+// like TODO(L3-2b), and its SLOs (names of the quest's SLIs) tell the learner
+// when it is done. SLOs no step names must hold in every step.
+type Step struct {
+	ID    string   `yaml:"id"`
+	Title string   `yaml:"title"`
+	SLOs  []string `yaml:"slos"`
+}
+
+// completedSLO is graded in every run, on top of the quest's own SLOs.
+var completedSLO = SLO{SLI: "completed", Op: ">=", Target: 1, Why: "exits without error within the time limit"}
 
 // SLO is one objective on one SLI measured by the referee.
 type SLO struct {

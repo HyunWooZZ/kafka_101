@@ -1,0 +1,211 @@
+package quest
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var guideHeading = regexp.MustCompile(`(?m)^#{2,3} (.+)$`)
+
+// TestBriefsMatchFiles checks what a brief points at: steps name real SLOs
+// and have a TODO in the starter, headings exist in the guide, and every TODO
+// in a level's files belongs to a quest (and step) that would show it.
+func TestBriefsMatchFiles(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels, err := LoadLevels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range levels {
+		todos, err := l.Todos(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide, err := os.ReadFile(filepath.Join(root, l.Guide))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var headings []string
+		for _, m := range guideHeading.FindAllStringSubmatch(string(guide), -1) {
+			headings = append(headings, m[1])
+		}
+		known := map[string]bool{}
+		for _, q := range l.Quests {
+			if len(q.Steps) == 0 {
+				known[q.ID] = true
+			}
+			for _, h := range q.Read {
+				if !slices.Contains(headings, h) {
+					t.Errorf("%s: read: %s has no heading %q", q.ID, l.Guide, h)
+				}
+			}
+			if len(q.Steps) > 0 && q.Type == "boss" {
+				t.Errorf("%s: boss fights have no steps: finding the cause is the exercise", q.ID)
+			}
+			claimed := map[string]bool{}
+			for _, s := range q.Steps {
+				tag := q.ID + s.ID
+				known[tag] = true
+				if s.Title == "" || len(s.SLOs) == 0 {
+					t.Errorf("%s: step %q needs a title and slos", q.ID, s.ID)
+				}
+				if !slices.ContainsFunc(todos, func(td Todo) bool { return td.Tag == tag }) {
+					t.Errorf("%s: no TODO(%s) in the level's files", q.ID, tag)
+				}
+				for _, sli := range s.SLOs {
+					if !slices.ContainsFunc(q.SLOs, func(o SLO) bool { return o.SLI == sli }) {
+						t.Errorf("%s: step %s names %s, which is not one of the quest's SLOs", q.ID, s.ID, sli)
+					}
+					if claimed[sli] {
+						t.Errorf("%s: two steps name %s", q.ID, sli)
+					}
+					claimed[sli] = true
+				}
+			}
+			if _, err := Brief(root, l, &q, &QuestRecord{}, true); err != nil {
+				t.Errorf("%s: %v", q.ID, err)
+			}
+		}
+		for _, td := range todos {
+			if !known[td.Tag] {
+				t.Errorf("%s:%d: TODO(%s) belongs to no quest or step", td.File, td.Line, td.Tag)
+			}
+		}
+	}
+}
+
+// stepLevel is a level with one two-step mission and one boss on disk.
+func stepLevel(t *testing.T) (string, *Level) {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "levels", "L9-x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("NOTES.md", "# L9\n\n## L9-1 Prediction\n\n> What will the lag do?\n")
+	write("App.java", "class App {\n  // TODO(L9-1a): fast\n  // TODO(L9-1b): once\n  // TODO(L9-1b): and again\n}\n")
+	return root, &Level{ID: "L9", Guide: "docs/levels/L9-x.md", Notes: "NOTES.md", SLA: "Never late.", dir: dir, Quests: []Quest{
+		{
+			ID: "L9-1", Type: "mission", Title: "Go", Goal: "Do it.", Points: 30, Predict: []string{"L9-1 Prediction"},
+			Read:  []string{"2. What read_committed readers see"},
+			Run:   &Run{Program: "./levels/L9-x/app", Events: 60000, Rate: 3000, DuplicateRatio: 0.02, Instances: 2, Topic: TopicSpec{Partitions: 6}},
+			Steps: []Step{{ID: "a", Title: "Keep up", SLOs: []string{"drain_seconds"}}, {ID: "b", Title: "Count once", SLOs: []string{"duplicate_effects"}}},
+			SLOs: []SLO{
+				{SLI: "missing_effects", Op: "<=", Unit: "events", Why: "count all"},
+				{SLI: "duplicate_effects", Op: "<=", Unit: "events", Why: "count once"},
+				{SLI: "drain_seconds", Op: "<=", Target: 15, Unit: "s", Why: "half of 30 s"},
+			},
+		},
+		{ID: "L9-2", Type: "boss", Title: "Storm", Goal: "Survive.", Points: 50, SLOs: []SLO{{SLI: "drain_seconds", Op: "<=", Target: 30, Unit: "s", Why: "the SLA allows 30 s"}}},
+	}}
+}
+
+func TestBrief(t *testing.T) {
+	root, l := stepLevel(t)
+	got, err := Brief(root, l, &l.Quests[0], &QuestRecord{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"60,000 events at 3,000/s · 2% delivered twice · 6 partitions · 2 instances",
+		"#2-what-read_committed-readers-see",
+		"⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n      What will the lag do?",
+		"a. Keep up\n      🎯 drain_seconds <= 15 s\n      ✏️  levels/L9-x/App.java:2\n",
+		"b. Count once\n      🎯 duplicate_effects <= 0 events\n      ✏️  levels/L9-x/App.java:3, 4\n",
+		"In every step\n      🎯 missing_effects",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("brief lacks %q:\n%s", want, got)
+		}
+	}
+	for _, hidden := range []string{"Never late.", "half of 30 s"} {
+		if strings.Contains(got, hidden) {
+			t.Errorf("brief shows %q without --full", hidden)
+		}
+	}
+	full, err := Brief(root, l, &l.Quests[0], &QuestRecord{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(full, "Never late.") || !strings.Contains(full, "half of 30 s") {
+		t.Errorf("--full lacks the SLA or a why:\n%s", full)
+	}
+}
+
+func TestAdvice(t *testing.T) {
+	root, l := stepLevel(t)
+	mission, boss := &l.Quests[0], &l.Quests[1]
+	cases := []struct {
+		name string
+		q    *Quest
+		sli  map[string]float64
+		want []string
+		not  []string
+	}{
+		{"nothing measured", mission, nil, nil, []string{"Steps"}},
+		{"one step done", mission, map[string]float64{"completed": 1, "missing_effects": 0, "duplicate_effects": 412, "drain_seconds": 9},
+			[]string{"✅ a.", "❌ b.", "duplicate_effects is 412 events, want <= 0 events", "App.java:3, 4"}, []string{"App.java:2"}},
+		{"a crash proves nothing", mission, map[string]float64{"completed": 0, "missing_effects": 60000, "duplicate_effects": 0, "drain_seconds": 60},
+			[]string{"❌ in every step: completed is 0", "❌ in every step: missing_effects is 60000", "❌ a.", "❔ b."}, []string{"✅"}},
+		{"a boss names the SLO, not the place", boss, map[string]float64{"completed": 1, "drain_seconds": 45},
+			[]string{"drain_seconds: the SLA allows 30 s"}, []string{"App.java"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Advice(root, l, c.q, c.sli)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("lacks %q:\n%s", w, got)
+				}
+			}
+			for _, w := range c.not {
+				if strings.Contains(got, w) {
+					t.Errorf("should not say %q:\n%s", w, got)
+				}
+			}
+		})
+	}
+}
+
+func TestCurrent(t *testing.T) {
+	_, l := stepLevel(t)
+	l.Quests = append(l.Quests, Quest{ID: "L9-3"})
+	levels := []*Level{l}
+	p, err := LoadProgress(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(id string) {
+		t.Helper()
+		_, q := Current(levels, p)
+		if (q == nil && id != "") || (q != nil && q.ID != id) {
+			t.Errorf("current quest is %v, want %q", q, id)
+		}
+	}
+	want("L9-1") // nothing played yet
+	if err := p.Log(Event{Kind: "check", Quest: "L9-2", Result: "fail"}); err != nil {
+		t.Fatal(err)
+	}
+	want("L9-2") // the last one played
+	p.Record("L9-2").Passed = true
+	want("L9-3") // the next one after it
+	p.Record("L9-3").Passed = true
+	want("L9-1") // what was skipped
+	p.Record("L9-1").Passed = true
+	want("")
+}
