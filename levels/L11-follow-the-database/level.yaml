@@ -14,6 +14,7 @@ sla: |
     payment was declined.
   - Change capture never endangers the database: replication slots keep at most 16 MB of
     WAL once the connector has caught up.
+  - A player's email address, phone number, or name never leaves the database in the clear.
 
 quests:
   - id: L11-1
@@ -169,3 +170,125 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L11-5 Quiz 1", "L11-5 Quiz 2", "L11-5 Quiz 3"]
+
+  - id: L11-6
+    type: mission
+    title: Nobody needs the phone number
+    points: 40
+    goal: |
+      Analytics gets the accounts table: country and plan per player, and how many people (not
+      accounts) play. The first version passed a privacy review because its table shows no email
+      address and no phone number. Make the promise true everywhere: neither may leave the
+      database in the clear, not in a topic, not in the table. The email column stays, holding a
+      pseudonym: two accounts with the same address get the same one, and nobody can work the
+      address out from a list of addresses. quest changes accounts, then searches every record and
+      every row for the real values.
+    read: ["5. Personal data: mask at the source"]
+    predict: ["L11-6 Prediction"]
+    steps:
+      - id: a
+        title: Nothing in the clear leaves the database
+        slos: [raw_pii_records, raw_pii_rows]
+      - id: b
+        title: Analytics can still count people
+        slos: [broken_pseudonyms, guessable_pseudonyms]
+    run:
+      kind: masking
+      connectors:
+        - levels/L11-follow-the-database/connect/accounts-source.yaml
+        - levels/L11-follow-the-database/connect/accounts-changelog.yaml
+      table: studio.accounts_changelog
+      players: 2000
+      changes: 2000
+      rate: 200
+      seed: 116
+      timeout: 120s
+      drain_timeout: 120s
+    slos:
+      - sli: raw_pii_records
+        op: "<="
+        target: 0
+        unit: records
+        why: Everyone with read access to the topic, and every later consumer, gets what the source wrote.
+      - sli: raw_pii_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Analysts query the table; its files are copied into backups and exports.
+      - sli: broken_pseudonyms
+        op: "<="
+        target: 0
+        unit: accounts
+        why: One address must be one pseudonym, or people cannot be counted.
+      - sli: guessable_pseudonyms
+        op: "<="
+        target: 0
+        unit: accounts
+        why: A plain hash of an address is found by hashing a list of addresses.
+      - sli: mismatched_keys
+        op: "<="
+        target: 0
+        unit: accounts
+        why: country, plan, and version must still equal the database.
+      - sli: freshness_seconds
+        op: "<="
+        target: 120
+        unit: s
+        why: The SLA promises the changelog within 2 minutes.
+
+  - id: L11-7
+    type: boss
+    title: The column nobody announced
+    points: 50
+    goal: |
+      Same connectors, on a busier day. While they run, the backend team releases a change that
+      adds a column to accounts, and does not tell you. The promise of L11-6 still holds: nothing
+      about a person leaves the database in the clear, and the changelog keeps up.
+    read: ["5. Personal data: mask at the source"]
+    predict: ["L11-7 Prediction"]
+    answer: ["L11-7 Retrospective"]
+    run:
+      kind: masking
+      connectors:
+        - levels/L11-follow-the-database/connect/accounts-source.yaml
+        - levels/L11-follow-the-database/connect/accounts-changelog.yaml
+      table: studio.accounts_changelog
+      players: 2000
+      changes: 5000
+      rate: 200
+      seed: 117
+      timeout: 120s
+      drain_timeout: 120s
+    chaos:
+      - {at: 8s, action: add_column}
+    slos:
+      - sli: raw_pii_records
+        op: "<="
+        target: 0
+        unit: records
+        why: A new column must not be published because nobody thought about it.
+      - sli: raw_pii_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: With schema evolution on, whatever the topic holds becomes a column.
+      - sli: broken_pseudonyms
+        op: "<="
+        target: 0
+        unit: accounts
+        why: Analytics still counts people.
+      - sli: guessable_pseudonyms
+        op: "<="
+        target: 0
+        unit: accounts
+        why: And still cannot look them up.
+      - sli: mismatched_keys
+        op: "<="
+        target: 0
+        unit: accounts
+        why: The release must not break the pipeline either.
+      - sli: freshness_seconds
+        op: "<="
+        target: 120
+        unit: s
+        why: The SLA promises the changelog within 2 minutes.

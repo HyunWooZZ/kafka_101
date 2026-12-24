@@ -171,7 +171,8 @@ type Run struct {
 	// order (source first). quest seeds Players rows into the players table,
 	// makes Changes changes at Rate, optionally writes NoiseMB to an
 	// uncaptured table, and measures the slots' WAL SlotSettle after Table
-	// matched the source.
+	// matched the source. Masking runs (Act 3) use the same fields: Players
+	// accounts with personal data, and Changes to them.
 	Connectors []string `yaml:"connectors"`
 	Players    int      `yaml:"players"`
 	Changes    int      `yaml:"changes"`
@@ -311,7 +312,8 @@ type ChaosStep struct {
 	// Action is one of kill_leader, kill_instance, start_instance,
 	// freeze_instance, thaw_instance, kill_brokers, freeze_brokers, thaw_brokers,
 	// add_partitions, kill_registry, schema_version, kill_connect,
-	// pause_connector, resume_connector, set_dials, kill_taskmanager.
+	// pause_connector, resume_connector, set_dials, kill_taskmanager,
+	// add_column (masking runs only).
 	Action string `yaml:"action"`
 	// Target is the instance number for *_instance actions.
 	Target int `yaml:"target"`

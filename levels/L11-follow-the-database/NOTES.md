@@ -38,3 +38,15 @@
 ## L11-5 Quiz 3
 
 > What does max_slot_wal_keep_size protect, and what does it cost you when it triggers?
+
+## L11-6 Prediction
+
+> The table shows empty emails and phone numbers, and the privacy review signed it off. Name every place between the database and the table that still holds a copy of a player's phone number, and who can read it.
+
+## L11-7 Prediction
+
+> Halfway through, the backend team adds a column to accounts and tells nobody. What does your source connector do with it, and where does it end up?
+
+## L11-7 Retrospective
+
+> Which list did you choose, what does it cost you when analytics asks for a new column, and how would you delete what had already leaked: from the topic, and from the Iceberg table and its old snapshots?

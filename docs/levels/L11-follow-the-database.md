@@ -1,7 +1,7 @@
 # L11 · Follow the Database
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines", then Debezium's [PostgreSQL connector overview](https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-overview)
-> 🎯 Quests: L11-1 🟢 · L11-2 🔵 · L11-3 🔵 · L11-4 💀 · L11-5 🧠
+> 🎯 Quests: L11-1 🟢 · L11-2 🔵 · L11-3 🔵 · L11-4 💀 · L11-5 🧠 · L11-6 🔵 · L11-7 💀
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -27,6 +27,29 @@ A Debezium record is an envelope: `before`, `after`, `source` (LSN, transaction,
 ### 4. The outbox
 
 Saving an order and publishing an event are two writes to two systems; no protocol makes them atomic. The **outbox pattern** writes the event into an `outbox` table in the same database transaction as the order. CDC publishes committed outbox rows, and Debezium's **outbox event router** sends each one to the topic its `aggregatetype` names, with its `payload` as the value.
+
+### 5. Personal data: mask at the source
+
+CDC copies a table, and copies are where personal data gets out: into a topic with its own readers and retention, into Parquet files and their old snapshots, into backups of both. Whatever a source connector writes in the clear is already out, however well the last step hides it.
+
+Every step of the pipeline could hide a column. The earlier it happens, the fewer copies exist:
+
+| Where | What still holds the real value |
+|---|---|
+| A PostgreSQL publication with a column list | the database only |
+| The source connector's column settings (Debezium) | the database and the connector's memory |
+| A transform in the sink | the topic, its replicas, every other consumer |
+| A masking view or policy in the query engine | the topic and the table's files |
+
+Debezium changes a captured column before it writes the record, for the snapshot and the stream, in `before` and `after`:
+
+- `column.include.list` / `column.exclude.list`: publish only these columns, or all but these (one or the other).
+- `column.mask.with.<n>.chars`: replace the value with `<n>` asterisks.
+- `column.mask.hash.v2.<algorithm>.with.salt.<salt>`: replace it with a salted hash.
+
+**Pseudonym or nothing?** A value nobody needs should not leave. A value that is only compared, joined, or counted can be a **pseudonym**: equal values get equal pseudonyms. A hash without a salt does not protect an email address or a phone number, because both can be listed: hash the list, compare, done. A salt stops that for as long as it stays secret. Pseudonyms are still personal data (whoever holds the salt can go back), so access rules still apply.
+
+`REPLICA IDENTITY FULL` makes PostgreSQL log the whole old row with every update and delete. Consumers get a complete `before`, and personal data gets a second way out.
 
 ## Quests
 
@@ -66,6 +89,27 @@ SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), c
 FROM pg_replication_slots;
 ```
 
+### 🔵 L11-6 Nobody needs the phone number
+
+See what another team sees when it reads the topic (Avro strings are plain UTF-8, so the console shows them):
+
+```bash
+kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic crm.public.accounts --from-beginning --max-messages 3
+```
+
+And what analytics asks of the table, once the email column holds pseudonyms:
+
+```sql
+-- make duckdb
+SELECT country, count(*) AS accounts, count(DISTINCT email) AS people
+FROM (SELECT * FROM lake.studio.accounts_changelog
+      QUALIFY row_number() OVER (PARTITION BY player_id ORDER BY __lsn DESC) = 1 AND __deleted = 'false')
+GROUP BY country;
+```
+
+A salt to use: `openssl rand -hex 16`.
+
 ## Inspect and change settings
 
 Debezium's side has state in two places, the connectors and PostgreSQL:
@@ -89,6 +133,9 @@ Change a connector by editing its file and applying it (`kubectl -n kafka apply 
 - **Other CDC routes:** Flink CDC reads the WAL directly into Flink jobs; managed services (Confluent's connectors, cloud DMS) run Debezium-like capture for you. The slot and WAL trade-offs are the same everywhere.
 - **Charge outside the transaction:** a call to another service can take seconds, and a transaction that waits for it holds a connection and its locks. Charge first, with an ID that makes a repeated charge harmless, then save the order and its event together.
 - **Cleaning the outbox:** the table grows with every event. Delete published rows on a schedule, or drop old partitions; the event router ignores deletes. Deleting a row in the transaction that inserts it also works, because CDC reads the WAL, but a new snapshot then has nothing to resend.
+- **Where to mask:** a publication with a column list (`CREATE PUBLICATION ... FOR TABLE accounts (player_id, country, plan)`, PostgreSQL 15+, with `publication.autocreate.mode: disabled`) keeps a value inside the database, but it cannot hash. Debezium's column settings can, and they cover the snapshot. Transforms in the sink are the last resort: use them for a second, stricter copy, not as the only protection.
+- **When somebody does need the real value** (support, fraud), encrypt the field instead of hashing it: client-side field-level encryption puts the key in a key management service, and access to the key is access to the value. Throwing one player's key away then deletes that player's data everywhere at once (crypto-shredding).
+- **Hash, tokenize, or encrypt?** A hash needs no lookup but its salt can never change without breaking joins. A token vault can revoke and rotate, and is one more service that must be up. Debezium's salt is part of a property name, which Kafka's config providers do not fill in, so restrict who can read connector configurations.
 - **Outbox alternatives:** "listen to yourself" (write the event first and build the order from it) and transactional producers with idempotent consumers. The outbox wins when the database is the source of truth.
 
 ## What changed since the book
@@ -100,5 +147,7 @@ The book's chapter 9 mentions CDC and Debezium briefly. Since then, PostgreSQL's
 - Debezium PostgreSQL connector: <https://debezium.io/documentation/reference/stable/connectors/postgresql.html>
 - New record state extraction: <https://debezium.io/documentation/reference/stable/transformations/event-flattening.html>
 - Outbox event router: <https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html>
+- Debezium's column settings (`column.*`): <https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-connector-properties>
+- PostgreSQL publications with column lists: <https://www.postgresql.org/docs/17/logical-replication-col-lists.html>
 - PostgreSQL replication slots: <https://www.postgresql.org/docs/17/logicaldecoding-explanation.html#LOGICALDECODING-REPLICATION-SLOTS>
 - `max_slot_wal_keep_size`: <https://www.postgresql.org/docs/17/runtime-config-replication.html#GUC-MAX-SLOT-WAL-KEEP-SIZE>

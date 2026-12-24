@@ -40,45 +40,69 @@ var cdcSchema = []string{
 
 var platforms = []string{"pc", "console", "mobile"}
 
-func (r *Runner) runCDC(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
-	run := q.Run
-	var files []connectorFile
-	for _, c := range run.Connectors {
-		f, err := r.parseConnector(filepath.Join(r.Root, c))
+// cdcRun is one attempt of a CDC quest, with its connectors running.
+type cdcRun struct {
+	conn  *pgx.Conn       // the source database; the caller closes it
+	cat   *rest.Catalog   // the lab's Iceberg catalog
+	files []connectorFile // the learner's connectors
+}
+
+// startCDC removes what earlier CDC attempts left (connectors, slots, topics
+// and their schemas, the table), has reset recreate the source tables, and
+// applies the run's connectors in order. ok is false when a file is wrong or
+// a connector does not start (already reported).
+func (r *Runner) startCDC(ctx context.Context, run *Run, reset func(*pgx.Conn) error) (c cdcRun, ok bool, err error) {
+	for _, p := range run.Connectors {
+		f, err := r.parseConnector(filepath.Join(r.Root, p))
 		if err != nil {
 			r.printf("❌ %v\n", err)
-			return false, nil, nil
+			return c, false, nil
 		}
-		files = append(files, f)
+		c.files = append(c.files, f)
 	}
-
 	r.printf("🧹 Removing connectors, replication slots, and table %s from earlier attempts\n", run.Table)
 	if err := r.removeAllConnectors(ctx); err != nil {
-		return false, nil, err
+		return c, false, err
 	}
-	conn, err := pgx.Connect(ctx, DSN)
-	if err != nil {
-		return false, nil, fmt.Errorf("connect to PostgreSQL: %w", err)
+	if c.conn, err = pgx.Connect(ctx, DSN); err != nil {
+		return c, false, fmt.Errorf("connect to PostgreSQL: %w", err)
 	}
-	defer conn.Close(context.WithoutCancel(ctx))
-	if err := resetCDCSource(ctx, conn, run); err != nil {
-		return false, nil, err
+	defer func() {
+		if !ok {
+			c.conn.Close(context.WithoutCancel(ctx))
+		}
+	}()
+	if err := dropSlotsAndPublications(ctx, c.conn); err != nil {
+		return c, false, err
 	}
-	if err := r.resetCDCTopics(ctx, files); err != nil {
-		return false, nil, err
+	if err := reset(c.conn); err != nil {
+		return c, false, err
 	}
-	cat, err := act3.Open(ctx)
-	if err != nil {
-		return false, nil, err
+	if err := r.resetCDCTopics(ctx, c.files); err != nil {
+		return c, false, err
 	}
-	if err := act3.ResetTable(ctx, cat, run.Table); err != nil {
-		return false, nil, err
+	if c.cat, err = act3.Open(ctx); err != nil {
+		return c, false, err
 	}
-	for i, f := range files {
+	if err := act3.ResetTable(ctx, c.cat, run.Table); err != nil {
+		return c, false, err
+	}
+	for i, f := range c.files {
 		if ok, err := r.applyConnector(ctx, filepath.Join(r.Root, run.Connectors[i]), f.Metadata.Name); !ok || err != nil {
-			return false, nil, err
+			return c, false, err
 		}
 	}
+	return c, true, nil
+}
+
+func (r *Runner) runCDC(ctx context.Context, q *Quest, runDir string) (bool, map[string]float64, error) {
+	run := q.Run
+	src, ok, err := r.startCDC(ctx, run, func(conn *pgx.Conn) error { return resetCDCSource(ctx, conn, run) })
+	if !ok || err != nil {
+		return false, nil, err
+	}
+	conn, cat := src.conn, src.cat
+	defer conn.Close(context.WithoutCancel(ctx))
 
 	runCtx, cancel := context.WithTimeout(ctx, run.Timeout.Duration)
 	defer cancel()
@@ -168,12 +192,8 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest, runDir string) (bool, map
 	return r.printSLOs(q, sli), sli, nil
 }
 
-// resetCDCSource drops the slots and publications earlier attempts left and
-// recreates the source tables with run.Players rows.
+// resetCDCSource recreates the source tables with run.Players rows.
 func resetCDCSource(ctx context.Context, conn *pgx.Conn, run *Run) error {
-	if err := dropSlotsAndPublications(ctx, conn); err != nil {
-		return err
-	}
 	for _, stmt := range cdcSchema {
 		if _, err := conn.Exec(ctx, stmt); err != nil {
 			return fmt.Errorf("%s: %w", stmt, err)
@@ -186,7 +206,9 @@ func resetCDCSource(ctx context.Context, conn *pgx.Conn, run *Run) error {
 }
 
 // resetCDCTopics deletes the topics of the sources' topic.prefix, so an
-// attempt never reads an earlier attempt's changes, and the sinks' groups.
+// attempt never reads an earlier attempt's changes, their schemas, so a
+// connector that publishes other columns than last time is not refused as
+// incompatible, and the sinks' groups.
 func (r *Runner) resetCDCTopics(ctx context.Context, files []connectorFile) error {
 	adm, done, err := r.Cluster.admin()
 	if err != nil {
@@ -207,6 +229,11 @@ func (r *Runner) resetCDCTopics(ctx context.Context, files []connectorFile) erro
 			if strings.HasPrefix(t, prefix+".") {
 				if _, err := adm.DeleteTopics(ctx, t); err != nil {
 					return err
+				}
+				for _, subject := range []string{t + "-key", t + "-value"} {
+					if err := resetSubject(ctx, subject); err != nil {
+						return err
+					}
 				}
 			}
 		}
