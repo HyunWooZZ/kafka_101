@@ -94,4 +94,6 @@ L3-7:
 
     Raising the interval stops the storm and also the detection: the hung instance would hold
     its partitions for as long as you allowed. Smaller polls or parallel checks keep both.
-    In production, alert on the rebalance rate of a group, not only on its lag.
+    The group only moves the partitions, though; the hung process stays hung. So in production,
+    give every call to another service a timeout as well, and alert on the rebalance rate of a
+    group, not only on its lag.

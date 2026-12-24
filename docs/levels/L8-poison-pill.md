@@ -59,6 +59,8 @@ Since Kafka 4.4 (KIP-1191) the broker can write a share group's rejected and exh
 
 A dead letter holds headers that say where the record was. The record itself is copied only if the group asks for it (`errors.deadletterqueue.copy.record.enable`).
 
+This works for share groups only. A consumer group, such as one that reads a retry topic, cannot reject a record, so its dead letters are still its own job.
+
 The broker also needs the feature `share.version` 2. A cluster created on 4.4 has it; one upgraded from an older version needs `kafka-features.sh upgrade --feature share.version=2`.
 
 ## Quests
@@ -81,7 +83,7 @@ What the group is set to, and what the broker wrote:
 ```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name live-ops-dlq-share --describe
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
-  --topic <your topic> --from-beginning --timeout-ms 5000 --property print.headers=true | head -c 2000
+  --topic <your topic> --from-beginning --timeout-ms 5000 --formatter-property print.headers=true | head -c 2000
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-features.sh --bootstrap-server localhost:9092 describe | grep share.version
 ```
 

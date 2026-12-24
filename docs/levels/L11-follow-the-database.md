@@ -36,7 +36,7 @@ Every step of the pipeline could hide a column. The earlier it happens, the fewe
 
 | Where | What still holds the real value |
 |---|---|
-| A PostgreSQL publication with a column list | the database only |
+| A PostgreSQL publication with a column list (not with `REPLICA IDENTITY FULL`) | the database only |
 | The source connector's column settings (Debezium) | the database and the connector's memory |
 | A transform in the sink | the topic, its replicas, every other consumer |
 | A masking view or policy in the query engine | the topic and the table's files |
@@ -49,7 +49,7 @@ Debezium changes a captured column before it writes the record, for the snapshot
 
 **Pseudonym or nothing?** A value nobody needs should not leave. A value that is only compared, joined, or counted can be a **pseudonym**: equal values get equal pseudonyms. A hash without a salt does not protect an email address or a phone number, because both can be listed: hash the list, compare, done. A salt stops that for as long as it stays secret. Pseudonyms are still personal data (whoever holds the salt can go back), so access rules still apply.
 
-`REPLICA IDENTITY FULL` makes PostgreSQL log the whole old row with every update and delete. Consumers get a complete `before`, and personal data gets a second way out.
+`REPLICA IDENTITY FULL` makes PostgreSQL log the whole old row with every update and delete. Consumers get a complete `before`, and personal data gets a second way out. It also rules out a publication with a column list: the list must cover the replica identity, so PostgreSQL would refuse every update and delete on the table, the backend's included.
 
 ## Quests
 
@@ -133,9 +133,10 @@ Change a connector by editing its file and applying it (`kubectl -n kafka apply 
 - **Other CDC routes:** Flink CDC reads the WAL directly into Flink jobs; managed services (Confluent's connectors, cloud DMS) run Debezium-like capture for you. The slot and WAL trade-offs are the same everywhere.
 - **Charge outside the transaction:** a call to another service can take seconds, and a transaction that waits for it holds a connection and its locks. Charge first, with an ID that makes a repeated charge harmless, then save the order and its event together.
 - **Cleaning the outbox:** the table grows with every event. Delete published rows on a schedule, or drop old partitions; the event router ignores deletes. Deleting a row in the transaction that inserts it also works, because CDC reads the WAL, but a new snapshot then has nothing to resend.
-- **Where to mask:** a publication with a column list (`CREATE PUBLICATION ... FOR TABLE accounts (player_id, country, plan)`, PostgreSQL 15+, with `publication.autocreate.mode: disabled`) keeps a value inside the database, but it cannot hash. Debezium's column settings can, and they cover the snapshot. Transforms in the sink are the last resort: use them for a second, stricter copy, not as the only protection.
+- **Where to mask:** a publication with a column list (`CREATE PUBLICATION ... FOR TABLE accounts (player_id, country, plan)`, PostgreSQL 15+, with `publication.autocreate.mode: disabled`) keeps a value inside the database, but it cannot hash, and the table needs `REPLICA IDENTITY DEFAULT` first: with `FULL`, PostgreSQL answers the backend's updates and deletes with an error. Debezium's column settings can, and they cover the snapshot. Transforms in the sink are the last resort: use them for a second, stricter copy, not as the only protection.
 - **When somebody does need the real value** (support, fraud), encrypt the field instead of hashing it: client-side field-level encryption puts the key in a key management service, and access to the key is access to the value. Throwing one player's key away then deletes that player's data everywhere at once (crypto-shredding).
-- **Hash, tokenize, or encrypt?** A hash needs no lookup but its salt can never change without breaking joins. A token vault can revoke and rotate, and is one more service that must be up. Debezium's salt is part of a property name, which Kafka's config providers do not fill in, so restrict who can read connector configurations.
+- **Hash, tokenize, or encrypt?** A hash needs no lookup but its salt can never change without breaking joins. A token vault can revoke and rotate, and is one more service that must be up. Debezium's salt is part of a property name, which Kafka's config providers do not fill in, and Kafka Connect logs it at every start (it hides only passwords). Restrict who can read connector configurations and the workers' logs.
+- **A heartbeat without a table:** `accounts-source.yaml` can keep its slot moving with `SELECT pg_logical_emit_message(false, 'heartbeat', now()::varchar)` (PostgreSQL 14+) as `heartbeat.action.query`. The message goes through the WAL like a row, but needs no table and no place in the publication, and `message.prefix.exclude.list: heartbeat` keeps it out of Kafka.
 - **Outbox alternatives:** "listen to yourself" (write the event first and build the order from it) and transactional producers with idempotent consumers. The outbox wins when the database is the source of truth.
 
 ## What changed since the book

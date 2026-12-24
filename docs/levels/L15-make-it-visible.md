@@ -52,7 +52,7 @@ A metric is a copy, and the copy can be old. When a broker stops answering, coll
 time() - sova_last_successful_collection_timestamp_seconds
 ```
 
-Every monitoring stack needs an answer to this question, whatever its collector is called.
+Every monitoring stack needs an answer to this question, whatever its collector is called. If you make a rule keep quiet while the numbers are old, add one that pages when they stay old, or a broken collector silences everything.
 
 ## Quests
 

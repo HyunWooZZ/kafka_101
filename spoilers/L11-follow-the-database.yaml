@@ -61,7 +61,7 @@ L11-5:
 L11-6:
   hints:
     - "Read the topic the way another team would: consume a few records of crm.public.accounts and look at before and after. Which connector wrote them, and which one hides the values?"
-    - "Ideas for the source. (1) Leave a column out: column.exclude.list, or column.include.list for the ones you want. (2) Replace it with a fixed string: column.mask.with.<n>.chars; safe, but every row looks alike. (3) Replace it with a salted hash: column.mask.hash.v2.<algorithm>.with.salt.<salt>; equal values stay equal. (4) Never send it out of PostgreSQL: a publication with a column list, created by hand. Which fits a value nobody needs, and which one fits a value people are counted by? https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-connector-properties"
+    - "Ideas for the source. (1) Leave a column out: column.exclude.list, or column.include.list for the ones you want. (2) Replace it with a fixed string: column.mask.with.<n>.chars; safe, but every row looks alike. (3) Replace it with a salted hash: column.mask.hash.v2.<algorithm>.with.salt.<salt>; equal values stay equal. (4) Never send it out of PostgreSQL: a publication with a column list. Not for this table: with its REPLICA IDENTITY FULL, PostgreSQL would refuse the backend's updates and deletes. Which fits a value nobody needs, and which one fits a value people are counted by? https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-connector-properties"
     - "Done when: the source drops phone and hashes email with a long random salt of your own (not the one in the documentation's example); column names are written schema.table.column (public.accounts.email); the sink no longer empties email, and country, plan, version, and player_id still arrive."
   review: |
     Masking in the sink protects one table. The topic had already kept every value, in `after`
@@ -73,7 +73,11 @@ L11-6:
     keeps equality, so joins and distinct counts work, but it is not anonymous: whoever knows
     the salt can hash a list of addresses, so under laws like the GDPR it is still personal
     data. The salt is a secret, and it sits in a property name, which Kafka's config providers
-    do not fill in: everyone who can read the connector's configuration can read it.
+    do not fill in: everyone who can read the connector's configuration, or the Connect worker's
+    log, can read it.
+
+    This source has a replication slot of its own, so L11-4's promise holds for it too: without a
+    heartbeat, it keeps WAL on the database's disk whenever accounts is quiet.
 
 L11-7:
   hints:
