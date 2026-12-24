@@ -1,0 +1,50 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L16-1:
+  review: |
+    SASL/SCRAM proves who a client is without sending the password, and the broker maps the
+    login to a principal (User:live-ops). Strimzi's User Operator creates the SCRAM
+    credentials, stores the password in a Secret, and writes the user's ACLs and quotas to the
+    cluster. The plain listener stays for the lab's own tools, as a super user.
+
+L16-2:
+  hints:
+    - "Run the checks and read the errors: GROUP_AUTHORIZATION_FAILED is not TOPIC_AUTHORIZATION_FAILED. Which resource types does a consumer group touch?"
+    - "ACLs name a resource type (topic, group, cluster, transactionalId), a name, and a pattern type: literal matches one name, prefix matches every name that starts with it."
+    - "Pseudocode: live-ops: + group live-ops Read. analytics: topic analytics. (prefix) Read, Write, Describe, Create + group analytics- (prefix) Read; no wildcards."
+  review: |
+    Least privilege in Kafka is topics and groups, by literal name or prefix, plus the few
+    cluster-level permissions some clients need (IdempotentWrite for older idempotent
+    producers, Create for auto-created topics). Prefixes that follow a naming convention
+    (team.*) keep the ACL list short while teams add topics.
+
+L16-3:
+  review: |
+    mTLS identifies services by certificate, which needs a PKI and certificate rotation. OAuth
+    2.0/OIDC (SASL/OAUTHBEARER) reuses the company's identity provider and short-lived tokens,
+    and Strimzi supports it with Keycloak authorization. SCRAM is simple and fine for a few
+    teams. Authorization can stay in Kafka ACLs or move to an external policy engine.
+
+L16-4:
+  hints:
+    - "Run the backfill by hand (guide) and watch how fast it writes. What limits one user's share of the brokers?"
+    - "Quotas limit a user's (or client's) bytes per second, per broker. The broker does not reject: it delays the client's responses until its rate fits. Strimzi sets them in the KafkaUser's spec.quotas."
+    - "Pseudocode: analytics: spec.quotas.producerByteRate = 2 MiB/s divided by the brokers its partitions lead on (3): 699050; consumerByteRate likewise for its reads."
+  review: |
+    Quotas are how a shared cluster stays fair: per-user (or per client-id) byte rates and
+    request-time percentages, enforced per broker by throttling, not by errors. A cluster-wide
+    budget is therefore the quota times the brokers a client's partitions lead on. Clients that
+    honor the throttle slow down smoothly; the Java clients do, and so should every client you
+    allow. Capacity planning then becomes the sum of the quotas you promised.
+
+L16-5:
+  review: |
+    1. Authentication proves who the client is (SCRAM, mTLS, OAuth); authorization decides what
+       that principal may do (ACLs). An authenticated client with no ACLs can do nothing once
+       an authorizer is on.
+    2. A quota throttles: the broker delays its response and asks the client to wait, so the
+       client's rate converges to the quota without errors or lost records.
+    3. Prefix ACLs on a naming convention (team.*), groups by team prefix, users per service,
+       and ACLs managed as code (KafkaUser resources) rather than by hand.

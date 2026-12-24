@@ -88,6 +88,7 @@ A level is done when CI proves it is fair: the starter code fails, wrong variant
 - `read` lists the guide headings a quest needs. The guide's Quests section keeps only commands, reading, and tables, under a heading with the quest's ID, which the brief links to.
 - `steps` split a mission whose parts can be finished one at a time. Each step names its own SLOs and marks its code `TODO(L3-2b)`. Use them only if a step's SLO can hold while the other steps are not done; otherwise a failed check points at the wrong step. Boss fights have none.
 - A `TODO` marks a place and asks a question. It does not repeat the task.
+- Hints and reviews go in `spoilers/<level>.yaml`, by quest ID; `level.yaml` rejects them. Changes there play no level.
 - Where many designs work, hints offer several with what each costs, and the last one says what must be true for any of them.
 
 `TestBriefsMatchFiles` checks that steps, `TODO`s, SLOs, and headings agree.

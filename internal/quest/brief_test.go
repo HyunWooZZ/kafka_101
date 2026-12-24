@@ -143,6 +143,27 @@ func TestBrief(t *testing.T) {
 			t.Errorf("brief shows %q without --full", hidden)
 		}
 	}
+	// The review and the run's other files.
+	l.Quests[1].Review = "Lag in time."
+	l.Quests[1].Run = &Run{SQL: "levels/L9-x/App.java", Users: []string{"levels/L9-x/old.yaml"}}
+	for passed, want := range map[bool]bool{false: false, true: true} {
+		b, err := Brief(root, l, &l.Quests[1], &QuestRecord{Passed: passed}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(b, "Lag in time.") != want {
+			t.Errorf("passed=%v: review shown is not %v:\n%s", passed, want, b)
+		}
+	}
+	step := l.Quests[0]
+	step.Run = &Run{Program: "levels/L9-x/App.java", Users: []string{"levels/L9-x/old.yaml"}}
+	b, err := Brief(root, l, &step, &QuestRecord{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b, "The run also uses\n   levels/L9-x/old.yaml\n") {
+		t.Errorf("brief lacks the run's other file:\n%s", b)
+	}
 	full, err := Brief(root, l, &l.Quests[0], &QuestRecord{}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +188,8 @@ func TestAdvice(t *testing.T) {
 			[]string{"✅ a.", "❌ b.", "duplicate_effects is 412 events, want <= 0 events", "App.java:3, 4"}, []string{"App.java:2"}},
 		{"a crash proves nothing", mission, map[string]float64{"completed": 0, "missing_effects": 60000, "duplicate_effects": 0, "drain_seconds": 60},
 			[]string{"❌ in every step: completed is 0", "❌ in every step: missing_effects is 60000", "❌ a.", "❔ b."}, []string{"✅"}},
+		{"a crash without steps", boss, map[string]float64{"completed": 0, "drain_seconds": 0},
+			[]string{"completed: the run did not finish cleanly"}, []string{"drain_seconds"}},
 		{"a boss names the SLO, not the place", boss, map[string]float64{"completed": 1, "drain_seconds": 45},
 			[]string{"drain_seconds: the SLA allows 30 s"}, []string{"App.java"}},
 	}

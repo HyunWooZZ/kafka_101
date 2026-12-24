@@ -198,6 +198,20 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		}
 	}
 
+	// What else the run takes, such as the file of an earlier quest.
+	var also []string
+	if q.Run != nil {
+		shown := b.String()
+		for _, f := range q.Run.learnerFiles() {
+			if !strings.Contains(shown, f) {
+				also = append(also, f)
+			}
+		}
+	}
+	if len(also) > 0 {
+		fmt.Fprintf(&b, "\n📎 The run also uses\n   %s\n", strings.Join(also, "\n   "))
+	}
+
 	if full && l.SLA != "" {
 		fmt.Fprintf(&b, "\n📜 SLA (the promise this level must keep)\n   %s\n", strings.ReplaceAll(strings.TrimSpace(l.SLA), "\n", "\n   "))
 	}
@@ -209,6 +223,9 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		for i := 0; i < rec.HintsUsed && i < len(q.Hints); i++ {
 			fmt.Fprintf(&b, "   %d. %s\n", i+1, strings.TrimSpace(q.Hints[i]))
 		}
+	}
+	if rec.Passed && q.Review != "" {
+		fmt.Fprintf(&b, "\n🔍 Review (you passed)\n   %s\n", strings.ReplaceAll(strings.TrimSpace(q.Review), "\n", "\n   "))
 	}
 	fmt.Fprintf(&b, "\n▶ quest check %s", q.ID)
 	if len(q.Hints) > rec.HintsUsed {
@@ -239,9 +256,13 @@ func Advice(root string, l *Level, q *Quest, sli map[string]float64) (string, er
 	}
 	var b strings.Builder
 	if len(q.Steps) == 0 {
-		if m := missed(q.SLOs); len(m) > 0 {
+		if m := missed(append([]SLO{completedSLO}, q.SLOs...)); len(m) > 0 {
 			b.WriteString("\n🎯 Missed\n")
 			for _, s := range m {
+				if s.SLI == completedSLO.SLI {
+					fmt.Fprintf(&b, "   %s: the run did not finish cleanly; the output above says where\n", s.SLI)
+					continue
+				}
 				fmt.Fprintf(&b, "   %s: %s\n", s.SLI, s.Why)
 			}
 		}

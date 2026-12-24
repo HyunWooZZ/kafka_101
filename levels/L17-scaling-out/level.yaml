@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L17
 act: 5
 title: Scaling Out
@@ -26,12 +24,6 @@ quests:
     read: ["The lab: Cruise Control", "1. Replicas stay where they are created"]
     predict: ["L17-1 Prediction"]
     answer: ["L17-1 Observation"]
-    review: |
-      A partition's replicas stay on the brokers they were created on. A new broker gets only
-      partitions created after it joins. Moving existing replicas is a reassignment: the new
-      replica copies the log, joins the ISR, and the old one is deleted. Cruise Control plans
-      reassignments from measured load and a list of goals, and Strimzi drives it through
-      KafkaRebalance resources: proposal, approval, execution.
 
   - id: L17-2
     type: mission
@@ -79,15 +71,6 @@ quests:
         target: 900
         unit: s
         why: The move must finish the same day, here within 15 minutes.
-    hints:
-      - "Describe a few topics after the run: which brokers hold replicas? Goals decide what Cruise Control optimizes, and leadership can only move between existing replicas."
-      - "KafkaRebalance has modes: full (rebalance everything), add-brokers (move replicas onto new brokers only), remove-brokers (move them off). https://strimzi.io/docs/operators/latest/deploying#con-optimization-proposals-modes-str"
-      - "Pseudocode: mode add-brokers, brokers [4], default goals (drop the custom goal list and skipHardGoalCheck)."
-    review: |
-      add-brokers moves only what the new broker needs, which is the least data movement. A full
-      rebalance would also shuffle replicas among the old brokers. Moving replicas copies whole
-      logs over the network. replicationThrottle and concurrentPartitionMovementsPerBroker bound
-      how much of the brokers' bandwidth the move may take while producers keep writing.
 
   - id: L17-3
     type: exploration
@@ -97,11 +80,6 @@ quests:
       Change a broker setting dynamically (kafka-configs.sh, commands in the guide), and find out
       which settings need a restart. Write the comparison in NOTES.md.
     answer: ["L17-3 Comparison"]
-    review: |
-      Many broker settings are dynamic, per broker or cluster-wide: log retention defaults,
-      thread pool sizes, replication throttles, listener certificates. Others (process roles,
-      listeners, log dirs, node ID) need a restart. Strimzi applies dynamic changes without
-      rolling the brokers, and rolls them for the rest.
 
   - id: L17-4
     type: boss
@@ -150,15 +128,6 @@ quests:
         target: 900
         unit: s
         why: The move must finish within 15 minutes.
-    hints:
-      - "Read the Kafka resource's status after the scale-down fails: Strimzi says why it kept the broker."
-      - "Strimzi refuses to scale down a broker that still has partition replicas. Cruise Control has a mode that moves every replica off the brokers you name."
-      - "Pseudocode: mode remove-brokers, brokers [4]."
-    review: |
-      Scaling in is a rebalance first and a scale-down second: empty the broker, then remove it.
-      Strimzi checks before it deletes a broker, because a broker removed with replicas takes
-      them with it, leaving under-replicated or offline partitions. remove-brokers also moves
-      leadership off the brokers first, so clients notice nothing.
 
   - id: L17-5
     type: quiz
@@ -166,12 +135,3 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L17-5 Quiz 1", "L17-5 Quiz 2", "L17-5 Quiz 3"]
-    review: |
-      1. New brokers get only new partitions; existing replicas stay until reassigned. Adding
-         partitions changes key-to-partition mapping instead (L4), which is a different tool.
-      2. Unthrottled, the copy competes with producers and followers for network and disk:
-         latency rises and ISRs can shrink. Too low a throttle and the move never finishes.
-         Throttle to the spare capacity, and watch under-replicated partitions.
-      3. Leadership drifts after restarts and moves; preferred leader election (automatic every
-         5 minutes with auto.leader.rebalance.enable, or kafka-leader-election.sh) moves it back to
-         the first replica, spreading the load.

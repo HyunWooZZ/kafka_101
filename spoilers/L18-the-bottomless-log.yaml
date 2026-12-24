@@ -1,0 +1,48 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L18-1:
+  review: |
+    A partition is a directory of segments: the active one takes writes, closed ones are
+    immutable. Retention deletes whole closed segments. Tiered storage (KIP-405) copies closed
+    segments to a remote store and then deletes them locally sooner than retention: the broker
+    keeps the tail, the object store keeps the history, and fetches of old offsets read remote.
+
+L18-2:
+  hints:
+    - "Run it and compare earliest and earliest-local offsets (guide). Which topic settings decide what stays local, and which decide what is kept at all?"
+    - "Only closed segments are copied to remote storage. A segment closes at segment.bytes (default 1 GiB) or segment.ms (default 7 days). remote.storage.enable turns tiering on; local.retention.ms and local.retention.bytes bound the local tail."
+    - "Pseudocode: remote.storage.enable true, local.retention.ms 10000, segment.ms 10000 (lab-sized; in production, hours and 1 GiB)."
+  review: |
+    retention.* says how long a record exists; local.retention.* says how long it stays on
+    the broker. Only closed segments move, so segment size and age set the granularity. Small
+    segments mean more objects and more metadata (and in production, more requests to pay
+    for), which is why real clusters use hours, not seconds.
+
+L18-3:
+  review: |
+    Tiered storage keeps Kafka's replication and local tail: low latency, cheaper history.
+    Diskless designs (KIP-1150, WarpStream, AutoMQ, Confluent Freight) write directly to object
+    storage: no cross-zone replication traffic and stateless brokers, at the cost of hundreds
+    of milliseconds of latency. Latency-sensitive topics stay classic or tiered.
+
+L18-4:
+  hints:
+    - "retention.ms is in milliseconds. What is 30 days?"
+    - "A broker that restarts finds its copied segments in the remote log metadata topic (__remote_log_metadata) and resumes; the new leader copies what the old one had not. Watch local_ratio after the crash: does settle time suffice?"
+    - "Pseudocode: retention.ms 2592000000, keep remote.storage.enable, local.retention.ms and segment.ms from L18-2."
+  review: |
+    Remote copies belong to the partition, not the broker: the leader copies, records the
+    segment in __remote_log_metadata, and only then deletes it locally. A crash before that
+    leaves the local copy, and the next leader copies it again. Retention then deletes from
+    remote storage, so the bill follows retention.ms, not the broker's disk.
+
+L18-5:
+  review: |
+    1. Only closed segments are copied; the active segment and the local retention window stay
+       on the broker. A consumer reading recent offsets never touches remote storage.
+    2. The first fetches of old data are slower (an object store read per chunk); brokers cache
+       chunks and indexes. Throughput for sequential replay stays high.
+    3. Tiered storage does not support compacted topics, and once enabled on a topic it is not
+       switched off casually; diskless topics change the latency trade-off instead.

@@ -1,0 +1,79 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L19-1:
+  review: |
+    MirrorMaker 2 is a set of Kafka Connect connectors: MirrorSourceConnector copies records
+    and topic configs, MirrorCheckpointConnector translates consumer group offsets, and
+    MirrorHeartbeatConnector proves the link is alive. By default copies are renamed with the
+    source alias (studio.game.events), so two-way mirroring cannot loop.
+
+L19-2:
+  hints:
+    - "Run it and read the list of the DR cluster's topics that quest prints. Who named that topic?"
+    - "MirrorMaker 2's replication.policy.class decides the copy's name: DefaultReplicationPolicy prefixes the source alias, IdentityReplicationPolicy keeps the name (fine for one-way mirroring)."
+    - "Pseudocode: replication.policy.class org.apache.kafka.connect.mirror.IdentityReplicationPolicy in the source and checkpoint connectors' config."
+  review: |
+    Identity naming makes failover transparent to clients, at the price of one-way mirroring
+    only (or careful filters): with two-way mirroring, a renaming policy is what stops records
+    from bouncing between clusters. Active-active setups keep the prefix and have consumers
+    subscribe to both topics.
+
+L19-3:
+  review: |
+    MirrorMaker 2 is asynchronous: RPO is seconds and offsets are translated. Byte-for-byte
+    replication (Confluent Cluster Linking, and Kafka's own KIP-1279 proposal) keeps offsets
+    identical. A cluster stretched over three zones or regions has RPO 0 but pays the latency
+    of acks=all across them. Active-active trades simplicity for availability.
+
+L19-4:
+  hints:
+    - "Describe the group live-ops on the DR cluster after a run (guide). Does it exist, and at which offsets?"
+    - "The checkpoint connector writes translated offsets to <source>.checkpoints.internal, and copies them into the target's consumer groups only with sync.group.offsets.enabled. It looks for new groups every refresh.groups.interval.seconds (default 10 minutes) and emits every 60 s."
+    - "Pseudocode: checkpoint connector: sync.group.offsets.enabled true, sync.group.offsets.interval.seconds 5, emit.checkpoints.interval.seconds 5, refresh.groups.interval.seconds 10."
+  review: |
+    Offsets differ between clusters, so MirrorMaker 2 records offset syncs (upstream to
+    downstream) and translates each group's committed offset. Translation is conservative: it
+    rounds back to the last sync, so a failover may reprocess a little but never skips. Consumers
+    must therefore be idempotent (Act 2), and the intervals bound how stale the offsets are.
+
+L19-5:
+  review: |
+    1. RPO is how much data you may lose (here, what MirrorMaker had not copied); RTO is how long
+       until service resumes (the failover decision, DNS or config changes, consumers moving).
+    2. Offsets are per cluster: the same record has different offsets after mirroring (gaps,
+       transaction markers, retention), so committed offsets must be translated.
+    3. Fail back: mirror DR to the studio cluster again (reverse direction), let it catch up, stop
+       producers, move consumers back the same way. Plan it before you need it.
+
+L19-6:
+  hints:
+    - "Two problems. Run it and read the topics quest lists for each region: how many copies of one event does a region hold, and where did they come from? Once that is fixed, a few extra copies can remain in the region that dropped off: what does a Connect task do when it restarts?"
+    - "MirrorMaker 2 prevents cycles by name: DefaultReplicationPolicy prefixes a copy with its source alias (studio.game.events), and a mirror never copies a topic that already carries its target's alias. IdentityReplicationPolicy keeps names, so nothing tells a copy from an original (https://kafka.apache.org/documentation/#georeplication-replication-policy). A restarted task resends what it copied since its last offset commit, unless the worker runs exactly-once source connectors (KIP-618: https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors)."
+    - "Pseudocode: in both resources, drop replication.policy.class (the default policy prefixes); target config: exactly.once.source.support enabled; source connector config: exactly.once.support required, and its consumer reading committed records only (consumer.isolation.level)."
+    - "Last resort, the contract. Done when: neither resource sets IdentityReplicationPolicy; studio-to-dr mirrors the studio's game.events into dr as studio.game.events, and dr-to-studio mirrors dr's game.events into the studio as dr.game.events; the aliases stay studio and dr; each topicsPattern matches the local game.events only; both target configs set exactly.once.source.support: enabled; both source connectors set exactly.once.support: required and consumer.isolation.level: read_committed."
+  review: |
+    Identity naming is for one-way mirroring. Both ways, every copy looks like an original and
+    crosses back, forever. The default policy names each copy after where it came from, so a
+    mirror can see a cycle and stop it, and a region's consumers read their own topic plus the
+    other region's prefixed copy (a pattern subscription). When the studio's region dropped off,
+    each side kept its own events, and MirrorMaker 2 caught up from its committed source offsets
+    when the region came back: a region's return is the failback, with nothing to move. Without
+    exactly-once, the mirror writing to the lost region restarted its task and copied again what
+    it had sent since its last commit; with it, records and source offsets commit in one
+    transaction, and consumers read committed records only.
+    The price: consumers read two topics, per-key order holds only within one region, and the
+    same entity updated in both regions needs a conflict rule (last writer wins, or one home
+    region per player).
+
+L19-7:
+  review: |
+    After a one-way failover the studio cluster's game.events is stale and the DR cluster's has
+    everything. Mirroring DR back with identity naming would append DR's whole topic to the stale
+    one, duplicating every event the studio already had, so the reverse mirror needs a clean
+    target (an emptied or new topic) or must start from the failover point. Then: let the
+    reverse mirror catch up, stop the producers in DR, wait for lag zero, move producers and
+    consumers back (with the reverse checkpoint connector translating offsets), stop the reverse
+    mirror, and restart the forward one. With active-active mirroring there is nothing to
+    reverse: clients simply move back.

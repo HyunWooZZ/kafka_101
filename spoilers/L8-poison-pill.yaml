@@ -1,0 +1,49 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L8-1:
+  review: |
+    A consumer that cannot get past a record either crashes or retries forever. Its partitions
+    move to another instance, which meets the same record at the same offset and does the same.
+    One poison record can take down every instance, one after another: a crash loop that no
+    restart fixes, because the problem is in the data.
+
+L8-2:
+  hints:
+    - "Sort what can go wrong with a record into two piles: errors that will be gone if you try again later, and errors that will be there forever. Which pile is each kind of poison in, and Fraud.TryAgainException?"
+    - "Error handling patterns for consumers, retry topics and DLQs: https://www.confluent.io/blog/error-handling-patterns-in-kafka/; KafkaProducer.send returns a Future: get() it before you commit."
+    - "Poison: produce the original bytes to the DLQ with the error in a header, and move on. Ideas for \"try again later\". (1) A retry topic: produce the record to game.events.retry with a not-before time; a second consumer waits until then and tries again. (2) A table in PostgreSQL: insert the record, and let a worker pick up what is due (SELECT ... FOR UPDATE SKIP LOCKED keeps instances apart). No second consumer, but the database carries the retries. (3) Keep the record in memory and read on: the committed offset cannot pass it, so what does max_partition_stall_seconds show, and what does a crash do? Ask of any design: where is the record while it waits, who tries again, when do you give up, and what must be stored before you commit the offset?"
+    - "Last resort: what must be true, whatever your design. A record that can never succeed (Decoder.PoisonException, or an impossible value such as a negative purchase amount) goes to -dlq with its original bytes and a header saying why, and does not count. A record that got Fraud.TryAgainException waits somewhere a crash cannot lose it, is tried again after its not-before time, and goes to the DLQ after a bounded number of attempts; meanwhile its partition keeps moving. Offsets are committed only after everything you parked is acknowledged. Java for it: send() returns a Future: call get() on it before commitSync. Headers are byte arrays: record.headers().add(key, value.getBytes(StandardCharsets.UTF_8)), and lastHeader(key) reads one back. A second consumer or worker needs its own thread (Thread.ofPlatform().start(...)), and a consumer its own KafkaConsumer, because a KafkaConsumer must not be shared between threads; call wakeup() on every consumer at shutdown."
+  review: |
+    Permanent errors (unparseable bytes, unknown schema, impossible values) go to a dead-letter
+    topic with the original bytes and the reason, and the partition moves on. Transient errors
+    get retried, but not in place: parking them in a retry topic keeps the partition flowing,
+    at the cost of order for that event. Writes to the DLQ and retry topic must be acknowledged
+    before the offset is committed, or a crash loses them. Classify errors by "will it work
+    later?", not by where they came from: a registry that is down is transient (L6), a schema
+    ID that does not exist is not.
+
+L8-3:
+  hints:
+    - "Twelve instances, six partitions: how many of them does each kind of group keep busy?"
+    - "KafkaShareConsumer with share.acknowledgement.mode=explicit, acknowledge(record, AcknowledgeType.ACCEPT / RELEASE / REJECT), commitSync: https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaShareConsumer.html and KIP-932: https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka"
+    - "Pseudocode: a KafkaShareConsumer on the same group name instead of a KafkaConsumer -> poll -> per record: poison -> REJECT (after writing the dead letter), TryAgainException -> RELEASE, or park it in the retry topic and ACCEPT (a released record comes back at once, and after 5 deliveries it is dropped: which one survives a 10-second outage?), else apply -> ACCEPT after the database commit -> commitSync."
+    - "Last resort, the contract and the Java you need. Done when: with -group-protocol share the program reads through a KafkaShareConsumer in the same group, and every record is acknowledged one by one before the next poll: ACCEPT after its database commit, REJECT for poison (after writing the dead letter), and for TryAgainException either RELEASE (enough for this quest, which has no such failures) or ACCEPT once the retry topic has the record (which also survives an outage); commitSync sends the acknowledgements. Java: set share.acknowledgement.mode=explicit, then consumer.acknowledge(record, AcknowledgeType.ACCEPT) and so on. The share consumer has no offsets to commit or seek, and no assignment."
+  review: |
+    A consumer group gives each partition to one member, so parallelism stops at the partition
+    count and order within a partition holds. A share group hands out records, not partitions:
+    more members than partitions all work, a record is acknowledged one by one, and a record that
+    keeps failing is dropped after the delivery-count limit. The price is order: two events of
+    one player can be processed at once, in either order. Use share groups for independent work
+    items (checks, notifications, enrichment), consumer groups when order or per-key state matters.
+
+L8-4:
+  review: |
+    1. When order or per-key state matters: L3's player status depends on the latest event, and
+       a share group may apply an older event last. Also when you need transactions (not yet
+       supported for share groups) or exactly-once processing between topics.
+    2. Retrying in place blocks every later record of the partition for the whole outage; a
+       retry topic keeps the partition moving but gives up order for the retried record.
+    3. A DLQ nobody reads is a slow data loss: it needs an owner, alerts on its growth, a way to
+       inspect records (original bytes plus error headers), and a replay path once the cause is fixed.

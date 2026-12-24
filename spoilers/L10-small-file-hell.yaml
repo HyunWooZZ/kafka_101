@@ -1,0 +1,53 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L10-1:
+  review: |
+    Every commit adds at least one data file per partition per task, one manifest, one manifest
+    list, and one metadata.json. A 10-second interval is 360 commits an hour; readers then open
+    hundreds of small Parquet files and manifests for a query that would need one. Freshness
+    and file count pull in opposite directions, and maintenance is how you get both.
+
+L10-2:
+  hints:
+    - "Iceberg's table API has an operation for each TODO: newRewrite() for replacing files, expireSnapshots(), rewriteManifests(). https://iceberg.apache.org/docs/latest/maintenance/ and https://iceberg.apache.org/javadoc/latest/org/apache/iceberg/RewriteFiles.html"
+    - "A rewrite and the sink's append can commit at the same time. Iceberg retries a commit that lost the race, but you must tell it which snapshot your rewrite was based on (validateFromSnapshot), so it can refuse if the files you read were changed."
+    - "The shape of a rewrite: rows = Files.readAll -> file = Files.writeOne -> table.newRewrite().validateFromSnapshot(base) + deleteFile(each old) + addFile(file) -> commit. Ideas for how to group them. (1) One commit per partition: a conflict costs one partition's work, but every commit is a snapshot. (2) One commit for all partitions: a single snapshot, but a conflict costs everything. Which partitions are worth touching at all? For the history: expireSnapshots().expireOlderThan(now).retainLast(n).commit(); the sink keeps its Kafka offsets in its own snapshots' summaries (kafka.connect.offsets...), so n must reach back to its newest one. For the manifests: rewriteManifests().clusterBy(file -> its partition).commit(); without clusterBy nothing is merged."
+    - "Last resort: what must be true, whatever your design. Every partition with two or more small files ends up with one file and the same rows; every rewrite is validated against the snapshot it read; about the 5 newest snapshots remain, and always the sink's newest one (summary() has a key starting with kafka.connect.offsets.; SnapshotUtil.currentAncestors walks the history); manifests are merged (rewriteManifests needs clusterBy); running the job twice changes nothing more. Java for it: Files.smallFilesByPartition returns a Map; loop over entrySet(), getKey() is the partition (pass getKey().get() to Files.writeOne) and getValue() the files. Iceberg's operations are builders: chain the calls, then commit(). files.forEach(rewrite::deleteFile) deletes each old file."
+  review: |
+    Compaction is a rewrite: new files with the same rows, committed as one snapshot that
+    removes the old files. Optimistic concurrency makes it safe next to a streaming writer: the
+    sink only appends, so the rewrite is re-applied on top of its commits; only a conflicting
+    change to the same files would make it fail. Expiry drops old snapshots (and the files only
+    they referenced); rewriting manifests merges the one-manifest-per-commit pile.
+
+L10-3:
+  review: |
+    Spark plans file groups by partition and size, rewrites groups in parallel, commits them in
+    batches (partial-progress), and retries conflicts per group. It needs a cluster and gigabytes
+    of memory, which is fine for terabytes and wasteful for the lab. Teams with large tables run
+    it on a schedule (or buy it: managed compaction in catalogs and table services).
+
+L10-4:
+  hints:
+    - "Look at which partitions your job compacts. Where do events from five days ago go?"
+    - "Every partition with two or more small files needs the same treatment, every run. Old partitions also get new small files as long as late events keep arriving."
+    - "Pseudocode: compact every group from Files.smallFilesByPartition, not just the newest; keep one commit per partition so a conflict costs one partition's work."
+  review: |
+    Late data breaks the assumption that only the newest partition changes. Maintenance must
+    look at every partition that received files since the last run. Production jobs find them
+    from the snapshots' added files instead of scanning everything, and sort or cluster the
+    rows they rewrite so queries can skip even inside a partition.
+
+L10-5:
+  review: |
+    1. Copy-on-write rewrites every data file that holds a deleted row: slow, expensive writes,
+       and readers read plain files. Merge-on-read writes small delete files: cheap writes, and
+       readers merge deletes at query time until compaction folds them in.
+    2. A deletion vector is one bitmap per data file (in a Puffin file) instead of many
+       position-delete files: readers load one compact structure per file, and writers replace
+       it instead of piling up deletes.
+    3. Expiry removes files that only expired snapshots referenced. Files a failed or abandoned
+       commit wrote were never in any snapshot, so nothing points to them: remove_orphan_files
+       finds them by listing storage and comparing with all metadata.

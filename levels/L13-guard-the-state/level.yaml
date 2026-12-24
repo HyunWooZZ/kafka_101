@@ -1,5 +1,3 @@
-# Spoilers: this file holds every hint and review of the level. `quest show`
-# prints the goal, the traffic, and the SLOs; `quest hint` opens one hint at a time.
 id: L13
 act: 4
 title: Guard the State
@@ -26,12 +24,6 @@ quests:
     read: ["1. Checkpoints"]
     predict: ["L13-1 Prediction"]
     answer: ["L13-1 Observation"]
-    review: |
-      A checkpoint is Flink's consistent snapshot of every operator's state and every source's
-      position, taken while the job runs; on a failure Flink restarts from the last one. A
-      savepoint is the same snapshot taken on purpose and owned by you: for upgrades, rescaling,
-      and moving a job. Exactly-once sinks commit their side effects only when a checkpoint
-      completes.
 
   - id: L13-2
     type: mission
@@ -72,15 +64,6 @@ quests:
         target: 90
         unit: s
         why: The SLA allows the table to be 90 s behind.
-    hints:
-      - "Look at the job in the web UI (http://localhost:30881): it runs, reads, and never writes a snapshot. When does Flink's Iceberg sink commit what it wrote?"
-      - "Iceberg's Flink sink commits on checkpoints, and checkpointing is off unless you turn it on. The counts also change with every event: an Iceberg v2 table can apply such updates as upserts if it knows the key. https://iceberg.apache.org/docs/latest/flink-writes/#upsert"
-      - "Pseudocode: SET 'execution.checkpointing.interval' = '<n>s' -> PRIMARY KEY (player_id) NOT ENFORCED in the table -> 'write.upsert.enabled' = 'true'."
-    review: |
-      Checkpoints are Flink's transaction boundary: the Iceberg sink writes data files as it goes
-      and commits them in one snapshot when a checkpoint completes, so readers see whole
-      checkpoints or nothing. An updating aggregate needs a sink that can replace rows: with a
-      primary key, Iceberg writes equality deletes for the old row and appends the new one.
 
   - id: L13-3
     type: exploration
@@ -91,12 +74,6 @@ quests:
       quest check L13-2, and compare in the web UI: busy and backpressured subtasks, idle source
       readers, checkpoint duration and size. Write what you see in NOTES.md.
     answer: ["L13-3 Comparison"]
-    review: |
-      A Kafka source reads each partition in exactly one subtask, so parallelism beyond the
-      partition count leaves readers idle, and fewer subtasks share partitions. Backpressure shows
-      the slowest operator: the fix is more parallelism there, less work per record (mini-batch,
-      fewer updates), or a faster sink. Checkpoint time grows with state size and backpressure,
-      because barriers queue behind the records.
 
   - id: L13-4
     type: boss
@@ -143,16 +120,6 @@ quests:
         target: 8
         unit: snapshots
         why: Every snapshot is metadata and small files that readers pay for (L10).
-    hints:
-      - "Count the snapshots after a run: each checkpoint that saw new data is one commit."
-      - "The checkpoint interval is the commit interval. Short keeps the table fresh and makes many small snapshots; long does the opposite. A crash restarts from the last completed checkpoint and replays from there, so exactly-once holds either way."
-      - "Pseudocode: pick an interval where (traffic time / interval) stays under the snapshot budget and interval plus a TaskManager restart stays under 90 s, for example 15 to 20 s."
-    review: |
-      After a crash Flink restores the last completed checkpoint: the Kafka offsets and the
-      counts go back together, records after it are read again, and the Iceberg commit for the
-      interrupted checkpoint never happened. That is exactly-once without deduplication. The
-      checkpoint interval trades freshness against snapshots and recovery work; L10's
-      maintenance job compacts whatever the interval leaves behind.
 
   - id: L13-5
     type: quiz
@@ -160,13 +127,3 @@ quests:
     points: 10
     goal: Answer the three quiz questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L13-5 Quiz 1", "L13-5 Quiz 2", "L13-5 Quiz 3"]
-    review: |
-      1. A checkpoint is triggered by Flink, owned by Flink, and may be in an incremental,
-         backend-specific format that is deleted when superseded. A savepoint is triggered by you,
-         kept until you delete it, and in a format meant for restoring changed or rescaled jobs.
-      2. The Kafka sink with exactly-once uses Kafka transactions: records are written during the
-         checkpoint and committed when it completes, so read_committed consumers see them only
-         then. Its delay is the checkpoint interval; transaction timeouts must exceed it.
-      3. Changing the query changes the operators and their state; SQL gives no stable operator
-         IDs, so the savepoint may not map. Options: start the new job from earliest (or a
-         timestamp) into a new table and switch readers, or keep queries compatible.
