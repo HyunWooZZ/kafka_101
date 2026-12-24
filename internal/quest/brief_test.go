@@ -176,6 +176,28 @@ func TestBrief(t *testing.T) {
 	}
 }
 
+func TestActs(t *testing.T) {
+	run, setUp := &Run{}, &Inspect{Kind: "fix_topic"}
+	notes := []string{"L9-1 Retrospective"}
+	for name, c := range map[string]struct {
+		q    Quest
+		code bool
+		want []act
+	}{
+		"quiz":                   {Quest{Type: "quiz", Answer: notes}, false, []act{actAnswer, actCheck, actCompare}},
+		"tutorial":               {Quest{Type: "tutorial", Predict: notes, Answer: notes}, false, []act{actRead, actPredict, actCommands, actWrite, actCheck}},
+		"mission in steps":       {Quest{Type: "mission", Run: run, Steps: []Step{{ID: "a"}}}, true, []act{actRead, actSteps, actCheck}},
+		"boss with notes":        {Quest{Type: "boss", Run: run, Answer: notes}, true, []act{actRead, actChange, actWrite, actCheck}},
+		"notes about the run":    {Quest{Type: "exploration", Run: run, Answer: notes}, true, []act{actRead, actChange, actCheck, actWrite, actAgain}},
+		"data first":             {Quest{Type: "mission", Inspect: setUp}, false, []act{actRead, actSetUp, actTask, actAgain}},
+		"data first, with notes": {Quest{Type: "mission", Inspect: setUp, Answer: notes}, false, []act{actRead, actSetUp, actTask, actWrite, actAgain}},
+	} {
+		if got := c.q.acts(c.code); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestAdvice(t *testing.T) {
 	root, l := stepLevel(t)
 	mission, boss := &l.Quests[0], &l.Quests[1]

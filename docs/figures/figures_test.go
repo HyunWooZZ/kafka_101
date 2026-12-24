@@ -113,4 +113,13 @@ func TestFiguresAreExplained(t *testing.T) {
 			t.Errorf("a guide uses %s, which nobody draws", name)
 		}
 	}
+	files, err := filepath.Glob("*.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if !drawn[strings.TrimSuffix(name, ".svg")] {
+			t.Errorf("nobody draws %s any more: delete it", name)
+		}
+	}
 }

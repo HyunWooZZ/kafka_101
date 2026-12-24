@@ -127,6 +127,34 @@ func TestQuestPages(t *testing.T) {
 	})
 }
 
+// TestNoLeftoverPages checks that every page in docs/quests is a quest's. It
+// asks the levels, not the subtests above, which may run for some quests only.
+func TestNoLeftoverPages(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels, err := LoadLevels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quests := map[string]bool{}
+	for _, l := range levels {
+		for _, q := range l.Quests {
+			quests[q.ID+".md"] = true
+		}
+	}
+	pages, err := os.ReadDir(filepath.Join(root, "docs", "quests"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pages {
+		if !quests[p.Name()] {
+			t.Errorf("docs/quests/%s belongs to no quest: delete it", p.Name())
+		}
+	}
+}
+
 // TestQuestShowFits checks that quest show has the page's order and stays
 // short enough to read without scrolling back.
 func TestQuestShowFits(t *testing.T) {

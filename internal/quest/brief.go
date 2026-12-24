@@ -195,7 +195,8 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		}
 	}
 
-	if facts := runFacts(q.Run); len(facts) > 0 {
+	facts := runFacts(q.Run)
+	if len(facts) > 0 {
 		if len(q.Chaos) > 0 {
 			facts = append(facts, "failures while it runs")
 		}
@@ -221,7 +222,7 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		more = append(more, "Why these targets? quest show "+q.ID+" --full")
 	}
 	if len(more) > 0 {
-		if q.Run == nil {
+		if len(facts) == 0 { // nothing separates this from the last step yet
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "💡 %s\n", strings.Join(more, " · "))
@@ -274,17 +275,19 @@ func (q *Quest) acts(code bool) []act {
 	case q.prepares():
 		out = append(out, actTask)
 	}
+	check := actCheck
+	if q.prepares() {
+		check = actAgain
+	}
 	switch {
-	case q.prepares():
-		return append(out, actAgain)
 	case len(q.Answer) == 0:
-		return append(out, actCheck)
+		return append(out, check)
 	case q.Type == "exploration" && q.Run != nil:
 		// These notes compare what the run measured. Other notes can be
 		// written before the check, which saves a second run.
-		return append(out, actCheck, actWrite, actAgain)
+		return append(out, check, actWrite, actAgain)
 	}
-	return append(out, actWrite, actCheck)
+	return append(out, actWrite, check)
 }
 
 // alsoUsed adds what else the run takes, such as the file of an earlier quest.
