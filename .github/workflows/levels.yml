@@ -170,7 +170,7 @@ jobs:
             --bootstrap-server localhost:9092 --create --topic perf --partitions 6 --replication-factor 3
           kubectl -n kafka exec studio-broker-0 -- bin/kafka-producer-perf-test.sh \
             --topic perf --num-records 20000 --record-size 1024 --throughput -1 \
-            --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=5 compression.type=lz4
+            --bootstrap-server localhost:9092 --command-property acks=all linger.ms=5 compression.type=lz4
 
       - name: Smoke-test guide commands (L4-5)
         if: matrix.level == 'L4-the-payment-topic'
