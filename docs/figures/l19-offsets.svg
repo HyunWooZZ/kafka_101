@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 246" width="800" height="246" role="img" aria-label="MirrorMaker 2 translates a group&#39;s offset back to the last known pair of offsets, so the group repeats a few events after a failover and skips none">
+<title>MirrorMaker 2 translates a group&#39;s offset back to the last known pair of offsets, so the group repeats a few events after a failover and skips none</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line{fill:none;stroke-width:2}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l19-offsets-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l19-offsets-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l19-offsets-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l19-offsets-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l19-offsets-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="245" rx="8"/>
+<line class="lane" x1="150" y1="49" x2="780" y2="49"/>
+<line class="lane" x1="150" y1="123" x2="780" y2="123"/>
+<line class="lane" x1="150" y1="197" x2="780" y2="197"/>
+<text class="name" x="16" y="46" text-anchor="start">studio</text>
+<text class="small" x="16" y="63" text-anchor="start">offsets</text>
+<text class="name" x="16" y="128" text-anchor="start">offset syncs</text>
+<text class="name" x="16" y="194" text-anchor="start">DR cluster</text>
+<text class="small" x="16" y="211" text-anchor="start">offsets</text>
+<rect class="cell green" x="150" y="36" width="35.5" height="26"/>
+<text class="label" x="167.8" y="54" text-anchor="middle">100</text>
+<rect class="cell blue" x="185.5" y="36" width="35.5" height="26"/>
+<text class="label" x="203.3" y="54" text-anchor="middle">101</text>
+<rect class="cell blue" x="221" y="36" width="35.5" height="26"/>
+<text class="label" x="238.8" y="54" text-anchor="middle">102</text>
+<rect class="cell blue" x="256.6" y="36" width="35.5" height="26"/>
+<text class="label" x="274.3" y="54" text-anchor="middle">103</text>
+<rect class="cell gray" x="292.1" y="36" width="35.5" height="26"/>
+<text class="label" x="309.8" y="54" text-anchor="middle">104</text>
+<rect class="cell green" x="150" y="184" width="34" height="26"/>
+<text class="label" x="167" y="202" text-anchor="middle">40</text>
+<rect class="cell blue" x="184" y="184" width="34" height="26"/>
+<text class="label" x="201" y="202" text-anchor="middle">41</text>
+<rect class="cell blue" x="218" y="184" width="34" height="26"/>
+<text class="label" x="235" y="202" text-anchor="middle">42</text>
+<rect class="cell blue" x="252" y="184" width="34" height="26"/>
+<text class="label" x="269" y="202" text-anchor="middle">43</text>
+<rect class="cell gray" x="286" y="184" width="34" height="26"/>
+<text class="label" x="303" y="202" text-anchor="middle">44</text>
+<circle class="mark green" cx="168.9" cy="123" r="11"/><text class="num" x="168.9" y="127.5" text-anchor="middle">1</text>
+<text class="label" x="189.4" y="104" text-anchor="start">studio 100 is DR 40</text>
+<circle class="mark blue" cx="376.8" cy="49" r="11"/><text class="num" x="376.8" y="53.5" text-anchor="middle">2</text>
+<text class="label" x="365.8" y="30" text-anchor="start">live-ops commits 104</text>
+<path class="line blue" d="M389.4 64L427.2 108" marker-end="url(#l19-offsets-blue)"/>
+<circle class="mark gray" cx="439.8" cy="123" r="11"/><text class="num" x="439.8" y="127.5" text-anchor="middle">3</text>
+<text class="label" x="454" y="104" text-anchor="start">last pair before 104: 100 is 40</text>
+<circle class="mark red" cx="628.8" cy="49" r="11"/><text class="num" x="628.8" y="53.5" text-anchor="middle">4</text>
+<text class="label" x="617.8" y="30" text-anchor="start">region is lost</text>
+<path class="line orange" d="M452.4 138L540.6 182" marker-end="url(#l19-offsets-orange)"/>
+<circle class="mark orange" cx="553.2" cy="197" r="11"/><text class="num" x="553.2" y="201.5" text-anchor="middle">5</text>
+<text class="label" x="553.2" y="226" text-anchor="middle">starts at 41</text>
+<circle class="mark red" cx="679.2" cy="197" r="11"/><text class="num" x="679.2" y="201.5" text-anchor="middle">6</text>
+<text class="label" x="679.2" y="178" text-anchor="middle">41 to 43 again</text>
+</svg>

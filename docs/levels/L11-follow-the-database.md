@@ -1,8 +1,8 @@
 # L11 · Follow the Database
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines", then Debezium's [PostgreSQL connector overview](https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-overview)
-> 🎯 Quests: L11-1 🟢 · L11-2 🔵 · L11-3 🔵 · L11-4 💀 · L11-5 🧠 · L11-6 🔵 · L11-7 💀
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L11-1](../quests/L11-1.md) 🟢 · [L11-2](../quests/L11-2.md) 🔵 · [L11-3](../quests/L11-3.md) 🔵 · [L11-4](../quests/L11-4.md) 💀 · [L11-5](../quests/L11-5.md) 🧠 · [L11-6](../quests/L11-6.md) 🔵 · [L11-7](../quests/L11-7.md) 💀
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -16,9 +16,26 @@ Both problems have the same answer: read the database's own change log. **Change
 
 PostgreSQL writes every change to its write-ahead log (WAL). With `wal_level=logical` (set in the lab), a **logical decoding** plugin (`pgoutput`, built in) turns WAL into row changes. A **publication** says which tables a consumer receives; a **replication slot** remembers how far that consumer has confirmed, and PostgreSQL keeps all WAL after that point until it does.
 
+![Timeline: the database writes WAL all the time. While the connector is paused, the slot stays where it is and the WAL on disk grows. When the connector catches up and confirms, the slot moves and the WAL is freed.](../figures/l11-slot.svg)
+
+1. The connector reads changes and confirms how far it got. The slot remembers that position.
+2. The connector is paused. It confirms nothing, so the slot stays.
+3. The database goes on writing and may not delete anything after the slot's position: the disk fills up.
+4. The connector is back, reads everything it missed, and confirms.
+5. The slot moves, and PostgreSQL can free the old WAL.
+
 ### 2. Snapshot, then stream
 
 A new connector first snapshots the table (records with `op: r`) at a consistent LSN, then streams changes from the slot from exactly that LSN (`c`, `u`, `d`). A delete is followed by a **tombstone** (a record with a null value) so that log compaction can forget the key.
+
+![Two timelines. A row changes at LSN 105 while the connector copies the table as of 100. Streaming from 120, after the copy, misses the change. Streaming from 100, the copy's own position, gets it.](../figures/l11-snapshot.svg)
+
+1. The connector starts to copy the table as it was at LSN 100. That takes a while.
+2. Player p7 changes at 105. The copy shows the table as of 100, so it does not have this change.
+3. If streaming started where the log is after the copy, at 120, the change at 105 would be in neither part.
+4. Instead, the slot keeps the log from 100 on, the position of the copy.
+5. p7 changes at 105, as before.
+6. Streaming starts at 100 and gets the change.
 
 ### 3. From envelopes to rows
 
@@ -27,6 +44,14 @@ A Debezium record is an envelope: `before`, `after`, `source` (LSN, transaction,
 ### 4. The outbox
 
 Saving an order and publishing an event are two writes to two systems; no protocol makes them atomic. The **outbox pattern** writes the event into an `outbox` table in the same database transaction as the order. CDC publishes committed outbox rows, and Debezium's **outbox event router** sends each one to the topic its `aggregatetype` names, with its `payload` as the value.
+
+![Two timelines. With two separate writes the service saves the order and crashes before it sends the event, which is lost. With an outbox the order and the event are saved in one transaction, and CDC delivers the event after the crash.](../figures/l11-outbox.svg)
+
+1. The service saves the order in the database.
+2. It crashes before it sends the event. The order exists, and Kafka never hears of it.
+3. With an outbox, one database transaction saves the order and the event: both or neither.
+4. The service may crash now. CDC reads the committed outbox row from the log.
+5. The event reaches the topic.
 
 ### 5. Personal data: mask at the source
 
@@ -53,16 +78,29 @@ Debezium changes a captured column before it writes the record, for the snapshot
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L11-1 Snapshot, then stream
 
-Run `quest check L11-2` once (it creates the `players` table and starts your connectors), then watch the topic and change a row yourself:
+Run `quest check L11-2` once (it creates the `players` table and starts your connectors), then watch the topic in one terminal:
+
+```bash
+# Every new change from now on, with its key; Ctrl-C ends it
+kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic cdc.public.players --formatter-property print.key=true
+```
+
+and change two rows in another:
 
 ```bash
 kubectl -n kafka exec -it deploy/postgres -- psql -U studio -d studio \
   -c "UPDATE players SET coins = coins + 1 WHERE player_id = 'p1'" \
   -c "DELETE FROM players WHERE player_id = 'p2'"
+```
+
+The snapshot's records are at the start of the topic:
+
+```bash
 kubectl -n kafka exec studio-broker-0 -- bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic cdc.public.players --from-beginning --max-messages 5
 ```

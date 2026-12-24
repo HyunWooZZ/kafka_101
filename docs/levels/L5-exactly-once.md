@@ -1,8 +1,8 @@
 # L5 · Exactly Once
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 8 "Exactly-Once Semantics"
-> 🎯 Quests: L5-1 🟢 · L5-2 🔵 · L5-3 💀 · L5-4 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L5-1](../quests/L5-1.md) 🟢 · [L5-2](../quests/L5-2.md) 🔵 · [L5-3](../quests/L5-3.md) 💀 · [L5-4](../quests/L5-4.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -24,13 +24,40 @@ begin transaction
 commit transaction   → all of it becomes visible at once, or none of it
 ```
 
+![Two timelines. With two separate steps a crash after the write and before the offset commit puts purchase p1 in the output twice. With one transaction the first p1 is aborted and p1 counts once.](../figures/l5-crash-window.svg)
+
+1. Processor A writes purchase p1 to the output.
+2. It crashes before it commits the input offset, which still points before p1.
+3. Processor B takes over and reads p1 again.
+4. It writes p1 again: two purchases.
+5. With a transaction, A writes p1, but the transaction is still open when it crashes.
+6. The broker aborts it, so this p1 never counts.
+7. B reads p1 again.
+8. It writes p1 and commits the output and the offset together: one purchase.
+
 ### 2. What read_committed readers see
 
 Records of a transaction are written to the log right away, followed later by a **commit** or **abort marker**. `read_committed` consumers read only up to the **last stable offset** and skip aborted records. A crashed transaction is aborted, so its records never count.
 
+![The output topic holds p1, p2, commit, p3, abort, p3, commit, and the open p4 and p5. A read_uncommitted reader counts p3 twice and p4, p5 too early. A read_committed reader skips the aborted p3 and stops before p4.](../figures/l5-read-committed.svg)
+
+1. A `read_uncommitted` reader takes every record, whatever becomes of its transaction.
+2. It counts p3 twice, once from the aborted transaction, and p4 and p5 before anybody knows whether they will stay.
+3. A `read_committed` reader takes p1 and p2, skips the aborted p3, and takes the committed one.
+4. It stops before p4: this is the last stable offset. It goes on when that transaction ends.
+
 ### 3. Zombies and fencing
 
 An instance can stall instead of dying: a long GC pause, a frozen VM. The group gives its partitions to someone else, and then the stalled instance wakes up mid-transaction, believing it still owns them. The broker must reject it. Since [KIP-447](https://cwiki.apache.org/confluence/display/KAFKA/KIP-447%3A+Producer+scalability+for+exactly+once+semantics), the transactional offset commit carries the consumer group's **generation**; a zombie's generation is stale, its commit fails, and its transaction is aborted.
+
+![Timeline: instance A writes p1 in an open transaction and freezes. The group moves its partitions to B with generation 6, B writes p1 and commits. A wakes up and commits with generation 5, and the coordinator refuses.](../figures/l5-zombie.svg)
+
+1. Instance A, a member in generation 5, writes p1 in a transaction and freezes before it commits.
+2. The group hears nothing from A, removes it, and gives its partitions to B. The generation is now 6.
+3. B starts at the committed offset and reads p1 again.
+4. B writes p1 and commits.
+5. A wakes up. It does not know that time has passed, and tries to commit its offsets and its transaction.
+6. The coordinator refuses: generation 5 is over. A's transaction is aborted, and p1 counts once.
 
 ### 4. A crashed transaction blocks until someone ends it
 
@@ -39,13 +66,21 @@ When an instance crashes mid-transaction, its transaction stays open on the brok
 - **The same transactional ID registers again.** `initTransactions()` does this at startup and aborts the previous incarnation's open transaction at once. (Some clients in other languages register lazily on the first produce, which never comes if the instance is still waiting for its offsets.)
 - **The transaction times out** (`transaction.timeout.ms`, 60 s by default), plus up to 10 s until the coordinator's cleanup runs.
 
+![Timeline: instance A crashes and its transaction stays open. The read_committed reader and the next owner B both wait, until the same transactional ID starts again and the transaction is aborted.](../figures/l5-open-transaction.svg)
+
+1. Instance A begins a transaction and crashes. The broker does not know that A is gone, so the transaction stays open.
+2. Readers of the output stop at the open transaction.
+3. Instance B takes over A's partitions, and waits for their offsets, which are part of the same transaction.
+4. A starts again with the same transactional ID. (Without this, everybody waits for the timeout.)
+5. The broker aborts the old transaction, and B and the readers go on.
+
 ### 5. Where exactly-once stops
 
 Transactions cover Kafka to Kafka. A side effect outside Kafka, such as a database row, an HTTP call, or an email, is not part of the transaction. For those you are back to L3: idempotent writes or storing offsets with the results.
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L5-1 Committed and uncommitted
 

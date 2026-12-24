@@ -1,8 +1,8 @@
 # L19 · The Region Is Gone
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 10, "Cross-Cluster Data Mirroring", then Strimzi's [MirrorMaker 2](https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str)
-> 🎯 Quests: L19-1 🟢 · L19-2 🔵 · L19-3 🗺️ · L19-4 💀 · L19-5 🧠 · L19-6 💀 · L19-7 🗺️
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L19-1](../quests/L19-1.md) 🟢 · [L19-2](../quests/L19-2.md) 🔵 · [L19-3](../quests/L19-3.md) 🗺️ · [L19-4](../quests/L19-4.md) 💀 · [L19-5](../quests/L19-5.md) 🧠 · [L19-6](../quests/L19-6.md) 💀 · [L19-7](../quests/L19-7.md) 🗺️
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -44,9 +44,18 @@ Three connectors run on a Connect cluster next to the target:
 
 The same record can have a different offset on each cluster, because of retention, transaction markers, or mirroring starting late. Committed offsets must be translated, and translation rounds back to the last sync: a failover may reprocess, but never skips.
 
+![Studio offsets 100 to 104 are DR offsets 40 to 44, but MirrorMaker 2 recorded only the pair 100 and 40. The group committed 104, so after the failover it starts at 41 and processes 41 to 43 again.](../figures/l19-offsets.svg)
+
+1. MirrorMaker 2 records a pair from time to time: studio offset 100 is DR offset 40.
+2. live-ops processes 101, 102, and 103, and commits 104 on the studio cluster.
+3. To translate 104, MirrorMaker 2 looks for the last pair before it. It knows 100 and 40, and nothing newer.
+4. The studio's region is lost, and live-ops starts on the DR cluster.
+5. Its translated offset is 41, right after the known pair: the only place that is certainly not too far.
+6. It processes 41, 42, and 43 again. They are the studio's 101 to 103. Nothing is skipped.
+
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L19-1 Two clusters
 

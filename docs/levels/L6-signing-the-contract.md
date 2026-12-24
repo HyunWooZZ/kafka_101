@@ -1,8 +1,8 @@
 # L6 · Signing the Contract
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Serializers" (Avro and Schema Registry)
-> 🎯 Quests: L6-1 🟢 · L6-2 🔵 · L6-3 💀 · L6-4 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L6-1](../quests/L6-1.md) 🟢 · [L6-2](../quests/L6-2.md) 🔵 · [L6-3](../quests/L6-3.md) 💀 · [L6-4](../quests/L6-4.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -47,9 +47,17 @@ This is how a consumer built for v2 reads v1 records: `platform` was not written
 
 Producers need the registry to register; consumers need it the first time they see an ID. Once warm, both run without it. A registry outage therefore hurts exactly when something changes: a deploy, a restart, or a new schema version. That is the moment L6-3 picks.
 
+![Timeline: the producer registers v1 and v2, the consumer looks up ID 1 once. The registry goes down. Records with ID 1 are fine, but the first record with ID 2 cannot be read, because the consumer never saw that ID.](../figures/l6-new-id.svg)
+
+1. The producer registers schema v1 and gets ID 1.
+2. The consumer meets ID 1 for the first time, asks the registry, and remembers the answer.
+3. The producer registers v2 and gets ID 2. No record uses it yet, so the consumer does not know it.
+4. The registry goes down. Records with ID 1 still work. Then the first record with ID 2 arrives.
+5. The consumer has never seen ID 2 and cannot ask. It cannot read this record until the registry is back.
+
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L6-1 Read the bytes
 

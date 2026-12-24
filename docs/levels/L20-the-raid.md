@@ -1,8 +1,8 @@
 # L20 · The Raid
 
 > 📖 Read first: your own `NOTES.md` from L5, L8, L14, and L15, and the retrospectives you wrote there
-> 🎯 Quests: L20-1 💀 · L20-2 💀 · L20-3 💀 · L20-4 💀 · L20-5 🗺️
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L20-1](../quests/L20-1.md) 💀 · [L20-2](../quests/L20-2.md) 💀 · [L20-3](../quests/L20-3.md) 💀 · [L20-4](../quests/L20-4.md) 💀 · [L20-5](../quests/L20-5.md) 🗺️
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 

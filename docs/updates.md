@@ -33,6 +33,13 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-25: a page for every quest, and pictures for what happens in which order
+
+- **Every quest has its own web page**, for example [L3-2](quests/L3-2.md), always in the same order: when you pass (in plain words), what to do in numbered steps, the details, and what to do when you are stuck. They are in the menu under each level.
+- **`quest show` is the short version** in that order, on one screen, with a link to the page. The reading links and the prediction's question are on the page and in `quest show <id> --full`. Run `make build` after merging.
+- **The guides have 39 pictures** of who does what in which order, and where it goes wrong: async sends and workers, commits and crashes, races, rebalances, zombies, open transactions, watermarks, checkpoints, and more. The pages show the ones their quest needs.
+- Nothing else changes: quests, traffic, targets, points, hints, and starters are the same, so every pass you have still counts.
+
 ### 2026-12-25: fixes to the new quests
 
 The reference answers and hints of the quests added yesterday were checked the same way as the others. Quests, SLOs, and scores stay the same. If you already did one of these, compare:

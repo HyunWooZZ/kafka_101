@@ -1,8 +1,8 @@
 # L17 · Scaling Out
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 12, "Administering Kafka" (partition management and reassignment), then Strimzi's [Cruise Control for cluster rebalancing](https://strimzi.io/docs/operators/latest/deploying#cruise-control-concepts-str)
-> 🎯 Quests: L17-1 🟢 · L17-2 🔵 · L17-3 🗺️ · L17-4 💀 · L17-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L17-1](../quests/L17-1.md) 🟢 · [L17-2](../quests/L17-2.md) 🔵 · [L17-3](../quests/L17-3.md) 🗺️ · [L17-4](../quests/L17-4.md) 💀 · [L17-5](../quests/L17-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -25,6 +25,13 @@ quest adds and removes broker 4 by setting the `broker` KafkaNodePool's `replica
 
 A new broker receives only partitions created after it joins. Moving an existing replica is a **reassignment**: the new replica fetches the whole log, joins the ISR, leadership moves if needed, and the old replica is deleted.
 
+![Timeline: broker 4 copies a partition's log from broker 1 while producers write. The copy uses disk and network. Then broker 4 joins the ISR, becomes leader, and the old replica on broker 1 is deleted last.](../figures/l17-move.svg)
+
+1. The new replica on broker 4 starts to copy the whole log, while producers go on writing. This is the expensive part: the copy uses the same disks and network as they do.
+2. It has caught up and joins the ISR. The partition has one replica more than before.
+3. If the old replica was the leader, the new one takes over.
+4. Only now is the old replica deleted. The partition never has fewer copies than before.
+
 ### 2. Cruise Control: load, goals, proposals
 
 Cruise Control models each broker's load (disk, network in and out, CPU, replicas, leaders) and searches for moves that satisfy an ordered list of **goals**. Hard goals (rack awareness, capacity) must hold, and soft goals (distribution) are optimized. A `KafkaRebalance` asks for a proposal in a **mode**: `full`, `add-brokers`, or `remove-brokers`. Strimzi shows the proposal, waits for approval (`strimzi.io/rebalance=approve`), and executes it.
@@ -35,7 +42,7 @@ Copying logs competes with producers and followers for network and disk. `replic
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L17-1 Where do the replicas live?
 

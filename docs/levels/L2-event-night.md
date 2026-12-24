@@ -1,8 +1,8 @@
 # L2 · Event Night
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"
-> 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 💀 · L2-4 🧠 · L2-5 🔵
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L2-1](../quests/L2-1.md) 🟢 · [L2-2](../quests/L2-2.md) 🔵 · [L2-3](../quests/L2-3.md) 💀 · [L2-4](../quests/L2-4.md) 🧠 · [L2-5](../quests/L2-5.md) 🔵
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -14,11 +14,13 @@ Your job: prove that losing events is *not* unavoidable.
 
 ### 1. `send` means "queued", not "sent"
 
-```
-your code ───send()────▶ client buffer ──(batch per partition)──▶ sender ──▶ leader broker
-                │                                                              │
-                └──────────── callback(err) ◀──────── ack ◀─── (followers replicate, depending on acks)
-```
+![Two timelines. When the program waits, send returns at once, the batch goes to the leader later, and the callback says it arrived. When the program ends first, the client buffer is lost and the broker never sees the record.](../figures/l2-send.svg)
+
+1. `send()` puts the record in the client's buffer and returns at once. Nothing has left your program yet.
+2. Later the client sends a whole batch. The leader writes it, and the followers copy it, depending on `acks`.
+3. Your callback runs. Only now do you know that the record arrived, or that it failed.
+4. The same `send()`, but `main()` ends right after it.
+5. The buffer dies with the program. The broker never sees the record, and nobody reports an error.
 
 `send` puts the record in a buffer and returns at once. The client groups records into **batches per partition**, sends them, and calls your callback when the broker answers. Until the callback fires, nothing is guaranteed. If your program exits first, or closes the producer without waiting, the records still in the buffer are gone.
 
@@ -30,11 +32,29 @@ your code ───send()────▶ client buffer ──(batch per partitio
 | `1` | The leader wrote it | Lost if followers had not copied it yet |
 | `all` | Every **in-sync replica** has it | Survives, as long as `min.insync.replicas` ≥ 2 |
 
+![Two timelines. With acks=1 the producer gets its ack before the follower has copied record 7, the leader crashes, and the new leader does not have it. With acks=all the ack comes after the copy, so the new leader has record 7.](../figures/l2-acks.svg)
+
+1. The producer sends record 7, and the leader writes it.
+2. With `acks=1` the leader answers at once. The followers have not copied the record yet.
+3. The leader crashes. A follower becomes leader without record 7: acknowledged, and lost.
+4. With `acks=all` the leader writes the record and waits for the in-sync followers.
+5. The ack comes only after they have copied it.
+6. The same crash loses nothing: the new leader has record 7.
+
 `acks=all` is only as strong as the topic's `min.insync.replicas`. With RF=3 and `min.insync.replicas=2`, one broker can die and every acknowledged record is still on at least one other broker.
 
 ### 3. Retries create duplicates, unless the producer is idempotent
 
 When a request succeeds but the response is lost (the leader dies at the wrong moment), the client retries and the record is written twice. An **idempotent producer** attaches a producer ID and a sequence number to every batch, and the broker drops batches it has already seen.
+
+![Two timelines in which the ack of a written batch is lost and the producer sends it again. Without idempotence the leader writes it twice. With idempotence it recognizes batch number 7 and only answers.](../figures/l2-retry.svg)
+
+1. The producer sends a batch, and the leader writes it. The ack gets lost on the way back.
+2. The producer cannot tell a lost ack from a lost batch, so it sends the batch again.
+3. The leader sees a new batch and writes the same records a second time.
+4. An idempotent producer numbers its batches. The leader writes number 7, and again the ack is lost.
+5. The producer sends number 7 again.
+6. The leader has number 7 already. It answers and writes nothing.
 
 ### 4. Giving up is a setting too
 
@@ -61,7 +81,7 @@ What helps is a smaller promise. Ask what the readers really need in order, and 
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L2-1 Feel batching and compression
 

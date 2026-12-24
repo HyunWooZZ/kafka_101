@@ -1,8 +1,8 @@
 # L3 · The Dashboard Lies
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
-> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 💀 · L3-4 🔵 · L3-5 🗺️ · L3-6 🧠 · L3-7 🔵
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L3-1](../quests/L3-1.md) 🟢 · [L3-2](../quests/L3-2.md) 🔵 · [L3-3](../quests/L3-3.md) 💀 · [L3-4](../quests/L3-4.md) 🔵 · [L3-5](../quests/L3-5.md) 🗺️ · [L3-6](../quests/L3-6.md) 🧠 · [L3-7](../quests/L3-7.md) 🔵
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -35,6 +35,14 @@ Each partition is read by exactly one member of the group. Order is guaranteed o
 - A group can use at most as many members as there are partitions. Extra members wait as standbys.
 - Within one instance you can always process **different partitions in parallel**. Inside one partition, keep the order **where it matters**: here, between events of the same player.
 
+Threads and async calls keep the order in which records **start**, not the order in which they **finish**:
+
+![Timeline: a poll loop hands a player's login to worker 1 and the logout to worker 2. The logout reaches the database first, the slow login last, and the status ends up wrong.](../figures/l3-async-order.svg)
+
+1. The poll loop hands out p42's login, then the logout. Both workers start at almost the same moment.
+2. The logout is quick and reaches the database first: `offline`.
+3. The login was slow and lands last. The player is long gone, and the status says `lobby`.
+
 There are many ways to do that: a pool of threads, queues with workers, batches. Whatever you build, be able to answer:
 
 1. Which events can now be applied out of order, and does it matter?
@@ -52,7 +60,27 @@ The committed offset says "everything before this is done". When a member dies, 
 | after processing | records processed but not committed are **read again** | at-least-once |
 | atomically with the results | nothing lost, nothing repeated | exactly-once |
 
+The same crash, with the commit on one side of the work or the other:
+
+![Two timelines. Committing before the work loses records 3 and 4 after a crash. Committing after the work makes the next consumer process records 0 to 4 again.](../figures/l3-commit-crash.svg)
+
+1. Consumer A polls records 0 to 4 and commits offset 5 before it works on them.
+2. A crashes after record 2. Consumer B takes over and starts at the committed offset, 5.
+3. Nobody ever processes 3 and 4.
+4. The other way round: A finishes all five records and crashes just before the commit, so the committed offset is still 0.
+5. B starts at 0.
+6. Records 0 to 4 are done a second time. Nothing is lost, but a counter counts them twice.
+
 Autocommit commits in the background on a timer. Whether that is "before" or "after" processing depends on how your code is structured, which is exactly why it surprises people.
+
+With several workers there is one more trap. "The newest record that finished" is not "everything before this is done":
+
+![Timeline: worker 2 finishes records 2, 3, and 4 while worker 1 still works on record 1. Offset 5 is committed, both crash, and the next consumer starts at 5, so record 1 is lost.](../figures/l3-commit-gap.svg)
+
+1. Worker 2 has finished 2, 3, and 4. Worker 1 is still busy with record 1.
+2. The program commits 5, because 4 is the newest record that finished.
+3. The process crashes, and consumer B starts at 5.
+4. Record 1 was never finished, but the committed offset says it was.
 
 Lag is measured from committed offsets, so committing early also makes lag **lie**: a consumer that commits before processing shows almost no lag while the work is still queued in memory, and losing that memory loses the work.
 
@@ -60,14 +88,46 @@ Lag is measured from committed offsets, so committing early also makes lag **lie
 
 The game servers also deliver at least once, so the same `event_id` can appear twice in the topic. Re-reading after a crash adds more repeats. A consumer whose effect is *"add 1"* must remember which events it already applied, **in the same transaction as the effect**. Otherwise a crash between the two leaves them inconsistent.
 
+Checking, counting, and remembering as separate steps leaves gaps, and things happen in gaps:
+
+![Two timelines. First, two workers both ask the database whether event e7 was counted, both hear no, and both count it. Second, a worker crashes after counting but before remembering, and the next worker counts again.](../figures/l3-race.svg)
+
+1. Worker 1 asks whether event e7 was counted. The answer is no.
+2. Worker 2 has another copy of e7 and asks too, before worker 1 has written anything. Also no.
+3. Worker 1 adds the purchase and remembers e7.
+4. Worker 2 does the same, because its answer is out of date by now: two purchases.
+5. It also happens without two workers at once. A worker adds the purchase and crashes before it remembers e7.
+6. The event is read again, and the next worker hears no.
+7. It adds the purchase a second time.
+
 If you need a table for that, create it with `Database.ensureSchema`: several instances start at the same moment, PostgreSQL can fail concurrent `CREATE TABLE IF NOT EXISTS` statements, and `ensureSchema` runs them one instance at a time.
 
 ### 4. Rebalances and dead members
 
-A member that stops heartbeating keeps its partitions until its **session timeout** expires (45 s by default). Meanwhile nobody reads them and lag grows. Two tools:
+When a member joins, leaves, or dies, the group **rebalances**: partitions get new owners. This is the order in which it happens when consumer B joins:
+
+![Timeline of a rebalance. Consumer B joins, the coordinator tells consumer A, A gives up both partitions at its next poll, and both get a new plan. In between nobody reads. In an incremental rebalance only the moving partition stops.](../figures/l3-rebalance.svg)
+
+1. B starts with the same `group.id` and asks the coordinator, a broker, to join.
+2. The coordinator tells A, in the answer to A's next heartbeat, that everyone must join again.
+3. A acts on it inside its next `poll()`: it gives up all its partitions (`onPartitionsRevoked` is its last chance to commit) and joins again.
+4. Once everyone has joined, each member gets its part of the new plan and starts at the committed offsets.
+5. Between 3 and 4 nobody reads anything, not even P0, which A gets back.
+6. In an **incremental** rebalance (the cooperative assignor, or the new protocol in L3-5) A gives up only P1, and P0 never stops.
+
+A member that dies is worse, because it cannot say so. A member that stops heartbeating keeps its partitions until its **session timeout** expires (45 s by default). Meanwhile nobody reads them and lag grows. Two tools:
 
 - **Static membership** (`group.instance.id`, KIP-345): a restarted member with the same instance ID gets its partitions back immediately, without a rebalance.
 - **Shorter session timeout**: dead members are detected sooner, at the risk of kicking out members that are only slow.
+
+![Two timelines after a crash. Without a return, nobody reads the partition until the session timeout ends and the group rebalances. A static member that restarts in time gets its partition back without a rebalance.](../figures/l3-dead-member.svg)
+
+1. Consumer A crashes. Its heartbeats stop.
+2. The coordinator cannot tell a dead member from a slow one, so it waits for the whole session timeout. Then it removes A and rebalances.
+3. Until then P0 still belongs to A: nobody reads it.
+4. With static membership, A restarts with the same `group.instance.id` before the timeout.
+5. The coordinator knows this member and gives it the same partitions, without a rebalance.
+6. The gap is only as long as the restart.
 
 With the new consumer protocol (KIP-848, L3-5) the session timeout is a **broker** setting (`group.consumer.session.timeout.ms`, 45 s by default), so an instance that dies keeps its partitions that long.
 
@@ -75,12 +135,12 @@ With the new consumer protocol (KIP-848, L3-5) the session timeout is a **broker
 
 A key's partition is `hash(key) mod partitions`. Grow `game.events` from 6 to 12 partitions and about half of the players move to a new partition. Their **older** events stay in the old partition; their **newer** events go to the new one, once the producers refresh metadata. The two partitions are consumed independently, so a player's events can now be applied out of order:
 
-```
-player p42 moves from partition 3 to partition 9
-  partition 3: [login, match_start]   ← still waiting behind a backlog
-  partition 9: [match_end, logout]    ← consumed first
-  last write wins → player_status says in_match, but p42 logged out
-```
+![Timeline: a player's match_start waits in old partition 3 behind a backlog. After the topic grows, the logout goes to new partition 9 and is applied first. The older match_start is applied last, so the status is wrong.](../figures/l3-moved-key.svg)
+
+1. p42's `match_start` goes to partition 3 and waits there behind a backlog.
+2. The topic grows. p42's key now belongs to partition 9, so the `logout` goes there.
+3. Partition 9 has no backlog, and the `logout` is applied at once: `offline`.
+4. Partition 3 catches up and applies the older `match_start` last. The status says `in_match`, for a player who has left.
 
 Counting (`player_stats`) does not care about order; a "latest state" table (`player_status`) does. Two more things change when a topic grows:
 
@@ -96,6 +156,13 @@ A group watches its members with two clocks:
 | `session.timeout.ms` | the process | a background thread's heartbeats | 45 s |
 | `max.poll.interval.ms` | your code | your own calls to `poll()` | 5 min |
 
+![Timeline: consumer A's heartbeats are never late, but the work of one poll takes longer than max.poll.interval.ms. A leaves the group, consumer B starts on the same records, and A's commit fails.](../figures/l3-two-clocks.svg)
+
+1. A's `poll()` returns records. From now on A has `max.poll.interval.ms` until its next `poll()`. Its heartbeats go on in the background.
+2. The work takes longer than that. The client notices that the time is up, leaves the group, and stops its heartbeats, although none of them was late. (A static member only stops its heartbeats, and is out once the session timeout has passed too.)
+3. Consumer B gets the partition and starts at the last committed offset: the same records, the same slow work, the same end.
+4. A finishes and tries to commit, but it is no longer a member.
+
 The heartbeats go on while your code is busy, so only the second clock can tell that a member is alive but gets nowhere. When it runs out, the member leaves the group, its partitions go to others, and its next commit fails (`CommitFailedException`): the records it just processed are read again by the new owner.
 
 So one poll's work must fit into the interval: at most `max.poll.records` records (500) times the cost of one. If it never fits, no member ever commits. Each one is thrown out, the next one starts at the same offset, and the group rebalances without end: a **rebalance storm**. Lag grows while every pod looks healthy.
@@ -104,7 +171,7 @@ Moving the work to other threads and polling all the time silences the second cl
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L3-1 Who reads which partition
 

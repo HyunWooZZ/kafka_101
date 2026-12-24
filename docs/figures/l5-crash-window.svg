@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 692" width="800" height="692" role="img" aria-label="A crash between writing the output and committing the offset repeats the output; in one transaction neither happens without the other">
+<title>A crash between writing the output and committing the offset repeats the output; in one transaction neither happens without the other</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line{fill:none;stroke-width:2}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l5-crash-window-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l5-crash-window-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l5-crash-window-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l5-crash-window-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l5-crash-window-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="691" rx="8"/>
+<line class="lane" x1="150" y1="87" x2="780" y2="87"/>
+<line class="lane" x1="150" y1="161" x2="780" y2="161"/>
+<line class="lane" x1="150" y1="235" x2="780" y2="235"/>
+<line class="lane" x1="150" y1="309" x2="780" y2="309"/>
+<line class="lane" x1="150" y1="421" x2="780" y2="421"/>
+<line class="lane" x1="150" y1="495" x2="780" y2="495"/>
+<line class="lane" x1="150" y1="569" x2="780" y2="569"/>
+<line class="lane" x1="150" y1="643" x2="780" y2="643"/>
+<text class="head" x="16" y="36" text-anchor="start">Two steps</text>
+<text class="name" x="16" y="92" text-anchor="start">processor A</text>
+<text class="name" x="16" y="166" text-anchor="start">game.purchases</text>
+<text class="name" x="16" y="240" text-anchor="start">input offset</text>
+<text class="name" x="16" y="306" text-anchor="start">processor B</text>
+<text class="small" x="16" y="323" text-anchor="start">next owner</text>
+<text class="head" x="16" y="370" text-anchor="start">One transaction</text>
+<text class="name" x="16" y="426" text-anchor="start">processor A</text>
+<text class="name" x="16" y="500" text-anchor="start">game.purchases</text>
+<text class="name" x="16" y="574" text-anchor="start">input offset</text>
+<text class="name" x="16" y="640" text-anchor="start">processor B</text>
+<text class="small" x="16" y="657" text-anchor="start">next owner</text>
+<circle class="mark blue" cx="168.9" cy="87" r="11"/><text class="num" x="168.9" y="91.5" text-anchor="middle">1</text>
+<text class="label" x="157.9" y="68" text-anchor="start">writes p1</text>
+<path class="line blue" d="M168.9 102L200.4 146" marker-end="url(#l5-crash-window-blue)"/>
+<text class="label" x="225.6" y="190" text-anchor="middle">p1</text>
+<path class="cross" d="M318.4 79l16 16m0 -16l-16 16"/>
+<text class="label" x="315.4" y="68" text-anchor="start">crash before the offset commit</text>
+<circle class="mark gray" cx="326.4" cy="235" r="11"/><text class="num" x="326.4" y="239.5" text-anchor="middle">2</text>
+<text class="label" x="337.4" y="264" text-anchor="end">still before p1</text>
+<path class="line orange" d="M339 250L439.8 294" marker-end="url(#l5-crash-window-orange)"/>
+<circle class="mark orange" cx="452.4" cy="309" r="11"/><text class="num" x="452.4" y="313.5" text-anchor="middle">3</text>
+<text class="label" x="452.4" y="338" text-anchor="middle">reads p1 again</text>
+<path class="line red" d="M465 294L565.8 176" marker-end="url(#l5-crash-window-red)"/>
+<circle class="mark red" cx="578.4" cy="161" r="11"/><text class="num" x="578.4" y="165.5" text-anchor="middle">4</text>
+<text class="label" x="567.4" y="142" text-anchor="start">p1 is there twice</text>
+<circle class="mark blue" cx="168.9" cy="421" r="11"/><text class="num" x="168.9" y="425.5" text-anchor="middle">5</text>
+<text class="label" x="157.9" y="402" text-anchor="start">writes p1 in a transaction</text>
+<path class="line blue" d="M168.9 436L200.4 480" marker-end="url(#l5-crash-window-blue)"/>
+<text class="label" x="231.9" y="524" text-anchor="middle">p1, open</text>
+<path class="cross" d="M394 413l16 16m0 -16l-16 16"/>
+<text class="label" x="391" y="402" text-anchor="start">crash</text>
+<circle class="mark gray" cx="427.2" cy="495" r="11"/><text class="num" x="427.2" y="499.5" text-anchor="middle">6</text>
+<text class="label" x="416.2" y="476" text-anchor="start">p1 aborted: does not count</text>
+<circle class="mark orange" cx="502.8" cy="643" r="11"/><text class="num" x="502.8" y="647.5" text-anchor="middle">7</text>
+<text class="label" x="502.8" y="672" text-anchor="middle">reads p1 again</text>
+<path class="line green" d="M515.4 628L641.4 510" marker-end="url(#l5-crash-window-green)"/>
+<path class="line green" d="M515.4 628L628.8 584" marker-end="url(#l5-crash-window-green)"/>
+<circle class="mark green" cx="666.6" cy="495" r="11"/><text class="num" x="666.6" y="499.5" text-anchor="middle">8</text>
+<text class="label" x="655.6" y="524" text-anchor="start">p1 once</text>
+<text class="label" x="643" y="598" text-anchor="start">after p1</text>
+</svg>

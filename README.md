@@ -21,7 +21,7 @@ quest status          # levels and progress
 quest show            # what to do now: the quest you are on
 ```
 
-`quest show` is the page to work from. It links to the guide section to read first, asks for a prediction in the level's `NOTES.md`, and says what to build, where, and how it is graded. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
+`quest show` says what counts as passing and what to do, step by step, and links to the quest's web page: the same steps with pictures, commands, and background. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
 
 > Codespaces free tier: 120 core-hours per month, which is about 30 hours on a 4-core machine. Read the guides outside the Codespace and stop it when you are not running quests.
 
@@ -30,7 +30,7 @@ quest show            # what to do now: the quest you are on
 | Command | What it does |
 |---|---|
 | `quest status` | Levels, quests, score |
-| `quest show [id]` | What to do in a quest: the traffic, what to read, the steps, your code, and the SLOs. Without an ID, the quest you are on; `--full` adds the SLA and why each SLO has its target |
+| `quest show [id]` | A quest on one screen: when you pass, what to do, where your code is, and a link to the quest's web page. Without an ID, the quest you are on; `--full` adds the reading, the prediction's question, the SLA, and why each SLO has its target |
 | `quest check <id>` | Build, run, inject failures, and grade |
 | `quest hint <id>` | Reveal the next hint (costs points when you pass; later hints cost more) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |

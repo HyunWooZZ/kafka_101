@@ -1,8 +1,8 @@
 # L15 · Make It Visible
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 13, "Monitoring Kafka", then Prometheus's [alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
-> 🎯 Quests: L15-1 🟢 · L15-2 🔵 · L15-3 🗺️ · L15-4 💀 · L15-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L15-1](../quests/L15-1.md) 🟢 · [L15-2](../quests/L15-2.md) 🔵 · [L15-3](../quests/L15-3.md) 🗺️ · [L15-4](../quests/L15-4.md) 💀 · [L15-5](../quests/L15-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -44,6 +44,14 @@ Extra Metrics' metrics include:
 
 A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, Extra Metrics' own collection interval, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.
 
+![Timeline from incident to page: the collector's next round, the next scrape, the rate window, and the for clause follow each other. A failed scrape makes the for clause start from zero.](../figures/l15-delay.svg)
+
+1. The incident starts. Nothing in the monitoring knows it yet.
+2. The collector reads the cluster in its next round.
+3. Prometheus stores the numbers with its next scrape.
+4. `rate()` needs some samples before it shows the change. Then the expression must stay true for the whole of `for:`. Only now does somebody get a page.
+5. If one scrape fails on the way, the series is gone for a moment, and `for:` starts from zero.
+
 ### 4. Old numbers look like no traffic
 
 A metric is a copy, and the copy can be old. When a broker stops answering, collecting fails for some seconds, and Extra Metrics goes on serving its last numbers: every offset stands still, so `rate()` falls to 0, exactly as if the producers had stopped. Either look at a window longer than such a gap, or ask whether the numbers are fresh:
@@ -54,9 +62,15 @@ time() - sova_last_successful_collection_timestamp_seconds
 
 Every monitoring stack needs an answer to this question, whatever its collector is called. If you make a rule keep quiet while the numbers are old, add one that pages when they stay old, or a broken collector silences everything.
 
+![Timeline: a broker freezes, the producers go on, and Extra Metrics repeats its last number, 30. The rate falls to 0 and looks like stopped producers. When the broker answers again, the numbers and the rate recover.](../figures/l15-stale.svg)
+
+1. A broker freezes, and collecting fails. Extra Metrics goes on serving its last number, 30.
+2. `rate()` over a number that does not change is 0. That looks like stopped producers, and the producers are fine.
+3. The broker answers again, the numbers jump to where they really are, and the rate is back.
+
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L15-1 Find the signals
 

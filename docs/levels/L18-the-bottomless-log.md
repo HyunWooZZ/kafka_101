@@ -1,8 +1,8 @@
 # L18 · The Bottomless Log
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6, "Kafka Internals" (physical storage, segments), then Kafka's [tiered storage](https://kafka.apache.org/documentation/#tiered_storage) docs and [KIP-405](https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage)
-> 🎯 Quests: L18-1 🟢 · L18-2 🔵 · L18-3 🗺️ · L18-4 💀 · L18-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L18-1](../quests/L18-1.md) 🟢 · [L18-2](../quests/L18-2.md) 🔵 · [L18-3](../quests/L18-3.md) 🗺️ · [L18-4](../quests/L18-4.md) 💀 · [L18-5](../quests/L18-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,13 +30,20 @@ A partition is a directory of segment files (`.log`, plus `.index` and `.timeind
 
 With tiering on, `retention.ms` / `retention.bytes` still say how long a record exists, now in remote storage. `local.retention.ms` / `local.retention.bytes` say how long it also stays on the broker. The leader copies each closed segment, records it in the internal topic `__remote_log_metadata`, and only then may delete it locally.
 
+![Timeline of one segment: it closes, is copied to remote storage, is deleted from the broker's disk after local.retention.ms, stays readable from remote storage, and is gone after retention.ms.](../figures/l18-two-retentions.svg)
+
+1. The active segment closes. Until it is copied, the brokers have the only copy, so it must stay, whatever the local retention says.
+2. The leader copies it to remote storage. Now it is in both places.
+3. `local.retention.ms` has passed: the broker deletes its copy. Consumers can still read the segment.
+4. `retention.ms` has passed: the segment is deleted from remote storage too. Now it is gone.
+
 ### 3. Reading old offsets
 
 A fetch for an offset older than the local tail goes to remote storage. The plugin reads it in chunks and caches them. ListOffsets has a timestamp for the first local offset (`-4`, "earliest-local", KIP-1005). quest grades how much of the topic is still local with it.
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L18-1 Segments
 

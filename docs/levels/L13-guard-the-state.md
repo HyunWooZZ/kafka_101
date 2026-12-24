@@ -1,8 +1,8 @@
 # L13 · Guard the State
 
 > 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (state and reprocessing), then Flink's [Checkpoints](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/ops/state/checkpoints/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)
-> 🎯 Quests: L13-1 🟢 · L13-2 🔵 · L13-3 🗺️ · L13-4 💀 · L13-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 🎯 Quests: [L13-1](../quests/L13-1.md) 🟢 · [L13-2](../quests/L13-2.md) 🔵 · [L13-3](../quests/L13-3.md) 🗺️ · [L13-4](../quests/L13-4.md) 💀 · [L13-5](../quests/L13-5.md) 🧠
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -16,13 +16,35 @@ State is what a stream processor must not lose. This level is about how Flink ke
 
 A checkpoint is a consistent snapshot of the whole job: every source's position (Kafka offsets) and every operator's state (the counts), taken while it runs. Barriers flow with the records, and each operator snapshots when the barrier passes. The lab stores checkpoints in RustFS (`s3://lake/flink/checkpoints`).
 
+![Timeline: the source saves offset 100 and sends a barrier. The count operator goes on with records before 100, and saves its counts when the barrier reaches it. Until both are saved, checkpoint 8 is not complete and a crash uses number 7.](../figures/l13-barrier.svg)
+
+1. Checkpoint 8 begins. The source saves its position, offset 100, and puts a barrier into the stream behind record 99.
+2. The count operator is a little behind. When the barrier reaches it, it has counted exactly the records before 100, and saves its counts.
+3. Every part is saved, and checkpoint 8 is complete. A crash before this moment goes back to number 7.
+
 ### 2. Restart from the last checkpoint
 
 When a TaskManager dies, the JobManager restarts the tasks and restores the last completed checkpoint: offsets and counts go back together, so the records after it are read again and counted once. That is exactly-once state.
 
+![Two timelines. After a crash the offset goes back to 100 and the count to 40, and reading to 150 gives 60 again. If only the offset went back, the count would go from 60 to 80, and 20 events would count twice.](../figures/l13-restore.svg)
+
+1. A checkpoint holds offset 100 and a count of 40.
+2. The job reads on to offset 150, the count is 60, and the TaskManager dies.
+3. Both go back to the checkpoint: offset 100, count 40.
+4. The job reads 100 to 150 again, and the count is 60 again.
+5. If only the offset went back, the same records would be added to 60: 80, and 20 events counted twice.
+
 ### 3. Exactly-once sinks commit on checkpoints
 
 Side effects outside Flink need the same boundary. Iceberg's sink writes data files as records come and commits them in one snapshot when a checkpoint completes. A crash before that leaves files no snapshot references, and the restarted job writes them again. Without checkpoints there are no commits at all.
+
+![Timeline: file 1 becomes part of the table when checkpoint 8 completes. A crash before checkpoint 9 leaves file 2 in no snapshot. The job goes back to checkpoint 8, writes file 2 again, and checkpoint 9 commits it once.](../figures/l13-sink-commit.svg)
+
+1. The sink has written file 1, and checkpoint 8 completes.
+2. Now the sink commits: file 1 is part of the table.
+3. The job writes file 2 and crashes before checkpoint 9. File 2 is in storage, and no snapshot points to it.
+4. The job goes back to checkpoint 8 and writes the same rows again.
+5. Checkpoint 9 completes, and the table has these rows once.
 
 ### 4. Upserts into Iceberg
 
@@ -30,7 +52,7 @@ An aggregate over a stream updates its results. With a primary key and `write.up
 
 ## Quests
 
-`quest show` is the brief for each quest: the traffic, the steps, where the code is, the SLOs, and which section of this page to read first. Below is only what a terminal shows badly: commands, longer reading, and tables.
+Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.
 
 ### 🟢 L13-1 Checkpoints and savepoints
 
