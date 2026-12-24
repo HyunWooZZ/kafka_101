@@ -94,7 +94,7 @@ jobs:
 
 > 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
-**What we chose:** `FULL_TRANSITIVE` on the subject, because the topic has readers on both sides of every deploy and keeps old data. A CI check that asks the registry (`/compatibility/subjects/{s}/versions`, every version the mode covers) before merge. For a change that must break the contract, a new topic and an exactly-once upcaster.
+**What we chose:** `FULL_TRANSITIVE` on the subject, because the topic has readers on both sides of every deploy and keeps old data. A CI check that asks the registry (`/compatibility/subjects/{s}/versions`, every version the mode covers) before merge. For a change that must break the contract, a new topic and an exactly-once upcaster. The upcaster registers v3 once, before any traffic, and its serializer runs with `auto.register.schemas=false`, so no record can change the contract by accident.
 
 | Option for a breaking change | What it costs | When it fits |
 |---|---|---|

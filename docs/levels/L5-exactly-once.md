@@ -87,7 +87,7 @@ kubectl -n kafka exec studio-broker-0 -- bin/kafka-transactions.sh --bootstrap-s
 
 > 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
-**What we chose:** a transactional consume-transform-produce loop (`beginTransaction`, `send`, `sendOffsetsToTransaction` with the consumer's group metadata, `commitTransaction`), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
+**What we chose:** a transactional consume-transform-produce loop (`beginTransaction`, `send`, `sendOffsetsToTransaction` with the consumer's group metadata, `commitTransaction`), with a transactional ID per instance and group-generation fencing (KIP-447). Each instance registers its transactional ID at startup, so a restart ends its crashed transaction at once. A `commitTransaction` that times out is called again, never aborted: the commit may already have happened, and the producer refuses anything else. The alternative, a short `transaction.timeout.ms`, also bounds the wait, but a transaction that runs longer than the timeout (a slow batch, a long pause) is aborted and the producer must start over.
 
 | Option | Guarantee | Cost | When it is the right choice |
 |---|---|---|---|

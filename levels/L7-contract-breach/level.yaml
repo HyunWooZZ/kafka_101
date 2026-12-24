@@ -191,7 +191,7 @@ quests:
         why: game.events.v3 must keep up, or nobody can switch to it.
     hints:
       - "The processor already moves records exactly once (L5). What has to change between reading a record and producing it?"
-      - "v3 is Schemas.gameEvent(3); a KafkaAvroSerializer on the output topic registers it under that topic's subject. price is a union: its record schema is the union's second branch. amount is in cents, amount_micros in millionths of a dollar."
+      - "v3 is Schemas.gameEvent(3); it belongs under the output topic's subject. A KafkaAvroSerializer registers it there with the first record, or you register it once at startup (SchemaRegistryClient.register) and set auto.register.schemas=false. price is a union: its record schema is the union's second branch. amount is in cents, amount_micros in millionths of a dollar."
       - "Pseudocode: decode v2 (cache schemas by ID, as in L6) -> build v3: price = {amount * 10000, \"USD\"} on purchases, null otherwise -> encode with the v3 ID -> produce inside the transaction."
       - "Last resort, the contract and the Java you need. Done when: every record is read as v2 and written as v3 inside L5's transaction; a purchase gets price {amount_micros: amount * 10000, currency: \"USD\"} and every other event gets null; v3 is registered under the output topic's subject, never under game.events-value. Java: a v3 record is new GenericData.Record(Schemas.gameEvent(3)); copy each shared field with put(name, in.get(name)). price is a union, so its record schema is V3.getField(\"price\").schema().getTypes().get(1). amount comes back as an Object: cast it to Long before multiplying."
     review: |

@@ -87,6 +87,8 @@ Change a connector by editing its file and applying it (`kubectl -n kafka apply 
 - **Why not poll with `updated_at`?** Polling misses deletes and intermediate versions, depends on every writer, and loads the database. The WAL already has everything.
 - **Upserts instead of a changelog:** an upserted table (equality deletes in Iceberg) equals the source without a fold. The Apache Iceberg sink does not upsert yet, so the lab does it in Act 4 with Flink, which writes Iceberg upserts natively.
 - **Other CDC routes:** Flink CDC reads the WAL directly into Flink jobs; managed services (Confluent's connectors, cloud DMS) run Debezium-like capture for you. The slot and WAL trade-offs are the same everywhere.
+- **Charge outside the transaction:** a call to another service can take seconds, and a transaction that waits for it holds a connection and its locks. Charge first, with an ID that makes a repeated charge harmless, then save the order and its event together.
+- **Cleaning the outbox:** the table grows with every event. Delete published rows on a schedule, or drop old partitions; the event router ignores deletes. Deleting a row in the transaction that inserts it also works, because CDC reads the WAL, but a new snapshot then has nothing to resend.
 - **Outbox alternatives:** "listen to yourself" (write the event first and build the order from it) and transactional producers with idempotent consumers. The outbox wins when the database is the source of truth.
 
 ## What changed since the book

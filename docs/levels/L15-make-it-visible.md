@@ -41,7 +41,7 @@ The exporter's metrics include:
 
 ### 3. Rules, `for`, and delay
 
-A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, the exporter's own refresh, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA.
+A rule fires when its expression has been true for `for:`. Detection time adds up: the scrape interval, the exporter's own refresh, the `rate()` window, and `for:`. Short settings flap on noise; long ones miss the SLA. Two rules of thumb: a `rate()` window of at least four scrape intervals, and no trust in a single sample. A failed scrape makes a series disappear and starts `for:` again, which `min_over_time(...[30s])` bridges.
 
 ## Quests
 
@@ -53,7 +53,7 @@ Run `quest check L15-2` once, then try these in Prometheus (Graph tab) or Grafan
 
 ```promql
 kafka_brokers
-sum by (partition) (rate(kafka_topic_partition_current_offset{topic="game.events"}[15s]))
+sum by (partition) (rate(kafka_topic_partition_current_offset{topic="game.events"}[20s]))
 sum(kafka_consumergroup_lag{consumergroup="live-ops"})
 sum(kafka_consumergroup_lag{consumergroup="live-ops"}) / sum(rate(kafka_topic_partition_current_offset{topic="game.events"}[30s]))
 kafka_consumergroup_members

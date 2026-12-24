@@ -56,7 +56,8 @@ public class TableMaintenance {
 
     /** Keeps the snapshot history short. */
     static void expireSnapshots(Table table) {
-        // TODO(L10-2b): keep the 5 newest snapshots and expire the rest.
+        // TODO(L10-2b): keep about 5 snapshots and expire the rest. The sink
+        // also reads this history after a restart: what does it look for there?
     }
 
     /** Merges the many small manifests that frequent commits leave behind. */

@@ -32,7 +32,8 @@ spec:
         tasksMax: 2
         config:
           replication.factor: 1
-          offset-syncs.topic.replication.factor: 1
+          # This topic lives on the source cluster, which has three brokers.
+          offset-syncs.topic.replication.factor: 3
           # TODO(L19-2): live-ops' code subscribes to game.events. What will
           # the copy be called on the DR cluster?
       checkpointConnector:

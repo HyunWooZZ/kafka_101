@@ -33,6 +33,16 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-24: safer reference answers
+
+The reference solutions and the hints behind them were checked against the current docs. Nothing you passed changes, and scores stay. If you keep using your code (the raid runs your L5, L8, L14, and L15), these are worth a look:
+
+- **L5, L7:** a `commitTransaction` that times out must be called again, not aborted.
+- **L6, L8:** a registry that answers 503 or times out shows up as a `RetriableException`, or as a `RestClientException` among the causes, not only as an `IOException`. L8's `Decoder.java` (given code) handles both now.
+- **L8-3:** a record you `RELEASE` comes back at once and is dropped after five deliveries. Park records that must wait in the retry topic.
+- **L10:** `rewriteManifests()` needs `clusterBy`, and expiry must keep the sink's newest snapshot, which holds its offsets.
+- **L15:** the given `BrokerDown` rule could miss a broker that hangs. Copy the new expression into your `rules.yaml`.
+
 ### 2026-12-24: one screen to work from
 
 - **`quest show` is now all you need while you work on a quest.** It prints the traffic, the guide section to read first (as a link), the prediction question, the steps with their SLOs, and the file and line of each `TODO`. Without an ID it shows the quest you are on. The SLA and why each SLO has its target moved to `quest show <id> --full`. Run `make build` after merging.

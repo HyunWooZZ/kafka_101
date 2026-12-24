@@ -58,7 +58,7 @@ kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-topics.sh \
 
 kubectl -n kafka exec -it studio-broker-0 -- bin/kafka-producer-perf-test.sh \
   --topic perf --num-records 200000 --record-size 1024 --throughput -1 \
-  --producer-props bootstrap.servers=localhost:9092 acks=all linger.ms=0 compression.type=none
+  --bootstrap-server localhost:9092 --command-property acks=all linger.ms=0 compression.type=none
 ```
 
 Repeat with `linger.ms` = 0, 5, 50 and `compression.type` = none, lz4, zstd. Put the results table under **L2-1 Observation**, then run `quest check L2-1`.

@@ -10,8 +10,10 @@
 groups:
   - name: studio-kafka
     rules:
+      # The lowest value of the last 30 s: a scrape that fails while a broker
+      # hangs would otherwise start `for` again.
       - alert: BrokerDown
-        expr: kafka_brokers < 3
+        expr: min_over_time(kafka_brokers[30s]) < 3
         for: 5s
         labels:
           incident: broker_down

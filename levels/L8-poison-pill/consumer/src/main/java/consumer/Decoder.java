@@ -2,6 +2,7 @@ package consumer;
 
 // This file is given: it is the L6 decoder. You do not need to change it.
 
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.time.Instant;
 import java.util.Map;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
 import studio.Schemas;
 
@@ -43,7 +45,7 @@ final class Decoder {
                 GenericRecord r = (GenericRecord) avro.deserialize(topic, value, READER);
                 return new Event(str(r, "event_id"), str(r, "event_type"), str(r, "player_id"),
                         (Long) r.get("amount"), str(r, "result"), Instant.ofEpochMilli((Long) r.get("event_time")));
-            } catch (SerializationException e) {
+            } catch (RetriableException | SerializationException e) {
                 if (!registryUnavailable(e)) {
                     throw new PoisonException(e.getMessage() + causes(e), e);
                 }
@@ -53,9 +55,14 @@ final class Decoder {
         }
     }
 
+    // A registry that does not answer is an IOException. One that answers 503,
+    // because it is still starting, is a RestClientException or one of Kafka's
+    // retriable exceptions. The deserializer may wrap any of them, so look at
+    // every cause. A 404 is an answer: that schema does not exist.
     private static boolean registryUnavailable(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof IOException) {
+            if (t instanceof IOException || t instanceof RetriableException
+                    || t instanceof RestClientException r && (r.getStatus() >= 500 || r.getStatus() == 429)) {
                 return true;
             }
         }
