@@ -15,3 +15,7 @@ final    L2-3  pass
 final    L2-2  pass
 final    L2-3  pass
 final    L2-2  pass
+# L2-5 is another program (tournament/). nokey spreads single records.
+starter  L2-5  fail
+nokey    L2-5  fail
+final    L2-5  pass
