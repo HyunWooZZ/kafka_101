@@ -345,7 +345,11 @@ public class LiveOpsConsumer {
             Classified c = classify(r);
             switch (c.outcome()) {
                 case DEAD -> {
-                    parked.add(deadLetter(r, c.reason()));
+                    // With -dlq none (L8-5) the broker writes the dead letter
+                    // when we reject the record (KIP-1191).
+                    if (!dlq.equals("none")) {
+                        parked.add(deadLetter(r, c.reason()));
+                    }
                     dead.add(r);
                 }
                 case LATER -> parked.add(retry(r, 1, Instant.now().plusSeconds(2)));
@@ -420,7 +424,6 @@ public class LiveOpsConsumer {
                 // five deliveries (group.share.delivery.count.limit) the broker
                 // drops it, long before a ten-second outage is over.
                 for (ConsumerRecord<byte[], byte[]> r : records) {
-                    // Kafka 4.4 can dead-letter rejected records itself (KIP-1191).
                     consumer.acknowledge(r, dead.contains(r) ? AcknowledgeType.REJECT : AcknowledgeType.ACCEPT);
                 }
                 acknowledge(consumer);

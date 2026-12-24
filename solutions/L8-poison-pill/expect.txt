@@ -9,3 +9,8 @@ final       L8-2   pass
 # starter: no share-group mode yet.
 starter     L8-3   fail
 final       L8-3   pass
+# starter: no settings, and no share-group mode.
+starter     L8-5   fail
+# nameonly: the group names a topic that does not accept dead letters.
+nameonly    L8-5   fail
+final       L8-5   pass

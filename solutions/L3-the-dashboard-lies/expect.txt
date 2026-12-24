@@ -14,3 +14,7 @@ final      L3-3  pass
 final      L3-3  pass
 final      L3-4  pass
 final      L3-5  pass
+# L3-7 is another program (report/). patient raises max.poll.interval.ms.
+starter    L3-7  fail
+patient    L3-7  fail
+final      L3-7  pass
