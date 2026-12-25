@@ -1,0 +1,65 @@
+/* Goes with pictures.js. */
+.picture {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+
+.picture img,
+.picture-dialog img {
+  display: block;
+  margin: 0 auto;
+}
+
+.picture-dialog {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 96vw;
+  max-height: 96vh;
+  padding: 0.8rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-typeset-color);
+  outline: 0;
+  cursor: zoom-out;
+}
+
+.picture-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+/* --shape is width / height. As wide as the window, or less if the steps would
+   not fit below. */
+.picture-dialog img {
+  width: min(92vw, 66vh * var(--shape));
+  max-width: none;
+}
+
+.picture-dialog ol {
+  width: 0;
+  min-width: calc(100% - 1.25em); /* as wide as the picture, not wider */
+  margin-bottom: 0;
+  font-size: 0.9rem;
+}
+
+.picture-dialog ol li {
+  margin-bottom: 0.2em;
+}
+
+/* A tall picture has its steps on the right and uses the full height. */
+@media (orientation: landscape) {
+  .picture-dialog.tall[open] {
+    display: flex;
+    align-items: center;
+  }
+
+  .picture-dialog.tall img {
+    width: min(66vw, 90vh * var(--shape));
+  }
+
+  .picture-dialog.tall ol {
+    width: 24vw;
+    min-width: 0;
+  }
+}
