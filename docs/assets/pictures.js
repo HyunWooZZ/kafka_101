@@ -4,15 +4,20 @@
 (() => {
   const isDark = () => document.body.dataset.mdColorScheme === "slate";
 
+  async function read(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    return response.text();
+  }
+
   // An SVG in an <img> picks its colors with prefers-color-scheme. Chrome
   // answers with the page's setting, Safari always with light. So this puts
   // the answer into the SVG.
   async function paint(img) {
-    img.svg ??= fetch(img.src).then((r) => (r.ok ? r.text() : Promise.reject(r.status)));
-    const svg = await img.svg;
+    img.svg ??= await read(img.src); // keeps the text only: a failed read is tried again at the next change
     // Read the setting after the wait: the button may be pressed meanwhile.
     const query = isDark() ? "all" : "not all";
-    img.src = "data:image/svg+xml," + encodeURIComponent(svg.replace("(prefers-color-scheme:dark)", query));
+    img.src = "data:image/svg+xml," + encodeURIComponent(img.svg.replace("(prefers-color-scheme:dark)", query));
   }
 
   const pictures = [...document.querySelectorAll('.md-content img[src*="figures/"]')];
@@ -23,6 +28,7 @@
 
   const dialog = document.createElement("dialog");
   dialog.className = "picture-dialog md-typeset";
+  dialog.setAttribute("aria-label", "Enlarged picture");
   dialog.addEventListener("click", () => dialog.close());
   document.body.append(dialog);
 
@@ -34,6 +40,7 @@
     img.replaceWith(button);
     button.append(img);
     button.addEventListener("click", () => {
+      if (!img.naturalWidth) return; // not loaded yet, so it has no shape
       const big = img.cloneNode();
       const shape = img.naturalWidth / img.naturalHeight;
       big.style.setProperty("--shape", shape);
