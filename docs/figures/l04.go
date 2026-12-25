@@ -33,3 +33,28 @@ func l4Reassign() *Fig {
 		Span("i", "i", 6, 72, Red, "").Note("i", 38, "only 0 and 1: under-replicated").
 		Step(3, "i", 76, Green, ">brokers 0, 1, 2: done")
 }
+
+func l4MinISR() *Fig {
+	return New("l4-min-isr", "As brokers fail, acks=all means fewer copies; min.insync.replicas=2 refuses the write that would have only one",
+		"b0=broker 0|leader", "b1=broker 1|follower", "b2=broker 2|follower", "m1=min.insync 1|acks=all", "m2=min.insync 2|acks=all").
+		Bar("b0", 0, 100, Green, "in sync").Bar("b1", 0, 62, Green, "in sync").Crash("b1", 66, "").Bar("b2", 0, 29, Green, "in sync").Crash("b2", 33, "").
+		Step(1, "m1", 3, Green, "").Bar("m1", 6, 29, Green, "3 copies").Step(2, "m1", 37, Green, "").Bar("m1", 40, 62, Green, "2 copies").
+		Step(3, "m1", 70, Red, "").Bar("m1", 73, 100, Red, "OK, on 1 copy").
+		Bar("m2", 6, 29, Green, "3 copies").Bar("m2", 40, 62, Green, "2 copies").Step(4, "m2", 70, Gray, "").Bar("m2", 73, 100, Gray, "refused")
+}
+
+func l4Zones() *Fig {
+	return NewMap("l4-zones", "A consumer that reads from leaders fetches two of three partitions from other zones; with follower fetching it reads from its own zone",
+		"# Reads from the leaders", "a=zone a", "b=zone b", "c=zone c",
+		"# Reads from the nearest replica", "a2=zone a", "b2=zone b", "c2=zone c").
+		Bar("a", 0, 16, Blue, "P0 leader").Bar("a", 17, 25, Gray, "P1").Bar("a", 26, 34, Gray, "P2").Bar("a", 72, 90, Orange, "consumer").
+		Bar("b", 0, 8, Gray, "P0").Bar("b", 9, 25, Blue, "P1 leader").Bar("b", 26, 34, Gray, "P2").
+		Bar("c", 0, 8, Gray, "P0").Bar("c", 9, 17, Gray, "P1").Bar("c", 18, 34, Blue, "P2 leader").
+		Step(1, "a", 39, Green, "").Flow("a", 43, 70, Green, "P0").
+		Step(2, "b", 39, Red, "").Arrow("b", 43, "a", 76, Red).Note("b", 64, "=P1, P2: billed").Arrow("c", 38, "a", 84, Red).
+		Bar("a2", 0, 16, Blue, "P0 leader").Bar("a2", 17, 25, Green, "P1").Bar("a2", 26, 34, Green, "P2").Bar("a2", 72, 90, Orange, "consumer").
+		Bar("b2", 0, 8, Gray, "P0").Bar("b2", 9, 25, Blue, "P1 leader").Bar("b2", 26, 34, Gray, "P2").
+		Bar("c2", 0, 8, Gray, "P0").Bar("c2", 9, 17, Gray, "P1").Bar("c2", 18, 34, Blue, "P2 leader").
+		Step(3, "a2", 39, Green, "").Flow("a2", 43, 70, Green, "P0, P1, P2").
+		Step(4, "b2", 39, Gray, "=followers still copy from other zones")
+}

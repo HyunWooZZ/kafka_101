@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 264" width="800" height="264" role="img" aria-label="Old snapshots keep small files alive until they are expired; the sink&#39;s newest snapshot holds its Kafka offsets and must stay">
+<title>Old snapshots keep small files alive until they are expired; the sink&#39;s newest snapshot holds its Kafka offsets and must stay</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line{fill:none;stroke-width:2}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l10-expire-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l10-expire-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l10-expire-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l10-expire-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l10-expire-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="263" rx="8"/>
+<text class="name" x="16" y="47" text-anchor="start">snapshots</text>
+<text class="name" x="16" y="107" text-anchor="start">files on disk</text>
+<text class="name" x="16" y="167" text-anchor="start">keep 7 and 8</text>
+<text class="name" x="16" y="227" text-anchor="start">keep only 8</text>
+<rect class="blue" x="150" y="29" width="88.2" height="26" rx="5"/>
+<text class="label" x="194.1" y="47" text-anchor="middle">4 sink</text>
+<rect class="blue" x="250.8" y="29" width="88.2" height="26" rx="5"/>
+<text class="label" x="294.9" y="47" text-anchor="middle">5 sink</text>
+<rect class="orange" x="376.8" y="29" width="107.1" height="26" rx="5"/>
+<text class="label" x="430.4" y="47" text-anchor="middle">6 your job</text>
+<rect class="blue" x="496.5" y="29" width="88.2" height="26" rx="5"/>
+<text class="label" x="540.6" y="47" text-anchor="middle">7 sink</text>
+<rect class="orange" x="597.3" y="29" width="107.1" height="26" rx="5"/>
+<text class="label" x="650.8" y="47" text-anchor="middle">8 your job</text>
+<text class="label" x="540.6" y="23" text-anchor="middle">offset 900</text>
+<path class="line blue" d="M194.1 57L194.1 87" marker-end="url(#l10-expire-blue)"/>
+<path class="line blue" d="M294.9 57L294.9 87" marker-end="url(#l10-expire-blue)"/>
+<path class="line orange" d="M427.2 57L427.2 87" marker-end="url(#l10-expire-orange)"/>
+<path class="line blue" d="M540.6 57L540.6 87" marker-end="url(#l10-expire-blue)"/>
+<path class="line orange" d="M647.7 57L647.7 87" marker-end="url(#l10-expire-orange)"/>
+<rect class="gray" x="150" y="89" width="189" height="26" rx="5"/>
+<text class="label" x="244.5" y="107" text-anchor="middle">small files, still here</text>
+<rect class="green" x="376.8" y="89" width="327.6" height="26" rx="5"/>
+<text class="label" x="540.6" y="107" text-anchor="middle">one big file with the same rows</text>
+<circle class="mark gray" cx="357.9" cy="102" r="11"/><text class="num" x="357.9" y="106.5" text-anchor="middle">1</text>
+<rect class="green" x="150" y="149" width="189" height="26" rx="5"/>
+<text class="label" x="244.5" y="167" text-anchor="middle">deleted</text>
+<circle class="mark green" cx="364.2" cy="162" r="11"/><text class="num" x="364.2" y="166.5" text-anchor="middle">2</text>
+<rect class="green" x="496.5" y="149" width="88.2" height="26" rx="5"/>
+<text class="label" x="540.6" y="167" text-anchor="middle">7 sink</text>
+<rect class="green" x="597.3" y="149" width="107.1" height="26" rx="5"/>
+<text class="label" x="650.8" y="167" text-anchor="middle">8 your job</text>
+<circle class="mark green" cx="729.6" cy="162" r="11"/><text class="num" x="729.6" y="166.5" text-anchor="middle">3</text>
+<rect class="green" x="150" y="209" width="189" height="26" rx="5"/>
+<text class="label" x="244.5" y="227" text-anchor="middle">deleted</text>
+<rect class="red" x="496.5" y="209" width="88.2" height="26" rx="5"/>
+<text class="label" x="540.6" y="227" text-anchor="middle">gone</text>
+<rect class="green" x="597.3" y="209" width="107.1" height="26" rx="5"/>
+<text class="label" x="650.8" y="227" text-anchor="middle">8 your job</text>
+<circle class="mark red" cx="471.3" cy="222" r="11"/><text class="num" x="471.3" y="226.5" text-anchor="middle">4</text>
+<text class="label" x="482.3" y="203" text-anchor="end">offset 900 is lost</text>
+</svg>

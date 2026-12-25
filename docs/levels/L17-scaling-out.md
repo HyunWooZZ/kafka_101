@@ -36,6 +36,14 @@ A new broker receives only partitions created after it joins. Moving an existing
 
 Cruise Control models each broker's load (disk, network in and out, CPU, replicas, leaders) and searches for moves that satisfy an ordered list of **goals**. Hard goals (rack awareness, capacity) must hold, and soft goals (distribution) are optimized. A `KafkaRebalance` asks for a proposal in a **mode**: `full`, `add-brokers`, or `remove-brokers`. Strimzi shows the proposal, waits for approval (`strimzi.io/rebalance=approve`), and executes it.
 
+![Timeline: you apply a KafkaRebalance, Cruise Control computes a plan, and Strimzi shows it as ProposalReady. Replicas move only after you approve. Without the approval nothing ever moves.](../figures/l17-approval.svg)
+
+1. You apply a `KafkaRebalance` with a mode. Strimzi hands it to Cruise Control.
+2. Cruise Control compares the load with the goals and plans the moves. Strimzi shows the plan in the resource: `ProposalReady`.
+3. You read the plan and approve it.
+4. Only now do replicas move.
+5. Without the approval the plan stays a plan. A resource that says `ProposalReady` is not a finished rebalance.
+
 ### 3. Throttles keep producers fast
 
 Copying logs competes with producers and followers for network and disk. `replicationThrottle` (bytes/s) and `concurrentPartitionMovementsPerBroker` bound the move: too loose and producer latency rises, too tight and the move never finishes.

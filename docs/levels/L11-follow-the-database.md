@@ -41,6 +41,13 @@ A new connector first snapshots the table (records with `op: r`) at a consistent
 
 A Debezium record is an envelope: `before`, `after`, `source` (LSN, transaction, timestamp), and `op`. The `ExtractNewRecordState` transform flattens it to the `after` row and can add envelope fields as columns (`__op`, `__lsn`) and mark deletes (`__deleted`). An append-only **changelog table** of such rows never loses history; "current state" is a query.
 
+![An update record's after part becomes the row, its op and lsn become columns. A delete has nothing in after, so the row is marked with __deleted true. Without the mark the table would still show the old coins.](../figures/l11-envelope.svg)
+
+1. The transform takes the `after` part: this is the row as it is now.
+2. Operation and position become columns, so that a query can find the newest change.
+3. A delete has no `after`. The transform takes what `before` has, which is at least the key, and sets `__deleted`.
+4. Without the mark, the delete leaves no row at all, and the newest row still says that p7 has 5 coins.
+
 ### 4. The outbox
 
 Saving an order and publishing an event are two writes to two systems; no protocol makes them atomic. The **outbox pattern** writes the event into an `outbox` table in the same database transaction as the order. CDC publishes committed outbox rows, and Debezium's **outbox event router** sends each one to the topic its `aggregatetype` names, with its `payload` as the value.
@@ -65,6 +72,13 @@ Every step of the pipeline could hide a column. The earlier it happens, the fewe
 | The source connector's column settings (Debezium) | the database and the connector's memory |
 | A transform in the sink | the topic, its replicas, every other consumer |
 | A masking view or policy in the query engine | the topic and the table's files |
+
+![Four places to hide a column, from the publication to a query view. The later it happens, the more of database, connector, topic, and table files hold the real value.](../figures/l11-where-pii.svg)
+
+1. The publication leaves the column out: the real value never leaves the database.
+2. The connector changes it: the real value was in the connector's memory, and in nothing that is stored.
+3. The sink changes it: the topic has the real value, and so has everybody who can read the topic.
+4. The query engine hides it: the topic and the table's files both have the real value.
 
 Debezium changes a captured column before it writes the record, for the snapshot and the stream, in `before` and `after`:
 

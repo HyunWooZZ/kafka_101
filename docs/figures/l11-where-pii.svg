@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 324" width="800" height="324" role="img" aria-label="The later a column is hidden, the more places hold the real value: database, connector, topic, or the table&#39;s files">
+<title>The later a column is hidden, the more places hold the real value: database, connector, topic, or the table&#39;s files</title>
+<style>
+.card{fill:#fff;stroke:#d0d7de}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:14px;fill:#1f2328}
+.head{font-size:15px;font-weight:700}.name{font-weight:600}.small{font-size:12px;fill:#59636e}
+.num{font-size:13px;font-weight:700;fill:#fff}
+.lane{stroke:#d0d7de;stroke-width:2}
+rect.blue{fill:#d6e6ff;stroke:#2f6fd8}rect.orange{fill:#ffe3c7;stroke:#c2620c}rect.green{fill:#cdeed5;stroke:#23833f}
+rect.red{fill:#ffd7d5;stroke:#c9302c}rect.gray{fill:#eceff2;stroke:#8b949e}
+rect.span{stroke:none;opacity:.55}
+.mark{stroke:none}circle.blue{fill:#2f6fd8}circle.orange{fill:#b85a08}circle.green{fill:#23833f}circle.red{fill:#c9302c}circle.gray{fill:#59636e}
+.line{fill:none;stroke-width:2}
+path.blue{stroke:#2f6fd8}path.orange{stroke:#b85a08}path.green{stroke:#23833f}path.red{stroke:#c9302c}path.gray{stroke:#59636e}
+.tip-blue{fill:#2f6fd8}.tip-orange{fill:#b85a08}.tip-green{fill:#23833f}.tip-red{fill:#c9302c}.tip-gray{fill:#59636e}
+.cross{fill:none;stroke:#c9302c;stroke-width:4;stroke-linecap:round}.thin{stroke-width:3}
+@media (prefers-color-scheme:dark){
+.card{fill:#1b2028;stroke:#3d444d}
+text{fill:#e6edf3}.small{fill:#a5aeb8}.num{fill:#fff}
+.lane{stroke:#3d444d}
+rect.blue{fill:#1c3a66;stroke:#6ea8ff}rect.orange{fill:#5a3413;stroke:#f0a35e}rect.green{fill:#1a4a2a;stroke:#5ccb7b}
+rect.red{fill:#642422;stroke:#ff8a84}rect.gray{fill:#30363d;stroke:#8b949e}
+path.blue{stroke:#6ea8ff}path.orange{stroke:#f0a35e}path.green{stroke:#5ccb7b}path.red{stroke:#ff8a84}path.gray{stroke:#a5aeb8}
+.tip-blue{fill:#6ea8ff}.tip-orange{fill:#f0a35e}.tip-green{fill:#5ccb7b}.tip-red{fill:#ff8a84}.tip-gray{fill:#a5aeb8}
+.cross{stroke:#ff8a84}
+}
+</style>
+<defs>
+<marker id="l11-where-pii-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-blue" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l11-where-pii-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-orange" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l11-where-pii-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-green" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l11-where-pii-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-red" d="M0 0L10 5L0 10z"/></marker>
+<marker id="l11-where-pii-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip-gray" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="799" height="323" rx="8"/>
+<text class="name" x="16" y="47" text-anchor="start"></text>
+<text class="name" x="16" y="99" text-anchor="start">publication</text>
+<text class="small" x="16" y="116" text-anchor="start">column list</text>
+<text class="name" x="16" y="167" text-anchor="start">connector setting</text>
+<text class="name" x="16" y="227" text-anchor="start">sink transform</text>
+<text class="name" x="16" y="287" text-anchor="start">query view</text>
+<text class="label" x="213" y="23" text-anchor="middle">database</text>
+<text class="label" x="339" y="23" text-anchor="middle">connector</text>
+<text class="label" x="465" y="23" text-anchor="middle">topic</text>
+<text class="label" x="591" y="23" text-anchor="middle">table files</text>
+<text class="label" x="717" y="23" text-anchor="middle">query</text>
+<rect class="gray" x="150" y="89" width="119.7" height="26" rx="5"/>
+<text class="label" x="209.9" y="107" text-anchor="middle">real value</text>
+<circle class="mark green" cx="288.6" cy="102" r="11"/><text class="num" x="288.6" y="106.5" text-anchor="middle">1</text>
+<rect class="green" x="307.5" y="89" width="472.5" height="26" rx="5"/>
+<text class="label" x="543.8" y="107" text-anchor="middle">hidden</text>
+<rect class="gray" x="150" y="149" width="119.7" height="26" rx="5"/>
+<text class="label" x="209.9" y="167" text-anchor="middle">real value</text>
+<rect class="red" x="276" y="149" width="119.7" height="26" rx="5"/>
+<text class="label" x="335.9" y="167" text-anchor="middle">real value</text>
+<circle class="mark green" cx="414.6" cy="162" r="11"/><text class="num" x="414.6" y="166.5" text-anchor="middle">2</text>
+<rect class="green" x="433.5" y="149" width="346.5" height="26" rx="5"/>
+<text class="label" x="606.8" y="167" text-anchor="middle">hidden</text>
+<rect class="gray" x="150" y="209" width="119.7" height="26" rx="5"/>
+<text class="label" x="209.9" y="227" text-anchor="middle">real value</text>
+<rect class="red" x="276" y="209" width="245.7" height="26" rx="5"/>
+<text class="label" x="398.9" y="227" text-anchor="middle">real value</text>
+<circle class="mark green" cx="540.6" cy="222" r="11"/><text class="num" x="540.6" y="226.5" text-anchor="middle">3</text>
+<rect class="green" x="559.5" y="209" width="220.5" height="26" rx="5"/>
+<text class="label" x="669.8" y="227" text-anchor="middle">hidden</text>
+<rect class="gray" x="150" y="269" width="119.7" height="26" rx="5"/>
+<text class="label" x="209.9" y="287" text-anchor="middle">real value</text>
+<rect class="red" x="276" y="269" width="371.7" height="26" rx="5"/>
+<text class="label" x="461.9" y="287" text-anchor="middle">real value</text>
+<circle class="mark green" cx="666.6" cy="282" r="11"/><text class="num" x="666.6" y="286.5" text-anchor="middle">4</text>
+<rect class="green" x="685.5" y="269" width="94.5" height="26" rx="5"/>
+<text class="label" x="732.8" y="287" text-anchor="middle">hidden</text>
+</svg>

@@ -33,6 +33,11 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-25 (2): pictures of what is where
+
+- **22 more pictures**, now 61: where keys, hot partitions, and replicas are, how a reader's schema meets the writer's, where a failed record goes, which files a snapshot keeps, where personal data is left, what an ACL and a quota cover, and more. They are in the guides and on the pages of the quests that need them.
+- Only the guides and pages change. Nothing to do; `make build` is not needed.
+
 ### 2026-12-25: a page for every quest, and pictures for what happens in which order
 
 - **Every quest has its own web page**, for example [L3-2](quests/L3-2.md), always in the same order: when you pass (in plain words), what to do in numbered steps, the details, and what to do when you are stuck. They are in the menu under each level.

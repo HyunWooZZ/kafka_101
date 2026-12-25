@@ -50,6 +50,13 @@ Side effects outside Flink need the same boundary. Iceberg's sink writes data fi
 
 An aggregate over a stream updates its results. With a primary key and `write.upsert.enabled`, the sink writes each update as an equality delete of the old row plus the new row (Iceberg v2). Readers merge them; maintenance (L10) compacts them away.
 
+![Checkpoint 8 adds a row with p7 at 5. Checkpoint 9 adds a delete for older rows of p7 and a new row with 6. A reader merges them and sees 6. Without the delete it would see two rows.](../figures/l13-upsert.svg)
+
+1. The first checkpoint adds a file with p7's row: 5.
+2. The count changes. The sink does not touch the old file: it adds a delete for every older row of p7, and a new row.
+3. A reader puts the files together, applies the delete, and sees one row: 6.
+4. Without the delete, both rows would be there, and p7 would be counted twice.
+
 ## Quests
 
 Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.

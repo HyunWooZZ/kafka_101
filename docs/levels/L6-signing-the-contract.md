@@ -43,6 +43,13 @@ Avro bodies carry no field names, only values in schema order, so a reader **mus
 
 This is how a consumer built for v2 reads v1 records: `platform` was not written, so it gets v2's default, `"unknown"`.
 
+![Three cases. A v2 reader of v1 bytes gets platform from the default. A v1 reader of v2 bytes skips platform. A reader whose new field has no default gets an error.](../figures/l6-resolution.svg)
+
+1. A field that both schemas have arrives as it was written.
+2. v2's reader wants `platform`, and v1 never wrote it. The reader's default fills it: `"unknown"`.
+3. The other way round, v2 wrote `platform`, and v1's reader does not know it. It is skipped.
+4. Without a default there is nothing to put into the field, and the record cannot be read.
+
 ### 4. The registry is a dependency at startup and at every new ID
 
 Producers need the registry to register; consumers need it the first time they see an ID. Once warm, both run without it. A registry outage therefore hurts exactly when something changes: a deploy, a restart, or a new schema version. That is the moment L6-3 picks.

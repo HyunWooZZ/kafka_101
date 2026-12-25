@@ -55,3 +55,37 @@ func l8Share() *Fig {
 		Step(4, "b", 54, Gray, ">login again, at once").Arrow("b", 56, "m2", 61, Blue).Bar("m2", 61, 77, Blue, "2nd delivery").Note("m2", 80, "...").
 		Bar("m2", 83, 90, Red, "5th").Step(5, "m2", 94, Red, "_<still fails: dropped")
 }
+
+func l6Resolution() *Fig {
+	return NewMap("l6-resolution", "The reader gets the fields of its own schema: shared fields as written, missing ones from the default, extra ones skipped, and an error without a default",
+		"# Written with v1, read with v2", "w1=in the bytes|v1", "r1=what the code gets|v2",
+		"# Written with v2, read with v1", "w2=in the bytes|v2", "r2=what the code gets|v1",
+		"# The new field has no default", "w3=in the bytes|v1", "r3=what the code gets|v2").
+		Bar("w1", 0, 22, Blue, "player_id").Bar("w1", 26, 48, Blue, "amount").Arrow("w1", 11, "r1", 11, Green).Arrow("w1", 37, "r1", 37, Green).
+		Bar("r1", 0, 22, Green, "player_id").Bar("r1", 26, 48, Green, "amount").Step(1, "w1", 53, Green, "=same field: the value").
+		Bar("r1", 56, 90, Orange, "platform: \"unknown\"").Step(2, "r1", 52, Orange, "").
+		Bar("w2", 0, 22, Blue, "player_id").Bar("w2", 26, 48, Blue, "amount").Bar("w2", 56, 78, Gray, "platform").Arrow("w2", 11, "r2", 11, Green).Arrow("w2", 37, "r2", 37, Green).
+		Bar("r2", 0, 22, Green, "player_id").Bar("r2", 26, 48, Green, "amount").Step(3, "r2", 60, Gray, "=platform is skipped").
+		Bar("w3", 0, 22, Blue, "player_id").Bar("w3", 26, 48, Blue, "amount").Bar("r3", 56, 78, Red, "platform: ?").Step(4, "r3", 52, Red, "<error: nothing to put here")
+}
+
+func l7NewContract() *Fig {
+	return New("l7-new-contract", "An upcaster copies the old topic into a new one, readers move one by one, and the old topic is retired only after the last of them",
+		"o=old topic|v2", "u=upcaster", "n=new topic|v3", "f=finance", "a=analytics").
+		Bar("o", 0, 84, Blue, "producers go on writing here").
+		Step(1, "u", 8, Orange, "").Bar("u", 11, 84, Orange, "copies every event as v3").Arrow("u", 16, "n", 20, Orange).
+		Bar("n", 21, 100, Green, "the same events, new shape").
+		Bar("f", 0, 34, Blue, "reads v2").Step(2, "f", 38, Green, "").Bar("f", 41, 100, Green, "reads v3").
+		Bar("a", 0, 40, Blue, "reads v2").Bar("a", 41, 66, Red, "still needs v2").Step(3, "a", 70, Green, "").Bar("a", 73, 100, Green, "reads v3").
+		Note("a", 53, "_if v2 were gone now: breaks").
+		Step(4, "o", 88, Gray, "<last reader has moved: retired")
+}
+
+func l8WhereNext() *Fig {
+	return NewMap("l8-where-next", "Whether an error goes away decides where the record goes: never, later for this record, or later for every record",
+		"n=never works|bytes, bad value", "t=later, this one|fraud check busy", "e=later, for all|database down", "x=wrong choice|database down").
+		Step(1, "n", 3, Orange, "").Flow("n", 7, 40, Orange, "park it for good").Bar("n", 41, 68, Orange, "dead-letter topic").Note("n", 72, "=partition goes on").
+		Step(2, "t", 3, Blue, "").Flow("t", 7, 40, Blue, "park it for a while").Bar("t", 41, 68, Blue, "retry topic").Note("t", 72, "=partition goes on").
+		Step(3, "e", 3, Gray, "").Flow("e", 7, 40, Gray, "keep it").Bar("e", 41, 68, Gray, "wait and try again").Note("e", 72, "=partition waits").
+		Step(4, "x", 3, Red, "").Flow("x", 7, 40, Red, "park them all").Bar("x", 41, 68, Red, "dead-letter topic").Note("x", 72, "=full of good records")
+}

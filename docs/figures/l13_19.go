@@ -103,3 +103,83 @@ func l19Offsets() *Fig {
 		Step(4, "s", 76, Red, ">region is lost").
 		Arrow("y", 48, "d", 62, Orange).Step(5, "d", 64, Orange, "_starts at 41").Step(6, "d", 84, Red, "41 to 43 again")
 }
+
+func l13Upsert() *Fig {
+	return NewMap("l13-upsert", "An update writes a delete for the old row and the new row; readers put them together, and without the delete they would see both",
+		"f1=checkpoint 8 adds", "f2=checkpoint 9 adds", "r=a reader sees", "x=without the delete").
+		Bar("f1", 0, 26, Blue, "row: p7 has 5").Step(1, "f1", 31, Blue, "").
+		Bar("f2", 0, 26, Orange, "delete: older p7").Bar("f2", 40, 66, Green, "row: p7 has 6").Step(2, "f2", 71, Orange, "").
+		Bar("r", 40, 66, Green, "p7 has 6").Step(3, "r", 71, Green, "=one row, after merging").
+		Bar("x", 0, 26, Red, "p7 has 5").Bar("x", 40, 66, Red, "p7 has 6").Step(4, "x", 71, Red, "=two rows for one player")
+}
+
+func l15LagTime() *Fig {
+	return NewMap("l15-lag-time", "10,000 records are 3 seconds behind at peak and almost 3 hours at night; 30 seconds mean the same at any hour",
+		"# Alert at 10,000 records behind", "p=peak|3,000 a second", "n=night|1 a second",
+		"# Alert at 30 seconds behind", "p2=peak|3,000 a second", "n2=night|1 a second").
+		Bar("p", 0, 10, Blue, "3 s").Step(1, "p", 14, Red, "=pages for nothing: the SLA allows 30 s").
+		Bar("n", 0, 74, Red, "almost 3 hours").Step(2, "n", 78, Red, "=far too late").
+		Bar("p2", 0, 30, Green, "90,000 records").Step(3, "p2", 34, Green, "=both page at the SLA's limit").
+		Bar("n2", 0, 30, Green, "30 records")
+}
+
+func l16ACL() *Fig {
+	return NewMap("l16-acl", "A consumer needs Read on the topic and on its group; a prefix covers every topic with that beginning, and everything else is refused",
+		"a=live-ops|both rights", "b=live-ops|topic only", "c=analytics|prefix analytics.", "d=analytics|same rule").
+		Step(1, "a", 3, Blue, "").Bar("a", 7, 34, Green, "topic: Read").Flow("a", 36, 42, Green, "").Bar("a", 43, 70, Green, "group: Read").Note("a", 73, "=reads events").
+		Step(2, "b", 3, Red, "").Bar("b", 7, 34, Green, "topic: Read").Flow("b", 36, 42, Red, "").Bar("b", 43, 70, Red, "group: no rule").Note("b", 73, "=refused").
+		Step(3, "c", 3, Blue, "").Bar("c", 7, 34, Green, "analytics.daily").Bar("c", 43, 70, Green, "analytics.new").Note("c", 73, "=both allowed").
+		Step(4, "d", 3, Gray, "").Bar("d", 7, 34, Gray, "game.events").Note("d", 73, "=refused")
+}
+
+func l16Quota() *Fig {
+	return NewMap("l16-quota", "Each broker enforces a client's quota on its own, so a client that writes to three brokers gets three times the quota",
+		"b0=broker 0", "b1=broker 1", "b2=broker 2", "s=together").
+		Bar("b0", 0, 14, Orange, "client").Flow("b0", 16, 34, Orange, "").Bar("b0", 36, 60, Blue, "2 MB/s").Step(1, "b0", 65, Blue, "=answers late, client waits").
+		Bar("b1", 0, 14, Orange, "client").Flow("b1", 16, 34, Orange, "").Bar("b1", 36, 60, Blue, "2 MB/s").Step(2, "b1", 65, Blue, "=knows only its own part").
+		Bar("b2", 0, 14, Orange, "client").Flow("b2", 16, 34, Orange, "").Bar("b2", 36, 60, Blue, "2 MB/s").
+		Bar("s", 0, 60, Red, "6 MB/s").Step(3, "s", 65, Red, "=three times the quota")
+}
+
+func l17Approval() *Fig {
+	return New("l17-approval", "A rebalance is asked for, planned, and approved before anything moves",
+		"y=you", "s=Strimzi", "c=Cruise Control", "b=replicas", "x=without step 3").
+		Step(1, "y", 3, Blue, ">KafkaRebalance, with a mode").Arrow("y", 5, "s", 10, Blue).Arrow("s", 12, "c", 17, Gray).
+		Bar("c", 17, 40, Orange, "load, goals, moves").Arrow("c", 40, "s", 45, Orange).Step(2, "s", 47, Orange, ">ProposalReady").
+		Bar("b", 0, 74, Gray, "stay where they are").
+		Step(3, "y", 66, Green, ">approve").Arrow("y", 68, "s", 71, Green).Arrow("s", 72, "c", 74, Green).
+		Bar("c", 75, 100, Green, "carries it out").Step(4, "b", 78, Green, "").Bar("b", 81, 100, Green, "move").
+		Bar("x", 0, 93, Red, "the plan is ready, and nothing ever moves").Step(5, "x", 97, Red, "")
+}
+
+func l18ReadOld() *Fig {
+	return NewMap("l18-read-old", "A fetch in the local tail is answered from disk; an older one is answered by the broker with a chunk from remote storage",
+		"c=consumer asks for", "b=broker's disk", "r=remote storage").
+		Bar("c", 8, 24, Orange, "offset 5").Bar("c", 68, 84, Blue, "offset 120").
+		Bar("b", 0, 32, Red, "0 to 99: not here").Bar("b", 60, 92, Green, "100 to 149").
+		Arrow("c", 76, "b", 76, Blue).Step(3, "b", 97, Green, "").
+		Arrow("c", 16, "b", 16, Orange).Step(1, "b", 37, Red, "=not here any more").
+		Arrow("b", 16, "r", 16, Orange).Bar("r", 0, 32, Green, "0 to 99").Step(2, "r", 37, Green, "=a chunk, kept in a cache")
+}
+
+func l19Connectors() *Fig {
+	f := NewMap("l19-connectors", "Three connectors carry three things: records with offset pairs, group offsets, and heartbeats; without the second a group does not know where to start",
+		"r=MirrorSource", "o=MirrorCheckpoint", "h=MirrorHeartbeat", "x=without checkpoints")
+	for _, row := range []string{"r", "o", "h"} {
+		f.Bar(row, 0, 14, Blue, "studio").Bar(row, 86, 100, Green, "DR")
+	}
+	return f.
+		Step(1, "r", 19, Blue, "").Flow("r", 23, 84, Blue, "records, topic settings, offset pairs").
+		Step(2, "o", 19, Orange, "").Flow("o", 23, 84, Orange, "where each group is, in DR's offsets").
+		Step(3, "h", 19, Gray, "").Flow("h", 23, 84, Gray, "I am alive").
+		Bar("x", 86, 100, Green, "DR").Step(4, "x", 81, Red, "<the events are there, the group's place is not")
+}
+
+func l19Names() *Fig {
+	return NewMap("l19-names", "A prefix tells a copy from an original, so nothing goes back; with the same name in both directions the copy is copied again and again",
+		"# Default names", "s=studio", "d=DR",
+		"# Same name, both directions", "s2=studio", "d2=DR").
+		Bar("s", 0, 22, Blue, "game.events").Arrow("s", 11, "d", 18, Blue).Bar("d", 8, 42, Blue, "studio.game.events").Step(1, "d", 47, Green, "=clearly a copy: stays here").
+		Bar("s2", 0, 22, Blue, "game.events").Arrow("s2", 11, "d2", 30, Blue).Bar("d2", 24, 46, Blue, "game.events").Step(2, "d2", 51, Red, "=looks like an original").
+		Arrow("d2", 38, "s2", 52, Red).Bar("s2", 44, 66, Red, "game.events").Step(3, "s2", 71, Red, "=every event twice")
+}

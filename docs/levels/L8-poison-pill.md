@@ -36,6 +36,13 @@ The question to ask about an error is not where it came from, but **will it work
 | Fraud service throws `TryAgainException` | yes, for this record | retry later, without blocking the partition |
 | Database down | yes, for every record | stop and retry: nothing can be done anyway |
 
+![Four cases. Never works: dead-letter topic. Works later for this record: retry topic. Works later for every record: wait and try again. Mixed up: a database outage fills the dead-letter topic with good records.](../figures/l8-where-next.svg)
+
+1. It will never work. Park the record for good, and go on with the next one.
+2. It will work later, and only this record has the problem. Park it for a while, and go on.
+3. It will work later, but no record works now. Parking helps nobody: keep the record, wait, and try again.
+4. Mixing up the last two is expensive: during a database outage every good record ends up in the dead-letter topic.
+
 ### 3. Dead-letter and retry topics
 
 A **dead-letter topic** (DLQ) keeps the record **exactly as it arrived** (the same bytes, so it can be replayed once the bug is fixed), plus headers saying why, where it came from (topic, partition, offset), and when. A **retry topic** parks a record with a "not before" time; a second consumer picks it up when the time comes, tries again, and either succeeds, parks it again with a longer delay, or gives up into the DLQ after enough attempts.

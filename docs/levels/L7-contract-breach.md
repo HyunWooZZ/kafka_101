@@ -49,6 +49,13 @@ Both kinds of reader exist during every release, because nobody upgrades at the 
 
 Some changes are worth breaking compatibility for, such as money with a currency. They do not go into the old subject. They get a new topic (and subject), filled from the old one by an **upcaster**, and readers move over one by one. The old topic is retired when its last reader has moved and its retention has passed.
 
+![Timeline: an upcaster copies the old v2 topic into a new v3 topic. Finance moves early, analytics late. The old topic is retired only after analytics has moved.](../figures/l7-new-contract.svg)
+
+1. The upcaster reads the old topic from the beginning and writes every event into the new topic as v3. Producers and readers notice nothing.
+2. Finance moves to the new topic when it is ready.
+3. Analytics moves much later. Until then it needs the old topic: retiring it too early breaks analytics.
+4. The last reader has moved, and the retention has passed. Now the old topic can go.
+
 ## Quests
 
 Work from the quest's own page, linked at the top. It repeats what is below for that quest: commands, longer reading, and tables.

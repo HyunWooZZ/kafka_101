@@ -39,7 +39,15 @@ With tiering on, `retention.ms` / `retention.bytes` still say how long a record 
 
 ### 3. Reading old offsets
 
+<!-- pictures for L18-2 -->
+
 A fetch for an offset older than the local tail goes to remote storage. The plugin reads it in chunks and caches them. ListOffsets has a timestamp for the first local offset (`-4`, "earliest-local", KIP-1005). quest grades how much of the topic is still local with it.
+
+![A fetch for offset 5 does not find it on the broker's disk, which holds 100 to 149. The broker gets a chunk with it from remote storage. A fetch for offset 120 is answered from the disk.](../figures/l18-read-old.svg)
+
+1. A consumer asks for offset 5. The broker has deleted its copy: only 100 to 149 are still on its disk.
+2. The broker gets a chunk with offset 5 from remote storage, keeps it in a cache, and answers. The consumer notices only that it takes longer.
+3. Offset 120 is still on the broker's disk and is answered as always.
 
 ## Quests
 
