@@ -33,6 +33,12 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-25 (3): larger pictures
+
+- **Click a picture on the site to enlarge it.** It opens in the full window with its numbered steps next to it. Esc or a click closes it.
+- The pictures follow the site's light/dark button in every browser. In Safari they were always light.
+- Only the site changes. Nothing to do; `make build` is not needed.
+
 ### 2026-12-25 (2): pictures of what is where
 
 - **22 more pictures**, now 61: where keys, hot partitions, and replicas are, how a reader's schema meets the writer's, where a failed record goes, which files a snapshot keeps, where personal data is left, what an ACL and a quota cover, and more. They are in the guides and on the pages of the quests that need them.
