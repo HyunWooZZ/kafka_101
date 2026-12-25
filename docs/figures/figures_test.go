@@ -130,3 +130,20 @@ func TestFiguresAreExplained(t *testing.T) {
 		}
 	}
 }
+
+// The site's script finds the dark colors by the text of their media query. If
+// the two differ, Safari shows every picture in light colors and Chrome hides it.
+func TestScriptFindsTheDarkColors(t *testing.T) {
+	js, err := os.ReadFile("../assets/pictures.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`\.svg\.replace\("([^"]+)"`).FindSubmatch(js)
+	if m == nil {
+		t.Fatal("pictures.js no longer replaces the media query of the dark colors; update this test")
+	}
+	// The script replaces the first one only.
+	if query := string(m[1]); strings.Count(style, query) != 1 || strings.Count(style, "prefers-color-scheme") != 1 {
+		t.Errorf("the style in draw.go must have %q exactly once, and no other color scheme query", query)
+	}
+}
