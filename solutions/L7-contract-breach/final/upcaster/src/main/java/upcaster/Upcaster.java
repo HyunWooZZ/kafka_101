@@ -6,9 +6,11 @@ package upcaster;
 import io.confluent.kafka.schemaregistry.avro.AvroSchema;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroSerializer;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.ProducerFencedException;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.WakeupException;
@@ -73,13 +76,15 @@ public class Upcaster {
         // Read v2 as in L6: schemas cached by ID, resolved against our reader schema.
         avro.configure(Map.of(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, registry), false);
 
-        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(cprops);
+        try (avro;
+                KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(cprops);
                 KafkaProducer<byte[], Object> producer = new KafkaProducer<>(pprops)) {
             producer.initTransactions();
             consumer.subscribe(List.of(topic));
             stopOnShutdown(consumer);
             System.err.printf("instance %d joined group %s%n", instance, group);
 
+            long backoff = 100; // ms to wait after an aborted transaction
             while (true) {
                 ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                 if (records.isEmpty()) {
@@ -92,17 +97,25 @@ public class Upcaster {
                     }
                     producer.sendOffsetsToTransaction(records.nextOffsets(), consumer.groupMetadata());
                     commit(producer);
-                } catch (ProducerFencedException | SerializationException e) {
-                    // Fenced: this producer can never be used again. A record that
-                    // cannot be converted: reading it again changes nothing, so
-                    // stop instead of aborting and rewinding forever (L8 sends
-                    // such records to a dead-letter topic). Closing the producer
-                    // aborts the open transaction.
+                    backoff = 100;
+                } catch (ProducerFencedException e) {
+                    // This producer can never be used again.
                     throw e;
                 } catch (KafkaException e) {
+                    if (e instanceof SerializationException && !registryUnavailable(e)) {
+                        // A record that cannot be converted: reading it again
+                        // changes nothing, so stop instead of aborting and
+                        // rewinding forever (L8 sends such records to a
+                        // dead-letter topic). Closing the producer aborts the
+                        // open transaction.
+                        throw e;
+                    }
                     System.err.println("transaction aborted, reading again from committed offsets: " + e);
                     producer.abortTransaction();
                     rewind(consumer);
+                    // An error that lasts would otherwise repeat this at full speed.
+                    Thread.sleep(backoff);
+                    backoff = Math.min(2 * backoff, 2000);
                 }
             }
         } catch (WakeupException e) {
@@ -145,6 +158,18 @@ public class Upcaster {
         try (SchemaRegistryClient client = new CachedSchemaRegistryClient(registry, 10)) {
             client.register(subject, new AvroSchema(V3));
         }
+    }
+
+    // A registry that does not answer, or answers 5xx or 429, is an outage. The
+    // serializers may wrap the error, so look at every cause (see L6).
+    static boolean registryUnavailable(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof IOException || t instanceof RetriableException
+                    || t instanceof RestClientException r && (r.getStatus() >= 500 || r.getStatus() == 429)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // A commit that times out does not say whether the transaction was

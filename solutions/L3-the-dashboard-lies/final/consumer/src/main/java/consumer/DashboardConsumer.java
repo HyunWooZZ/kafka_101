@@ -102,47 +102,48 @@ public class DashboardConsumer {
                 props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 10_000);
             }
 
-            KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props);
-            consumer.subscribe(List.of(topic));
-            stopOnShutdown(consumer);
-            System.err.printf("instance %d joined group %s (%s protocol)%n", instance, group, protocol);
+            // Closed whatever happens below, the last commit included.
+            try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props)) {
+                consumer.subscribe(List.of(topic));
+                stopOnShutdown(consumer);
+                System.err.printf("instance %d joined group %s (%s protocol)%n", instance, group, protocol);
 
-            // applied is false while a poll's records are not all in the
-            // database; never commit then.
-            boolean applied = true;
-            try {
-                while (true) {
-                    ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
-                    applied = false;
-                    // Partitions in parallel, records within a partition in order.
-                    List<Future<?>> done = new ArrayList<>();
-                    for (TopicPartition tp : records.partitions()) {
-                        List<ConsumerRecord<byte[], byte[]>> batch = records.records(tp);
-                        done.add(workers.submit(() -> {
-                            handlePartition(db, batch);
-                            return null;
-                        }));
+                // applied is false while a poll's records are not all in the
+                // database; never commit then.
+                boolean applied = true;
+                try {
+                    while (true) {
+                        ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
+                        applied = false;
+                        // Partitions in parallel, records within a partition in order.
+                        List<Future<?>> done = new ArrayList<>();
+                        for (TopicPartition tp : records.partitions()) {
+                            List<ConsumerRecord<byte[], byte[]>> batch = records.records(tp);
+                            done.add(workers.submit(() -> {
+                                handlePartition(db, batch);
+                                return null;
+                            }));
+                        }
+                        for (Future<?> f : done) {
+                            f.get(); // throws if the partition could not be applied
+                        }
+                        applied = true;
+                        commit(consumer);
                     }
-                    for (Future<?> f : done) {
-                        f.get(); // throws if the partition could not be applied
+                } catch (WakeupException e) {
+                    // Shutting down.
+                } catch (ExecutionException e) {
+                    // Do not commit past records that were not applied. Exiting
+                    // hands these partitions to a member that will retry them.
+                    System.err.println("apply failed, not committing: " + e.getCause());
+                    throw e;
+                } finally {
+                    if (applied) {
+                        // SIGTERM may have arrived during a commit: the work is done,
+                        // and committing it saves the next owner from redoing it.
+                        commit(consumer);
                     }
-                    applied = true;
-                    commit(consumer);
                 }
-            } catch (WakeupException e) {
-                // Shutting down.
-            } catch (ExecutionException e) {
-                // Do not commit past records that were not applied. Exiting
-                // hands these partitions to a member that will retry them.
-                System.err.println("apply failed, not committing: " + e.getCause());
-                throw e;
-            } finally {
-                if (applied) {
-                    // SIGTERM may have arrived during a commit: the work is done,
-                    // and committing it saves the next owner from redoing it.
-                    commit(consumer);
-                }
-                consumer.close();
             }
         }
     }

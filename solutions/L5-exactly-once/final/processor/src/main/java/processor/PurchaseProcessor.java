@@ -26,7 +26,7 @@ import studio.Flags;
 import studio.GameEvent;
 
 public class PurchaseProcessor {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws InterruptedException {
         Flags flags = Flags.parse(args);
         String brokers = flags.string("brokers", "localhost:30093");
         String topic = flags.string("topic", "game.events");
@@ -72,6 +72,7 @@ public class PurchaseProcessor {
             stopOnShutdown(consumer);
             System.err.printf("instance %d joined group %s%n", instance, group);
 
+            long backoff = 100; // ms to wait after an aborted transaction
             while (true) {
                 ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                 if (records.isEmpty()) {
@@ -80,7 +81,7 @@ public class PurchaseProcessor {
                 producer.beginTransaction();
                 try {
                     for (ConsumerRecord<byte[], byte[]> r : records) {
-                        if (isPurchase(r.value())) {
+                        if (isPurchase(r)) {
                             producer.send(new ProducerRecord<>(output, r.key(), r.value()));
                         }
                     }
@@ -89,6 +90,7 @@ public class PurchaseProcessor {
                     // metadata carries our generation, so a zombie's commit fails.
                     producer.sendOffsetsToTransaction(records.nextOffsets(), consumer.groupMetadata());
                     commit(producer);
+                    backoff = 100;
                 } catch (ProducerFencedException e) {
                     // Another producer with our transactional ID took over; this
                     // one can never be used again.
@@ -104,6 +106,9 @@ public class PurchaseProcessor {
                     System.err.println("transaction aborted, reading again from committed offsets: " + e);
                     producer.abortTransaction();
                     rewind(consumer);
+                    // An error that lasts would otherwise repeat this at full speed.
+                    Thread.sleep(backoff);
+                    backoff = Math.min(2 * backoff, 2000);
                 }
             }
         } catch (WakeupException e) {
@@ -139,10 +144,13 @@ public class PurchaseProcessor {
         }
     }
 
-    static boolean isPurchase(byte[] value) {
+    // A record that cannot be read is left out, and the log says which one: it
+    // may have been a purchase. L8 sends such records to a dead-letter topic.
+    static boolean isPurchase(ConsumerRecord<byte[], byte[]> r) {
         try {
-            return GameEvent.PURCHASE.equals(GameEvent.parse(value).eventType());
+            return GameEvent.PURCHASE.equals(GameEvent.parse(r.value()).eventType());
         } catch (IOException e) {
+            System.err.printf("skipping undecodable record at %d/%d: %s%n", r.partition(), r.offset(), e.getMessage());
             return false;
         }
     }

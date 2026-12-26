@@ -94,9 +94,11 @@ public class LiveOpsConsumer {
         pprops.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
         pprops.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
 
-        try (var db = Database.open(dsn); KafkaProducer<byte[], byte[]> out = new KafkaProducer<>(pprops)) {
+        try (var db = Database.open(dsn);
+                Decoder decoder = new Decoder(registry);
+                KafkaProducer<byte[], byte[]> out = new KafkaProducer<>(pprops)) {
             Database.ensureSchema(db, APPLIED_SCHEMA);
-            LiveOpsConsumer app = new LiveOpsConsumer(db, new Decoder(registry), out, dlq);
+            LiveOpsConsumer app = new LiveOpsConsumer(db, decoder, out, dlq);
 
             // The retry path is its own consumer group, so waiting for a
             // retry's due time never holds up the main topic. It stays a
@@ -107,6 +109,7 @@ public class LiveOpsConsumer {
                 KafkaShareConsumer<byte[], byte[]> main = shareConsumer(brokers, group);
                 System.err.printf("instance %d joined share group %s%n", instance, group);
                 runBoth(() -> app.share(main, topic), retryLoop, () -> {
+                    decoder.stop(); // or a registry outage would hold up the shutdown
                     main.wakeup();
                     retries.wakeup();
                 });
@@ -114,6 +117,7 @@ public class LiveOpsConsumer {
                 KafkaConsumer<byte[], byte[]> main = consumer(brokers, group, group + "-" + instance, protocol);
                 System.err.printf("instance %d joined group %s%n", instance, group);
                 runBoth(() -> consume(main, topic, app::handle), retryLoop, () -> {
+                    decoder.stop(); // or a registry outage would hold up the shutdown
                     main.wakeup();
                     retries.wakeup();
                 });

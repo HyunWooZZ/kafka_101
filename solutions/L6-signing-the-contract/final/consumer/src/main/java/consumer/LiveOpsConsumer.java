@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import javax.sql.DataSource;
@@ -67,7 +69,7 @@ public class LiveOpsConsumer {
         long instance = flags.integer("instance", 0);
         String registry = flags.string("registry", Lab.REGISTRY_URL);
 
-        try (var db = Database.open(dsn)) {
+        try (var db = Database.open(dsn); avro) {
             Database.ensureSchema(db, APPLIED_SCHEMA);
 
             // Confluent's deserializer, used directly on the record bytes. Its
@@ -106,13 +108,16 @@ public class LiveOpsConsumer {
     }
 
     static final KafkaAvroDeserializer avro = new KafkaAvroDeserializer();
+    // Open once SIGTERM arrives, so that waiting for the registry ends too.
+    static final CountDownLatch stopping = new CountDownLatch(1);
     // Our reader schema: Avro resolution reads v1 records into v2's shape and
     // fills platform from v2's default, "unknown".
     static final Schema READER = Schemas.gameEvent(2);
 
     // decode turns a record value into an event. While the registry is down it
     // keeps retrying: skipping the record would lose it, and exiting would only
-    // hand the partition to an instance with the same problem.
+    // hand the partition to an instance with the same problem. A shutdown ends
+    // the wait the way it ends a poll, with a WakeupException.
     static Event decode(String topic, byte[] value) throws InterruptedException {
         for (long backoff = 100; ; backoff = Math.min(2 * backoff, 2000)) {
             try {
@@ -122,7 +127,9 @@ public class LiveOpsConsumer {
                     throw e; // a broken record; L8 sends those to a dead-letter topic
                 }
                 System.err.printf("schema registry unavailable (%s); retrying in %d ms%n", e.getMessage(), backoff);
-                Thread.sleep(backoff);
+                if (stopping.await(backoff, TimeUnit.MILLISECONDS)) {
+                    throw new WakeupException();
+                }
             }
         }
     }
@@ -229,6 +236,7 @@ public class LiveOpsConsumer {
     static void stopOnShutdown(KafkaConsumer<?, ?> consumer) {
         Thread main = Thread.currentThread();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            stopping.countDown();
             consumer.wakeup();
             try {
                 main.join();

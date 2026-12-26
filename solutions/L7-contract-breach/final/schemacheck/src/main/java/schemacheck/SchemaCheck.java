@@ -29,11 +29,11 @@ public class SchemaCheck {
         RegisterSchemaRequest request = new RegisterSchemaRequest();
         request.setSchema(text);
         List<String> problems;
-        try {
+        try (RestService rest = new RestService(registry)) {
             // Version null is POST /compatibility/subjects/{s}/versions: the
             // registry checks every version the subject's compatibility covers
             // (all of them for a transitive mode). "latest" would check one.
-            problems = new RestService(registry).testCompatibility(request, subject, VERSION, false, true);
+            problems = rest.testCompatibility(request, subject, VERSION, false, true);
         } catch (RestClientException e) {
             if (e.getStatus() == 404) {
                 // A new subject: there is nothing to be compatible with. The
