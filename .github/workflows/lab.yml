@@ -36,8 +36,12 @@ jobs:
         run: |
           for c in zones dr monitoring schema-registry; do scripts/cluster.sh start "$c"; done
           scripts/cluster.sh idle connect
-          for c in $(scripts/cluster.sh idle); do scripts/cluster.sh stop "$c"; done
-          test -z "$(scripts/cluster.sh idle)"
+          # Assigned first: a failed command inside $(...) would not fail the step.
+          idle=$(scripts/cluster.sh idle)
+          test -n "$idle"
+          for c in $idle; do scripts/cluster.sh stop "$c"; done
+          idle=$(scripts/cluster.sh idle)
+          test -z "$idle"
           kubectl -n kafka get pods
           for c in connect zones dr monitoring schema-registry; do scripts/cluster.sh start "$c"; done
 

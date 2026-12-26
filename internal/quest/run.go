@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -47,7 +48,11 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 			return false, false, nil, err
 		}
 	}
-	r.suggestStop(ctx, l.Needs)
+	needs := l.Needs
+	if q.Run != nil && q.Run.Kind == "zones" {
+		needs = append(slices.Clone(needs), "zones") // runZones starts it
+	}
+	r.suggestStop(ctx, needs)
 
 	passed = true
 	switch {

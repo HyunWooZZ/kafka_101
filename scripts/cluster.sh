@@ -112,9 +112,18 @@ start() {
   esac
 }
 
-# exists says whether the lab has the named resource, e.g. deployment/rustfs.
+# read_lab reads what runs into LAB and TIERED, once for all the questions
+# below. If the API server does not answer, the script ends here: no answer
+# must not look like a lab where nothing runs.
+read_lab() {
+  LAB=$(kubectl -n "$NS" get deployment,statefulset,kafkaconnect,kafka -o name)
+  TIERED=$(kubectl -n "$NS" get kafka studio --ignore-not-found -o jsonpath='{.spec.kafka.tieredStorage}')
+}
+
+# exists says whether read_lab found the resource, e.g. deployment/rustfs.
+# kubectl adds the API group to the kind: deployment.apps/rustfs.
 exists() {
-  [[ -n "$(kubectl -n "$NS" get "$1" --ignore-not-found -o name 2>/dev/null)" ]]
+  grep -qE "^${1%%/*}(\.[a-z0-9.]+)?/${1#*/}\$" <<<"$LAB"
 }
 
 # started says whether an optional component that stop knows is there.
@@ -137,9 +146,7 @@ lakehouse_users() {
   for c in connect flink; do
     if started "$c"; then echo "$c"; fi
   done
-  if [[ -n "$(kubectl -n "$NS" get kafka studio -o jsonpath='{.spec.kafka.tieredStorage}' 2>/dev/null)" ]]; then
-    echo tiered-storage
-  fi
+  if [[ -n "$TIERED" ]]; then echo tiered-storage; fi
 }
 
 # stop removes a component's pods and waits until they are gone. Services,
@@ -153,6 +160,7 @@ stop() {
     schema-registry | lakehouse | connect | flink | monitoring | dr | zones) ;;
     *) echo "unknown component '$component' (known: schema-registry, lakehouse, connect, flink, monitoring, dr, zones)" >&2; return 2 ;;
   esac
+  read_lab
   if ! started "$component"; then
     echo "$component is not running"
     return 0
@@ -200,8 +208,9 @@ stop_pods() {
 # wait_gone waits up to three minutes until `kubectl get` with the given
 # arguments finds nothing.
 wait_gone() {
-  local deadline=$((SECONDS + 180))
-  while [[ -n "$(kubectl -n "$NS" get "$@" --ignore-not-found -o name)" ]]; do
+  local deadline=$((SECONDS + 180)) left
+  # A lookup that fails is no answer: ask again.
+  until left=$(kubectl -n "$NS" get "$@" --ignore-not-found -o name) && [[ -z "$left" ]]; do
     if (( SECONDS > deadline )); then
       echo "still there after three minutes: $*. Try: make status" >&2
       return 1
@@ -213,15 +222,15 @@ wait_gone() {
 # idle prints the started components that neither the named ones nor another
 # started component needs, one per line, in an order stop accepts.
 idle() {
-  local needed=" $* " c users
+  local needed=" $* " c
+  read_lab
   for c in connect flink monitoring dr zones schema-registry; do
     if [[ "$needed" != *" $c "* ]] && started "$c"; then echo "$c"; fi
   done
   # Connect, Flink, and tiered storage keep their files in the lakehouse.
   if [[ "$needed" != *" lakehouse "* && "$needed" != *" flink "* && "$needed" != *" connect "* \
-    && "$needed" != *" tiered-storage "* ]] && started lakehouse; then
-    users=$(lakehouse_users)
-    if [[ "$users" != *tiered-storage* ]]; then echo lakehouse; fi
+    && "$needed" != *" tiered-storage "* && -z "$TIERED" ]] && started lakehouse; then
+    echo lakehouse
   fi
 }
 
