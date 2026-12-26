@@ -111,6 +111,9 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 	})
 	insts.hangDir = runDir
 	insts.unhang() // an interrupted run may have left files
+	// However the run ends, leave no instance behind. The normal end below
+	// stops them first; then this finds none running.
+	defer insts.StopAll(5 * time.Second)
 	if run.FraudFailureRatio > 0 {
 		insts.env = append(insts.env, fmt.Sprintf("%s=%g", envFraudFailureRatio, run.FraudFailureRatio))
 	}
@@ -161,7 +164,6 @@ func (r *Runner) runGroup(ctx context.Context, q *Quest, bin, runDir, protocol s
 	trafficErr := produceTraffic(runCtx, r.Cluster.Brokers, run.Topic.Name, run, board, ledgerPath)
 	producedAt := time.Now()
 	if trafficErr != nil && runCtx.Err() == nil {
-		insts.StopAll(5 * time.Second)
 		return false, nil, trafficErr
 	}
 	r.printf("📤 Game servers finished at t+%s; waiting for the group to catch up\n", producedAt.Sub(start).Round(100*time.Millisecond))

@@ -18,6 +18,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import javax.sql.DataSource;
@@ -58,9 +59,8 @@ public class LiveOpsConsumer {
         String dlq = flags.string("dlq", "game.events.dlq"); // dead-letter topic
         String protocol = flags.string("group-protocol", "classic"); // classic, consumer (KIP-848), or share (KIP-932)
 
-        try (var db = Database.open(dsn)) {
+        try (var db = Database.open(dsn); Decoder decoder = new Decoder(registry)) {
             Database.ensureSchema(db, APPLIED_SCHEMA);
-            Decoder decoder = new Decoder(registry);
             // TODO(L8-2): where do bad records go, where do records wait for another
             // try, and who tries again?
             System.err.println("dead-letter topic (unused so far): " + dlq);
@@ -90,15 +90,17 @@ public class LiveOpsConsumer {
 
             try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props)) {
                 consumer.subscribe(List.of(topic));
-                stopOnShutdown(consumer);
+                stopOnShutdown(consumer, decoder);
                 System.err.printf("instance %d joined group %s%n", instance, group);
                 try {
                     while (true) {
                         ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                         for (TopicPartition tp : records.partitions()) {
                             // An exception here ends the program without committing.
-                            apply(db, decoder, records.records(tp));
+                            handle(db, decoder, records.records(tp));
                         }
+                        // TODO(L8-2): what does this call do if the partitions have
+                        // moved to another instance by now?
                         consumer.commitSync();
                     }
                 } catch (WakeupException e) {
@@ -108,24 +110,35 @@ public class LiveOpsConsumer {
         }
     }
 
-    // apply applies one partition's batch in one transaction.
-    static void apply(DataSource db, Decoder decoder, List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
+    // handle decodes and checks one partition's batch, then applies it. In that
+    // order, so no database connection is held while a record is decoded or
+    // checked: both can wait for another service.
+    static void handle(DataSource db, Decoder decoder, List<ConsumerRecord<byte[], byte[]>> records) throws Exception {
+        List<Decoder.Event> events = new ArrayList<>(records.size());
+        for (ConsumerRecord<byte[], byte[]> r : records) {
+            // TODO(L8-2): which errors will never go away
+            // (Decoder.PoisonException?), and what should happen to this
+            // record instead?
+            Decoder.Event ev = decoder.decode(r.topic(), r.value());
+            // TODO(L8-2): some values are impossible (a purchase with a negative
+            // amount). Should they count?
+            //
+            // TODO(L8-2): checkFraud throws Fraud.TryAgainException for a while
+            // for some events; the same call will pass later. How do you try
+            // again later without making the whole partition wait?
+            Fraud.checkFraud(ev.eventId(), ev.eventTime());
+            events.add(ev);
+        }
+        apply(db, events);
+    }
+
+    // apply applies events in one transaction.
+    static void apply(DataSource db, List<Decoder.Event> events) throws SQLException {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
                     PreparedStatement matchEnd = c.prepareStatement(APPLY_MATCH_END)) {
-                for (ConsumerRecord<byte[], byte[]> r : records) {
-                    // TODO(L8-2): which errors will never go away
-                    // (Decoder.PoisonException?), and what should happen to this
-                    // record instead?
-                    Decoder.Event ev = decoder.decode(r.topic(), r.value());
-                    // TODO(L8-2): some values are impossible (a purchase with a negative
-                    // amount). Should they count?
-                    //
-                    // TODO(L8-2): checkFraud throws Fraud.TryAgainException for a while
-                    // for some events; the same call will pass later. How do you try
-                    // again later without making the whole partition wait?
-                    Fraud.checkFraud(ev.eventId(), ev.eventTime());
+                for (Decoder.Event ev : events) {
                     switch (ev.eventType()) {
                         case GameEvent.PURCHASE -> {
                             purchase.setString(1, ev.eventId());
@@ -153,10 +166,12 @@ public class LiveOpsConsumer {
     }
 
     // quest sends SIGTERM when the run is over, the way Kubernetes does before
-    // it removes a pod. This hook makes a waiting poll throw WakeupException.
-    static void stopOnShutdown(KafkaConsumer<?, ?> consumer) {
+    // it removes a pod. This hook makes a waiting poll or decode throw
+    // WakeupException.
+    static void stopOnShutdown(KafkaConsumer<?, ?> consumer, Decoder decoder) {
         Thread main = Thread.currentThread();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            decoder.stop();
             consumer.wakeup();
             try {
                 main.join();

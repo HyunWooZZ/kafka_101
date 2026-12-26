@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -47,6 +48,11 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 			return false, false, nil, err
 		}
 	}
+	needs := l.Needs
+	if q.Run != nil && q.Run.Kind == "zones" {
+		needs = append(slices.Clone(needs), "zones") // runZones starts it
+	}
+	r.suggestStop(ctx, needs)
 
 	passed = true
 	switch {
@@ -80,6 +86,21 @@ func (r *Runner) start(ctx context.Context, component string) error {
 		return fmt.Errorf("start %s: %w", component, err)
 	}
 	return nil
+}
+
+// suggestStop names the running components this level does not need: they
+// pile up over the levels, and together they do not fit in 16 GB. It stops
+// none itself, because the learner may still be looking at one.
+func (r *Runner) suggestStop(ctx context.Context, needs []string) {
+	cmd := exec.CommandContext(ctx, filepath.Join(r.Root, "scripts", "cluster.sh"), append([]string{"idle"}, needs...)...)
+	cmd.Dir = r.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return // only a tip
+	}
+	for _, c := range strings.Fields(string(out)) {
+		r.printf("💡 This level does not need %s. To free its memory: make stop c=%s\n", c, c)
+	}
 }
 
 // recover waits until the cluster, and for avro runs Schema Registry, are

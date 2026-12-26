@@ -257,6 +257,9 @@ func (r *Runner) flood(ctx context.Context, run *Run, f Flood, passwords map[str
 		"sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"%s\" password=\"%s\";\n",
 		f.User, passwords[f.User])
 	pod := r.Cluster.pod(0)
+	// The file holds the team's password: do not leave it in the pod, also when
+	// writing it is interrupted.
+	defer r.Cluster.kubectl(context.WithoutCancel(ctx), "exec", pod, "--", "rm", "-f", "/tmp/backfill.properties")
 	write := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "exec", "-i", pod, "--",
 		"sh", "-c", "cat > /tmp/backfill.properties")
 	write.Stdin = strings.NewReader(props)

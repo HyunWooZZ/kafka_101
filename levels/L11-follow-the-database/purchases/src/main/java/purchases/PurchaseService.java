@@ -65,6 +65,8 @@ public class PurchaseService {
                         order.executeUpdate();
                     }
                     try {
+                        // TODO(L11-3): what does the open transaction hold while the
+                        // payment provider takes its time?
                         Payments.charge(ev.eventId());
                         c.commit();
                     } catch (Payments.DeclinedException declined) {

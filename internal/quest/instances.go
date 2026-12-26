@@ -45,6 +45,10 @@ func newInstances(bin string, out io.Writer, args func(int) []string) *instances
 func (s *instances) Start(i int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopping {
+		// A late chaos step must not leave an instance nobody stops.
+		return errors.New("the instances are shutting down")
+	}
 	if p, ok := s.procs[i]; ok && p.ProcessState == nil {
 		return fmt.Errorf("instance %d is already running", i)
 	}

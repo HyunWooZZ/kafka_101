@@ -87,7 +87,7 @@ Scores: hints share the points between the full score and a floor of a quarter, 
 | 4 | Flink 2.3 session cluster with the SQL Gateway (plain Deployments; the Kubernetes operator would need Helm and cert-manager, which the Codespace does not have) |
 | 5 | Prometheus, Grafana; Strimzi upgrades and security |
 
-Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run with `scripts/cluster.sh start <component>` (by hand: `make schema-registry`). Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, RustFS, and Lakekeeper (section 10).
+Kafka and PostgreSQL always run. Everything added after Act 1 starts only for the levels that need it: a level lists it in `level.yaml` (`needs: [schema-registry]`), and `quest` starts it before the run with `scripts/cluster.sh start <component>` (by hand: `make schema-registry`). `quest` names the running components a level does not need, and `make stop c=<component>` stops one. Act 1 uses about 7 GiB of the 16 GB Codespace (estimate: Kafka about 3.8 GiB, plus Strimzi, PostgreSQL, k3s, and VS Code); Schema Registry adds about 0.5 GiB. Measure with `kubectl top` on a real Codespace before Act 3 adds Connect, RustFS, and Lakekeeper (section 10).
 
 ### Making failures fair
 

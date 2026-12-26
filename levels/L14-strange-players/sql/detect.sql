@@ -32,6 +32,9 @@ CREATE TABLE alerts (
   'format' = 'json'
 );
 
+-- TODO(L14-2): nobody watches this job at night. If it fails, what restarts
+-- it, and from where?
+--
 -- TODO(L14-2): bots win match after match, far faster than any human
 -- can play. This flags everyone who wins at all.
 -- TODO(L14-4): payment abusers buy the cheapest item again and again.
