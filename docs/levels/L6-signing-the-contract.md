@@ -1,7 +1,7 @@
 # L6 · Signing the Contract
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Serializers" (Avro and Schema Registry)
-> 🎯 Quests: [L6-1](../quests/L6-1.md) 🟢 · [L6-2](../quests/L6-2.md) 🔵 · [L6-3](../quests/L6-3.md) 💀 · [L6-4](../quests/L6-4.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Serializers" (Avro and Schema Registry)<br>
+> 🎯 Quests: [L6-1](../quests/L6-1.md) 🟢 · [L6-2](../quests/L6-2.md) 🔵 · [L6-3](../quests/L6-3.md) 💀 · [L6-4](../quests/L6-4.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

@@ -1,7 +1,7 @@
 # L14 · Strange Players
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (design patterns), then Flink's [window TVFs](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/window-tvf/) and [deduplication](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/deduplication/)
-> 🎯 Quests: [L14-1](../quests/L14-1.md) 🟢 · [L14-2](../quests/L14-2.md) 🔵 · [L14-3](../quests/L14-3.md) 🗺️ · [L14-4](../quests/L14-4.md) 💀 · [L14-5](../quests/L14-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (design patterns), then Flink's [window TVFs](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/window-tvf/) and [deduplication](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/dev/table/sql/queries/deduplication/)<br>
+> 🎯 Quests: [L14-1](../quests/L14-1.md) 🟢 · [L14-2](../quests/L14-2.md) 🔵 · [L14-3](../quests/L14-3.md) 🗺️ · [L14-4](../quests/L14-4.md) 💀 · [L14-5](../quests/L14-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

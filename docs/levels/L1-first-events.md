@@ -1,7 +1,7 @@
 # L1 · First Events
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 1 "Meet Kafka" and chapter 2 "Installing Kafka" (skip the ZooKeeper parts, see below)
-> 🎯 Quests: [L1-1](../quests/L1-1.md) 🟢 · [L1-2](../quests/L1-2.md) 🔵 · [L1-3](../quests/L1-3.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 1 "Meet Kafka" and chapter 2 "Installing Kafka" (skip the ZooKeeper parts, see below)<br>
+> 🎯 Quests: [L1-1](../quests/L1-1.md) 🟢 · [L1-2](../quests/L1-2.md) 🔵 · [L1-3](../quests/L1-3.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

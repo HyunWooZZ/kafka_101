@@ -1,7 +1,7 @@
 # L2 · Event Night
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"
-> 🎯 Quests: [L2-1](../quests/L2-1.md) 🟢 · [L2-2](../quests/L2-2.md) 🔵 · [L2-3](../quests/L2-3.md) 💀 · [L2-4](../quests/L2-4.md) 🧠 · [L2-5](../quests/L2-5.md) 🔵
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3 "Kafka Producers"<br>
+> 🎯 Quests: [L2-1](../quests/L2-1.md) 🟢 · [L2-2](../quests/L2-2.md) 🔵 · [L2-3](../quests/L2-3.md) 💀 · [L2-4](../quests/L2-4.md) 🧠 · [L2-5](../quests/L2-5.md) 🔵<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

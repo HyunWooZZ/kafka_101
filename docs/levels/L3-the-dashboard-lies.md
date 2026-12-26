@@ -1,7 +1,7 @@
 # L3 · The Dashboard Lies
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"
-> 🎯 Quests: [L3-1](../quests/L3-1.md) 🟢 · [L3-2](../quests/L3-2.md) 🔵 · [L3-3](../quests/L3-3.md) 💀 · [L3-4](../quests/L3-4.md) 🔵 · [L3-5](../quests/L3-5.md) 🗺️ · [L3-6](../quests/L3-6.md) 🧠 · [L3-7](../quests/L3-7.md) 🔵
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4 "Kafka Consumers: Reading Data from Kafka"<br>
+> 🎯 Quests: [L3-1](../quests/L3-1.md) 🟢 · [L3-2](../quests/L3-2.md) 🔵 · [L3-3](../quests/L3-3.md) 💀 · [L3-4](../quests/L3-4.md) 🔵 · [L3-5](../quests/L3-5.md) 🗺️ · [L3-6](../quests/L3-6.md) 🧠 · [L3-7](../quests/L3-7.md) 🔵<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

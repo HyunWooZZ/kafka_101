@@ -1,7 +1,7 @@
 # L10 · Small-File Hell
 
-> 📖 Read first: Apache Iceberg's [maintenance guide](https://iceberg.apache.org/docs/latest/maintenance/) and the [Java API quickstart](https://iceberg.apache.org/docs/latest/java-api-quickstart/)
-> 🎯 Quests: [L10-1](../quests/L10-1.md) 🟢 · [L10-2](../quests/L10-2.md) 🔵 · [L10-3](../quests/L10-3.md) 🗺️ · [L10-4](../quests/L10-4.md) 💀 · [L10-5](../quests/L10-5.md) 🧠
+> 📖 Read first: Apache Iceberg's [maintenance guide](https://iceberg.apache.org/docs/latest/maintenance/) and the [Java API quickstart](https://iceberg.apache.org/docs/latest/java-api-quickstart/)<br>
+> 🎯 Quests: [L10-1](../quests/L10-1.md) 🟢 · [L10-2](../quests/L10-2.md) 🔵 · [L10-3](../quests/L10-3.md) 🗺️ · [L10-4](../quests/L10-4.md) 💀 · [L10-5](../quests/L10-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

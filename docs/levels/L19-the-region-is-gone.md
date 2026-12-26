@@ -1,7 +1,7 @@
 # L19 · The Region Is Gone
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 10, "Cross-Cluster Data Mirroring", then Strimzi's [MirrorMaker 2](https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str)
-> 🎯 Quests: [L19-1](../quests/L19-1.md) 🟢 · [L19-2](../quests/L19-2.md) 🔵 · [L19-3](../quests/L19-3.md) 🗺️ · [L19-4](../quests/L19-4.md) 💀 · [L19-5](../quests/L19-5.md) 🧠 · [L19-6](../quests/L19-6.md) 💀 · [L19-7](../quests/L19-7.md) 🗺️
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 10, "Cross-Cluster Data Mirroring", then Strimzi's [MirrorMaker 2](https://strimzi.io/docs/operators/latest/deploying#con-mirrormaker-str)<br>
+> 🎯 Quests: [L19-1](../quests/L19-1.md) 🟢 · [L19-2](../quests/L19-2.md) 🔵 · [L19-3](../quests/L19-3.md) 🗺️ · [L19-4](../quests/L19-4.md) 💀 · [L19-5](../quests/L19-5.md) 🧠 · [L19-6](../quests/L19-6.md) 💀 · [L19-7](../quests/L19-7.md) 🗺️<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
