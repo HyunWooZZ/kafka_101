@@ -10,11 +10,31 @@ NS=kafka
 N=1000
 cd "$ROOT"
 
+catalog=http://localhost:30181/catalog/v1
+prefix=
+
+# cleanup removes what this test creates, also when it fails.
+cleanup() {
+  local status=$?
+  if (( status != 0 )); then
+    kubectl -n "$NS" get kafkaconnector smoke-sink -o yaml >&2 || true
+  fi
+  echo "Removing the smoke test's connector, topic, and table"
+  kubectl -n "$NS" delete kafkaconnector smoke-sink --ignore-not-found --wait --timeout=120s || true
+  kubectl -n "$NS" exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+    --delete --if-exists --topic smoke.events || true
+  if [[ -n "$prefix" ]]; then
+    curl -sS -o /dev/null -X DELETE "$catalog/$prefix/namespaces/smoke/tables/events?purgeRequested=true" || true
+    curl -sS -o /dev/null -X DELETE "$catalog/$prefix/namespaces/smoke" || true
+  fi
+}
+trap cleanup EXIT
+
 scripts/cluster.sh start lakehouse
 scripts/cluster.sh start connect
 
-prefix=$(curl -sSf "http://localhost:30181/catalog/v1/config?warehouse=lake" | jq -r .defaults.prefix)
-curl -sS -o /dev/null -X POST "http://localhost:30181/catalog/v1/$prefix/namespaces" \
+prefix=$(curl -sSf "$catalog/config?warehouse=lake" | jq -r .defaults.prefix)
+curl -sS -o /dev/null -X POST "$catalog/$prefix/namespaces" \
   -H 'content-type: application/json' -d '{"namespace": ["smoke"]}'
 
 kubectl -n "$NS" exec studio-broker-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 \

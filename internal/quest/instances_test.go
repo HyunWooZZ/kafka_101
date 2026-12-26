@@ -27,6 +27,13 @@ func TestInstancesCrashed(t *testing.T) {
 	if n := insts.Crashed(); n != 1 {
 		t.Fatalf("Crashed = %d, want 1", n)
 	}
+	// Stopping twice is harmless, and nothing starts once they are stopped.
+	if killed := insts.StopAll(time.Second); killed != 0 {
+		t.Errorf("a second StopAll killed %d instances, want 0", killed)
+	}
+	if err := insts.Start(1); err == nil {
+		t.Error("an instance started after StopAll")
+	}
 }
 
 // A hung instance sees its file until StopAll removes it, and then ends by

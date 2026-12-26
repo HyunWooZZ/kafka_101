@@ -7,12 +7,22 @@
 #   scripts/cluster.sh start <component>
 #                              start a component that only some levels need
 #                              (they list it under `needs:` in level.yaml)
+#   scripts/cluster.sh stop <component>
+#                              stop one again and free its memory; what it
+#                              stored stays, except in dr and zones, which
+#                              keep their data in memory
+#   scripts/cluster.sh idle [component...]
+#                              print the started components that can be stopped
+#                              and that the named ones do not need
 set -euo pipefail
 
 CLUSTER=kafka-quest
 NS=kafka
 STRIMZI_VERSION=1.4.0
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Temporary files go here, so that a failed command leaves none behind.
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 
 up() {
   if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
@@ -37,12 +47,10 @@ up() {
   wait_for_api
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
   # A file, not a pipe: kubectl_apply may have to apply it more than once.
-  local strimzi
-  strimzi=$(mktemp --suffix=.yaml)
+  local strimzi="$TMP/strimzi.yaml"
   curl -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
     | sed "s/namespace: .*/namespace: ${NS}/" >"$strimzi"
   kubectl_apply -f "$strimzi" >/dev/null
-  rm -f "$strimzi"
   # A rollout watch can die with the API server's hiccups; check once more.
   kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s \
     || { wait_for_api && kubectl -n "$NS" rollout status deployment/strimzi-cluster-operator --timeout=300s; }
@@ -102,6 +110,128 @@ start() {
     zones) start_zones ;;
     *) echo "unknown component '${1:-}' (known: schema-registry, lakehouse, connect, flink, monitoring, security, cruise-control, tiered-storage, dr, zones)" >&2; return 2 ;;
   esac
+}
+
+# read_lab reads what runs into LAB and TIERED, once for all the questions
+# below. If the API server does not answer, the script ends here: no answer
+# must not look like a lab where nothing runs.
+read_lab() {
+  LAB=$(kubectl -n "$NS" get deployment,statefulset,kafkaconnect,kafka -o name)
+  TIERED=$(kubectl -n "$NS" get kafka studio --ignore-not-found -o jsonpath='{.spec.kafka.tieredStorage}')
+}
+
+# exists says whether read_lab found the resource, e.g. deployment/rustfs.
+# kubectl adds the API group to the kind: deployment.apps/rustfs.
+exists() {
+  grep -qE "^${1%%/*}(\.[a-z0-9.]+)?/${1#*/}\$" <<<"$LAB"
+}
+
+# started says whether an optional component that stop knows is there.
+started() {
+  case "$1" in
+    schema-registry) exists deployment/schema-registry ;;
+    lakehouse) exists deployment/rustfs || exists deployment/lakekeeper ;;
+    connect) exists kafkaconnect/lake ;;
+    flink) exists deployment/flink-jobmanager || exists deployment/flink-taskmanager ;;
+    monitoring) exists deployment/prometheus || exists deployment/grafana ;;
+    dr) exists kafka/dr ;;
+    zones) exists statefulset/zones ;;
+    *) return 1 ;;
+  esac
+}
+
+# lakehouse_users prints the started components that keep files in the lakehouse.
+lakehouse_users() {
+  local c
+  for c in connect flink; do
+    if started "$c"; then echo "$c"; fi
+  done
+  if [[ -n "$TIERED" ]]; then echo tiered-storage; fi
+}
+
+# stop removes a component's pods and waits until they are gone. Services,
+# ConfigMaps, and volumes stay: they use no memory, and start finds them again.
+stop() {
+  local component="${1:-}"
+  case "$component" in
+    security | cruise-control | tiered-storage)
+      echo "$component is part of the brokers' configuration and cannot be stopped by itself. For a clean cluster: make down && make up" >&2
+      return 2 ;;
+    schema-registry | lakehouse | connect | flink | monitoring | dr | zones) ;;
+    *) echo "unknown component '$component' (known: schema-registry, lakehouse, connect, flink, monitoring, dr, zones)" >&2; return 2 ;;
+  esac
+  read_lab
+  if ! started "$component"; then
+    echo "$component is not running"
+    return 0
+  fi
+  case "$component" in
+    schema-registry) stop_pods app=schema-registry deployment/schema-registry ;;
+    lakehouse)
+      local users
+      users=$(lakehouse_users | paste -sd ' ' -)
+      if [[ -n "$users" ]]; then
+        echo "the lakehouse is in use by: $users. Stop that first (tiered-storage only goes with make down)." >&2
+        return 1
+      fi
+      stop_pods app=lakekeeper deployment/lakekeeper
+      stop_pods app=rustfs deployment/rustfs
+      ;;
+    # The KafkaConnector resources stay: they run again after the next start.
+    connect) stop_pods strimzi.io/cluster=lake,strimzi.io/kind=KafkaConnect kafkaconnect/lake ;;
+    flink) stop_pods app=flink deployment/flink-jobmanager deployment/flink-taskmanager ;;
+    monitoring)
+      kubectl -n "$NS" patch kafka studio --type=merge -p '{"spec":{"extraMetrics":null}}' >/dev/null
+      stop_pods 'app in (prometheus, grafana)' deployment/prometheus deployment/grafana
+      # Strimzi removes Extra Metrics itself.
+      wait_gone deployment/studio-extra-metrics
+      ;;
+    dr)
+      # Every MirrorMaker 2 of the lab copies to or from this cluster.
+      kubectl -n "$NS" delete kafkamirrormaker2 --all --wait --timeout=180s >/dev/null
+      stop_pods strimzi.io/cluster=dr kafka/dr kafkanodepool/node
+      ;;
+    zones) stop_pods app=zones statefulset/zones ;;
+  esac
+  echo "$component is stopped"
+}
+
+# stop_pods deletes the named resources, then waits until no pod with the
+# label selector is left.
+stop_pods() {
+  local selector="$1"
+  shift
+  kubectl -n "$NS" delete "$@" --ignore-not-found --wait --timeout=180s >/dev/null
+  wait_gone pods -l "$selector"
+}
+
+# wait_gone waits up to three minutes until `kubectl get` with the given
+# arguments finds nothing.
+wait_gone() {
+  local deadline=$((SECONDS + 180)) left
+  # A lookup that fails is no answer: ask again.
+  until left=$(kubectl -n "$NS" get "$@" --ignore-not-found -o name) && [[ -z "$left" ]]; do
+    if (( SECONDS > deadline )); then
+      echo "still there after three minutes: $*. Try: make status" >&2
+      return 1
+    fi
+    sleep 2
+  done
+}
+
+# idle prints the started components that neither the named ones nor another
+# started component needs, one per line, in an order stop accepts.
+idle() {
+  local needed=" $* " c
+  read_lab
+  for c in connect flink monitoring dr zones schema-registry; do
+    if [[ "$needed" != *" $c "* ]] && started "$c"; then echo "$c"; fi
+  done
+  # Connect, Flink, and tiered storage keep their files in the lakehouse.
+  if [[ "$needed" != *" lakehouse "* && "$needed" != *" flink "* && "$needed" != *" connect "* \
+    && "$needed" != *" tiered-storage "* && -z "$TIERED" ]] && started lakehouse; then
+    echo lakehouse
+  fi
 }
 
 # Lab-only keys of RustFS (k8s/rustfs.yaml).
@@ -173,16 +303,31 @@ start_connect() {
 # loaded again. mb is the first build's download, for the message.
 lab_image() {
   local tag image
-  tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
+  tag=$(image_tag "$1")
   image="kafka-quest/$1:$tag"
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "Building $image (the first build downloads about $2 MB)..." >&2
     docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
   fi
+  prune_images "$1" "$tag"
   if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
     k3d image import "$image" -c "$CLUSTER" >&2
   fi
   echo "$image"
+}
+
+# image_tag prints the tag of the image that k8s/<name>/ describes now.
+image_tag() {
+  cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12
+}
+
+# prune_images removes the images of k8s/<name>/ that an older version of its
+# files built. k3d has a copy of its own, so running pods do not need them.
+prune_images() {
+  local old
+  docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=kafka-quest/$1" | while read -r old; do
+    [[ "$old" == "kafka-quest/$1:$2" ]] || docker image rm "$old" >/dev/null || true
+  done
 }
 
 # start_flink builds the Flink image (k8s/flink), loads it into k3d, and
@@ -346,11 +491,9 @@ start_zones() {
   kubectl -n "$NS" create configmap zones-config --from-file=broker.properties="$conf" \
     --dry-run=client -o yaml | kubectl_apply -f - >/dev/null
   hash=$(sha256sum "$conf" | cut -c1-16)
-  local manifest
-  manifest=$(mktemp --suffix=.yaml)
+  local manifest="$TMP/zones.yaml"
   sed "s/@CONFIG_HASH@/$hash/" "$ROOT/k8s/zones.yaml" >"$manifest"
   kubectl_apply -f "$manifest" >/dev/null
-  rm -f "$manifest"
   running=$(kubectl -n "$NS" get pods -l app=zones -o jsonpath='{range .items[*]}{.metadata.annotations.config-hash}{"\n"}{end}' 2>/dev/null)
   if [ -n "$running" ] && grep -qv "^$hash\$" <<<"$running"; then
     echo "zones/broker.properties changed: restarting the three zone nodes"
@@ -390,6 +533,11 @@ wait_for_url() {
 
 down() {
   k3d cluster delete "$CLUSTER"
+  # Keep the current images, which would be downloaded and built again.
+  local name
+  for name in connect flink kafka-tiered; do
+    prune_images "$name" "$(image_tag "$name")"
+  done
 }
 
 status() {
@@ -401,5 +549,7 @@ case "${1:-}" in
   down) down ;;
   status) status ;;
   start) start "${2:-}" ;;
-  *) echo "usage: $0 up|down|status|start <component>" >&2; exit 2 ;;
+  stop) stop "${2:-}" ;;
+  idle) shift; idle "$@" ;;
+  *) echo "usage: $0 up|down|status|start <component>|stop <component>|idle [component...]" >&2; exit 2 ;;
 esac

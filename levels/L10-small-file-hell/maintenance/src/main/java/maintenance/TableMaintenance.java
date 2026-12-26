@@ -33,6 +33,8 @@ public class TableMaintenance {
                     "warehouse", flags.string("warehouse", "lake")));
             Table table = catalog.loadTable(TableIdentifier.parse(flags.string("table", "studio.game_events")));
 
+            // TODO(L10-2b): each step can add a snapshot or remove some. Does the
+            // order matter?
             compactSmallFiles(table);
             expireSnapshots(table);
             rewriteManifests(table);

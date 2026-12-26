@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/apache/iceberg-go/catalog/rest"
+	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 
 	"kafka101/internal/act3"
@@ -153,7 +154,9 @@ func (r *Runner) removeConnector(ctx context.Context, name string) error {
 
 // removeAllConnectors removes every KafkaConnector of the lab's Connect
 // cluster. CDC quests own the database's replication slots, and a source
-// left running by an earlier quest keeps its slot in use.
+// left running by an earlier quest keeps its slot in use. The slots and
+// publications go with the connectors: a slot nobody reads keeps the
+// database's WAL.
 func (r *Runner) removeAllConnectors(ctx context.Context) error {
 	out, err := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "get", "kafkaconnector",
 		"-l", "strimzi.io/cluster=lake", "-o", "jsonpath={.items[*].metadata.name}").Output()
@@ -165,7 +168,12 @@ func (r *Runner) removeAllConnectors(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	conn, err := pgx.Connect(ctx, DSN)
+	if err != nil {
+		return fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	return dropSlotsAndPublications(ctx, conn)
 }
 
 // applyConnector applies a connector file and waits until it runs; ok is

@@ -72,9 +72,6 @@ func (r *Runner) startCDC(ctx context.Context, run *Run, reset func(*pgx.Conn) e
 			c.conn.Close(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := dropSlotsAndPublications(ctx, c.conn); err != nil {
-		return c, false, err
-	}
 	if err := reset(c.conn); err != nil {
 		return c, false, err
 	}

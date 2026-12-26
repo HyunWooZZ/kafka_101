@@ -40,6 +40,7 @@ quest show            # what to do now: the quest you are on
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
 | `make schema-registry`, `make lakehouse`, `make connect`, `make flink`, `make monitoring`, `make security`, `make cruise-control`, `make tiered-storage`, `make dr`, `make zones` | Start one lab component by hand, for a guide's tutorial (`quest check` starts what a level needs) |
+| `make stop c=flink` | Stop one of `schema-registry`, `lakehouse`, `connect`, `flink`, `monitoring`, `dr`, `zones` and free its memory; `quest check` names the ones a level does not need |
 | `make duckdb` / `make flink-sql` | Query the Iceberg tables / open the Flink SQL client |
 
 ## Grading and your record

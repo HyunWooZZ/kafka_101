@@ -60,9 +60,6 @@ func (r *Runner) runOutbox(ctx context.Context, q *Quest, bin, runDir string) (b
 		return false, nil, fmt.Errorf("connect to PostgreSQL: %w", err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
-	if err := dropSlotsAndPublications(ctx, conn); err != nil {
-		return false, nil, err
-	}
 	for _, stmt := range outboxSchema {
 		if _, err := conn.Exec(ctx, stmt); err != nil {
 			return false, nil, fmt.Errorf("%s: %w", stmt, err)
