@@ -1,7 +1,7 @@
 # L16 · Protect the Neighbors
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 11, "Securing Kafka", and the quotas section of chapter 3, then Strimzi's [user authentication and authorization](https://strimzi.io/docs/operators/latest/deploying#assembly-securing-access-str)
-> 🎯 Quests: [L16-1](../quests/L16-1.md) 🟢 · [L16-2](../quests/L16-2.md) 🔵 · [L16-3](../quests/L16-3.md) 🗺️ · [L16-4](../quests/L16-4.md) 💀 · [L16-5](../quests/L16-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 11, "Securing Kafka", and the quotas section of chapter 3, then Strimzi's [user authentication and authorization](https://strimzi.io/docs/operators/latest/deploying#assembly-securing-access-str)<br>
+> 🎯 Quests: [L16-1](../quests/L16-1.md) 🟢 · [L16-2](../quests/L16-2.md) 🔵 · [L16-3](../quests/L16-3.md) 🗺️ · [L16-4](../quests/L16-4.md) 💀 · [L16-5](../quests/L16-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

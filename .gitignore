@@ -10,3 +10,7 @@ record/
 .gradle/
 .kotlin/
 build/
+
+# The guide site
+/site/
+__pycache__/

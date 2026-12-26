@@ -1,7 +1,7 @@
 # L11 · Follow the Database
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines", then Debezium's [PostgreSQL connector overview](https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-overview)
-> 🎯 Quests: [L11-1](../quests/L11-1.md) 🟢 · [L11-2](../quests/L11-2.md) 🔵 · [L11-3](../quests/L11-3.md) 🔵 · [L11-4](../quests/L11-4.md) 💀 · [L11-5](../quests/L11-5.md) 🧠 · [L11-6](../quests/L11-6.md) 🔵 · [L11-7](../quests/L11-7.md) 💀
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines", then Debezium's [PostgreSQL connector overview](https://debezium.io/documentation/reference/stable/connectors/postgresql.html#postgresql-overview)<br>
+> 🎯 Quests: [L11-1](../quests/L11-1.md) 🟢 · [L11-2](../quests/L11-2.md) 🔵 · [L11-3](../quests/L11-3.md) 🔵 · [L11-4](../quests/L11-4.md) 💀 · [L11-5](../quests/L11-5.md) 🧠 · [L11-6](../quests/L11-6.md) 🔵 · [L11-7](../quests/L11-7.md) 💀<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

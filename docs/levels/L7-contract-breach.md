@@ -1,7 +1,7 @@
 # L7 · Contract Breach
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Schema evolution" in the Avro section; then the registry's [schema evolution and compatibility](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
-> 🎯 Quests: [L7-1](../quests/L7-1.md) 💀 · [L7-2](../quests/L7-2.md) 🔵 · [L7-3](../quests/L7-3.md) 🔵 · [L7-4](../quests/L7-4.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 3, "Schema evolution" in the Avro section; then the registry's [schema evolution and compatibility](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)<br>
+> 🎯 Quests: [L7-1](../quests/L7-1.md) 💀 · [L7-2](../quests/L7-2.md) 🔵 · [L7-3](../quests/L7-3.md) 🔵 · [L7-4](../quests/L7-4.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

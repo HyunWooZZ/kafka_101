@@ -1,7 +1,7 @@
 # L5 · Exactly Once
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 8 "Exactly-Once Semantics"
-> 🎯 Quests: [L5-1](../quests/L5-1.md) 🟢 · [L5-2](../quests/L5-2.md) 🔵 · [L5-3](../quests/L5-3.md) 💀 · [L5-4](../quests/L5-4.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 8 "Exactly-Once Semantics"<br>
+> 🎯 Quests: [L5-1](../quests/L5-1.md) 🟢 · [L5-2](../quests/L5-2.md) 🔵 · [L5-3](../quests/L5-3.md) 💀 · [L5-4](../quests/L5-4.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

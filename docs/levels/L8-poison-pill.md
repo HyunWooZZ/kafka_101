@@ -1,7 +1,7 @@
 # L8 · Poison Pill
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4, "Kafka Consumers" (commits and rebalances again, with errors in mind); then [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka)
-> 🎯 Quests: [L8-1](../quests/L8-1.md) 🟢 · [L8-2](../quests/L8-2.md) 💀 · [L8-3](../quests/L8-3.md) 🗺️ · [L8-4](../quests/L8-4.md) 🧠 · [L8-5](../quests/L8-5.md) 🔵
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 4, "Kafka Consumers" (commits and rebalances again, with errors in mind); then [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka)<br>
+> 🎯 Quests: [L8-1](../quests/L8-1.md) 🟢 · [L8-2](../quests/L8-2.md) 💀 · [L8-3](../quests/L8-3.md) 🗺️ · [L8-4](../quests/L8-4.md) 🧠 · [L8-5](../quests/L8-5.md) 🔵<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

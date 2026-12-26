@@ -1,7 +1,7 @@
 # L15 · Make It Visible
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 13, "Monitoring Kafka", then Prometheus's [alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
-> 🎯 Quests: [L15-1](../quests/L15-1.md) 🟢 · [L15-2](../quests/L15-2.md) 🔵 · [L15-3](../quests/L15-3.md) 🗺️ · [L15-4](../quests/L15-4.md) 💀 · [L15-5](../quests/L15-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 13, "Monitoring Kafka", then Prometheus's [alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)<br>
+> 🎯 Quests: [L15-1](../quests/L15-1.md) 🟢 · [L15-2](../quests/L15-2.md) 🔵 · [L15-3](../quests/L15-3.md) 🗺️ · [L15-4](../quests/L15-4.md) 💀 · [L15-5](../quests/L15-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

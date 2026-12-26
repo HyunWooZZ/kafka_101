@@ -1,7 +1,7 @@
 # L18 · The Bottomless Log
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6, "Kafka Internals" (physical storage, segments), then Kafka's [tiered storage](https://kafka.apache.org/documentation/#tiered_storage) docs and [KIP-405](https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage)
-> 🎯 Quests: [L18-1](../quests/L18-1.md) 🟢 · [L18-2](../quests/L18-2.md) 🔵 · [L18-3](../quests/L18-3.md) 🗺️ · [L18-4](../quests/L18-4.md) 💀 · [L18-5](../quests/L18-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6, "Kafka Internals" (physical storage, segments), then Kafka's [tiered storage](https://kafka.apache.org/documentation/#tiered_storage) docs and [KIP-405](https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage)<br>
+> 🎯 Quests: [L18-1](../quests/L18-1.md) 🟢 · [L18-2](../quests/L18-2.md) 🔵 · [L18-3](../quests/L18-3.md) 🗺️ · [L18-4](../quests/L18-4.md) 💀 · [L18-5](../quests/L18-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

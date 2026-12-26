@@ -1,7 +1,7 @@
 # L13 · Guard the State
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (state and reprocessing), then Flink's [Checkpoints](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/ops/state/checkpoints/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)
-> 🎯 Quests: [L13-1](../quests/L13-1.md) 🟢 · [L13-2](../quests/L13-2.md) 🔵 · [L13-3](../quests/L13-3.md) 🗺️ · [L13-4](../quests/L13-4.md) 💀 · [L13-5](../quests/L13-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 14, "Stream Processing" (state and reprocessing), then Flink's [Checkpoints](https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/ops/state/checkpoints/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)<br>
+> 🎯 Quests: [L13-1](../quests/L13-1.md) 🟢 · [L13-2](../quests/L13-2.md) 🔵 · [L13-3](../quests/L13-3.md) 🗺️ · [L13-4](../quests/L13-4.md) 💀 · [L13-5](../quests/L13-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

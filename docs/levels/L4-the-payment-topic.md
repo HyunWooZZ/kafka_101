@@ -1,7 +1,7 @@
 # L4 · The Payment Topic
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6 "Kafka Internals" and chapter 7 "Reliable Data Delivery"; chapter 12 for partition reassignment
-> 🎯 Quests: [L4-1](../quests/L4-1.md) 🟢 · [L4-2](../quests/L4-2.md) 🔵 · [L4-3](../quests/L4-3.md) 💀 · [L4-4](../quests/L4-4.md) 🧠 · [L4-5](../quests/L4-5.md) 🔵 · [L4-6](../quests/L4-6.md) 🗺️
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 6 "Kafka Internals" and chapter 7 "Reliable Data Delivery"; chapter 12 for partition reassignment<br>
+> 🎯 Quests: [L4-1](../quests/L4-1.md) 🟢 · [L4-2](../quests/L4-2.md) 🔵 · [L4-3](../quests/L4-3.md) 💀 · [L4-4](../quests/L4-4.md) 🧠 · [L4-5](../quests/L4-5.md) 🔵 · [L4-6](../quests/L4-6.md) 🗺️<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

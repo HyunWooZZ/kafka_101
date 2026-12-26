@@ -1,7 +1,7 @@
 # L9 · Topics into Tables
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines" (Kafka Connect), then the Apache Iceberg [table spec overview](https://iceberg.apache.org/spec/#overview)
-> 🎯 Quests: [L9-1](../quests/L9-1.md) 🟢 · [L9-2](../quests/L9-2.md) 🔵 · [L9-3](../quests/L9-3.md) 💀 · [L9-4](../quests/L9-4.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 9, "Building Data Pipelines" (Kafka Connect), then the Apache Iceberg [table spec overview](https://iceberg.apache.org/spec/#overview)<br>
+> 🎯 Quests: [L9-1](../quests/L9-1.md) 🟢 · [L9-2](../quests/L9-2.md) 🔵 · [L9-3](../quests/L9-3.md) 💀 · [L9-4](../quests/L9-4.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story

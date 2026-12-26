@@ -1,7 +1,7 @@
 # L17 · Scaling Out
 
-> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 12, "Administering Kafka" (partition management and reassignment), then Strimzi's [Cruise Control for cluster rebalancing](https://strimzi.io/docs/operators/latest/deploying#cruise-control-concepts-str)
-> 🎯 Quests: [L17-1](../quests/L17-1.md) 🟢 · [L17-2](../quests/L17-2.md) 🔵 · [L17-3](../quests/L17-3.md) 🗺️ · [L17-4](../quests/L17-4.md) 💀 · [L17-5](../quests/L17-5.md) 🧠
+> 📖 Read first: *Kafka: The Definitive Guide* (2nd ed.), chapter 12, "Administering Kafka" (partition management and reassignment), then Strimzi's [Cruise Control for cluster rebalancing](https://strimzi.io/docs/operators/latest/deploying#cruise-control-concepts-str)<br>
+> 🎯 Quests: [L17-1](../quests/L17-1.md) 🟢 · [L17-2](../quests/L17-2.md) 🔵 · [L17-3](../quests/L17-3.md) 🗺️ · [L17-4](../quests/L17-4.md) 💀 · [L17-5](../quests/L17-5.md) 🧠<br>
 > ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
