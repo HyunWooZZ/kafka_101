@@ -31,12 +31,21 @@ jobs:
       - name: Smoke-test the lakehouse and Kafka Connect
         run: scripts/lab-smoke.sh
 
+      # A stopped component must free its memory and start again.
+      - name: Stop and restart the optional components
+        run: |
+          for c in zones dr monitoring schema-registry; do scripts/cluster.sh start "$c"; done
+          scripts/cluster.sh idle connect
+          for c in $(scripts/cluster.sh idle); do scripts/cluster.sh stop "$c"; done
+          test -z "$(scripts/cluster.sh idle)"
+          kubectl -n kafka get pods
+          for c in connect zones dr monitoring schema-registry; do scripts/cluster.sh start "$c"; done
+
       - name: Cluster state on failure
         if: failure()
         run: |
           kubectl -n kafka get kafkaconnect,kafkaconnector,deployment,pods -o wide || true
           kubectl -n kafka describe kafkaconnect lake || true
-          kubectl -n kafka get kafkaconnector smoke-sink -o yaml || true
           kubectl -n kafka logs deployment/lakekeeper --tail=100 || true
           kubectl -n kafka logs deployment/rustfs --tail=50 || true
           kubectl -n kafka logs -l strimzi.io/cluster=lake,strimzi.io/kind=KafkaConnect --tail=300 || true

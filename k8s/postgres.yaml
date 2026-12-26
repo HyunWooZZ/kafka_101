@@ -28,7 +28,9 @@ spec:
         - name: postgres
           image: postgres:17.12-alpine
           # Logical replication is off by default; Debezium needs it in Act 3.
-          args: ["-c", "wal_level=logical", "-c", "max_connections=200"]
+          # A replication slot nobody reads keeps WAL; past the cap PostgreSQL
+          # gives the slot up instead of filling the 1 GiB volume.
+          args: ["-c", "wal_level=logical", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=512MB"]
           env:
             - {name: POSTGRES_DB, value: studio}
             - {name: POSTGRES_USER, value: studio}

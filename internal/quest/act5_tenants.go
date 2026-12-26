@@ -263,6 +263,8 @@ func (r *Runner) flood(ctx context.Context, run *Run, f Flood, passwords map[str
 	if out, err := write.CombinedOutput(); err != nil {
 		return fmt.Errorf("write the backfill job's config: %v: %s", err, out)
 	}
+	// It holds the team's password: do not leave it in the pod.
+	defer r.Cluster.kubectl(context.WithoutCancel(ctx), "exec", pod, "--", "rm", "-f", "/tmp/backfill.properties")
 	board, err := newBoard(run)
 	if err != nil {
 		return err

@@ -21,14 +21,17 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import javax.sql.DataSource;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import studio.Database;
@@ -89,9 +92,9 @@ public class LiveOpsConsumer {
                         ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
                         for (TopicPartition tp : records.partitions()) {
                             // An exception here ends the program without committing.
-                            apply(db, topic, records.records(tp));
+                            handle(db, topic, records.records(tp));
                         }
-                        consumer.commitSync();
+                        commit(consumer);
                     }
                 } catch (WakeupException e) {
                     // Shutting down.
@@ -110,24 +113,38 @@ public class LiveOpsConsumer {
         return new Event(ev.eventId(), ev.eventType(), ev.playerId(), ev.amount(), ev.result(), null);
     }
 
-    // apply applies one partition's batch in one transaction.
-    static void apply(DataSource db, String topic, List<ConsumerRecord<byte[], byte[]>> records) throws SQLException {
+    // handle decodes and checks one partition's batch, then applies it. In that
+    // order, so no database connection is held while a record is decoded or
+    // checked: both can wait for another service.
+    static void handle(DataSource db, String topic, List<ConsumerRecord<byte[], byte[]>> records) throws SQLException {
+        List<Event> events = new ArrayList<>(records.size());
+        int skipped = 0;
+        for (ConsumerRecord<byte[], byte[]> r : records) {
+            Event ev;
+            try {
+                ev = decode(topic, r.value());
+            } catch (Exception e) {
+                if (skipped++ == 0) {
+                    System.err.printf("skipping undecodable record at %d/%d: %s%n", r.partition(), r.offset(), e);
+                }
+                continue;
+            }
+            Fraud.fraudCheck(ev.eventId());
+            events.add(ev);
+        }
+        if (skipped > 1) {
+            System.err.printf("skipped %d undecodable records in partition %d%n", skipped, records.get(0).partition());
+        }
+        apply(db, events);
+    }
+
+    // apply applies events in one transaction.
+    static void apply(DataSource db, List<Event> events) throws SQLException {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try (PreparedStatement purchase = c.prepareStatement(APPLY_PURCHASE);
                     PreparedStatement matchEnd = c.prepareStatement(APPLY_MATCH_END)) {
-                int skipped = 0;
-                for (ConsumerRecord<byte[], byte[]> r : records) {
-                    Event ev;
-                    try {
-                        ev = decode(topic, r.value());
-                    } catch (Exception e) {
-                        if (skipped++ == 0) {
-                            System.err.printf("skipping undecodable record at %d/%d: %s%n", r.partition(), r.offset(), e);
-                        }
-                        continue;
-                    }
-                    Fraud.fraudCheck(ev.eventId());
+                for (Event ev : events) {
                     switch (ev.eventType()) {
                         case GameEvent.PURCHASE -> {
                             purchase.setString(1, ev.eventId());
@@ -146,9 +163,6 @@ public class LiveOpsConsumer {
                     // TODO(L6-3): keep player_platform up to date. What should a v1
                     // event (written before platform existed) store?
                 }
-                if (skipped > 1) {
-                    System.err.printf("skipped %d undecodable records in partition %d%n", skipped, records.get(0).partition());
-                }
                 purchase.executeBatch();
                 matchEnd.executeBatch();
                 c.commit();
@@ -156,6 +170,17 @@ public class LiveOpsConsumer {
                 c.rollback();
                 throw e;
             }
+        }
+    }
+
+    static void commit(KafkaConsumer<?, ?> consumer) {
+        try {
+            consumer.commitSync();
+        } catch (CommitFailedException | RebalanceInProgressException e) {
+            // The partitions moved on before the commit, or are about to. Their
+            // next owner replays these records, and applying them again changes
+            // nothing (see L3).
+            System.err.println("commit: " + e.getMessage());
         }
     }
 

@@ -8,18 +8,22 @@ import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.errors.WakeupException;
 import studio.Schemas;
 
 /**
  * Reads the Confluent wire format into schema v2's shape. Confluent's
  * deserializer caches schemas by ID; while the registry is unreachable,
- * decode waits and tries again.
+ * decode waits and tries again, until stop is called: then it throws
+ * WakeupException, as a waiting poll does after wakeup.
  */
-final class Decoder {
+final class Decoder implements AutoCloseable {
     /** A game event as schema v2 describes it, reduced to what the tables need. */
     record Event(String eventId, String eventType, String playerId, long amount, String result, Instant eventTime) {}
 
@@ -34,6 +38,7 @@ final class Decoder {
 
     private static final Schema READER = Schemas.gameEvent(2);
     private final KafkaAvroDeserializer avro = new KafkaAvroDeserializer();
+    private final CountDownLatch stopping = new CountDownLatch(1);
 
     Decoder(String registry) {
         avro.configure(Map.of(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, registry), false);
@@ -50,9 +55,22 @@ final class Decoder {
                     throw new PoisonException(e.getMessage() + causes(e), e);
                 }
                 System.err.printf("schema registry unavailable (%s); retrying in %d ms%n", e.getMessage(), backoff);
-                Thread.sleep(backoff);
+                if (stopping.await(backoff, TimeUnit.MILLISECONDS)) {
+                    throw new WakeupException();
+                }
             }
         }
+    }
+
+    /** Ends a wait for the registry, now and from here on. Any thread may call it. */
+    void stop() {
+        stopping.countDown();
+    }
+
+    /** Closes the registry client. */
+    @Override
+    public void close() {
+        avro.close();
     }
 
     // A registry that does not answer is an IOException. One that answers 503,

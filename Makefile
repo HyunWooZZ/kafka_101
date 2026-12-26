@@ -2,7 +2,7 @@ K3D_VERSION := v5.9.0
 DUCKDB_VERSION := v2.0.1
 DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status schema-registry lakehouse connect flink flink-sql monitoring security cruise-control tiered-storage dr zones duckdb build hooks
+.PHONY: tools up down status stop schema-registry lakehouse connect flink flink-sql monitoring security cruise-control tiered-storage dr zones duckdb build hooks
 
 ## tools: install k3d if missing, and the DuckDB CLI into bin/ for Act 3
 ## (kubectl comes with the dev container)
@@ -24,6 +24,10 @@ down:
 ## status: show the Kafka pods
 status:
 	scripts/cluster.sh status
+
+## stop: stop one optional component and free its memory: make stop c=flink
+stop:
+	scripts/cluster.sh stop $(c)
 
 ## schema-registry: start Schema Registry (Act 2 levels start it on their own)
 schema-registry:

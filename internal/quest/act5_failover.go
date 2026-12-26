@@ -45,6 +45,8 @@ func (r *Runner) runFailover(ctx context.Context, q *Quest, runDir string) (bool
 		return false, nil, err
 	}
 
+	// Whatever happens, do not leave MirrorMaker 2 copying until the next run.
+	defer r.Cluster.kubectl(context.WithoutCancel(ctx), "delete", "kafkamirrormaker2", name, "--ignore-not-found", "--wait")
 	r.printf("🪞 Applying %s and waiting for MirrorMaker 2\n", rel(r.Root, path))
 	if err := r.Cluster.kubectl(ctx, "apply", "-f", path); err != nil {
 		return false, nil, err

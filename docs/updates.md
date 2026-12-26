@@ -33,6 +33,13 @@ Then `git add` the files and `git commit`.
 
 ## Updates
 
+### 2026-12-26: stop what you do not need, and tidier given code
+
+- **`make stop c=<component>`** stops one optional lab component and frees its memory: `schema-registry`, `lakehouse`, `connect`, `flink`, `monitoring`, `dr`, or `zones`. `quest check` names the running ones a level does not need, and stops none itself. Run `make build` after merging.
+- **Given code changed in three starters**: L6's `LiveOpsConsumer.java`, L7's `Upcaster.java`, and L8's `LiveOpsConsumer.java` and `Decoder.java`. The quests, SLOs, and scores are the same, so every pass still counts. L10's `TableMaintenance.java`, L11's `PurchaseService.java`, and L14's `detect.sql` got one more `TODO` question each, and so did L8's consumer.
+- **If you have already changed one of these files**, commit your work before you merge. If Git reports a conflict, keep your version (`git checkout --ours <file>`): it still builds and is graded the same way.
+- quest cleans up after itself in more places when a run fails. PostgreSQL limits the WAL a replication slot can keep, so it restarts once at the next `make up`; its data stays.
+
 ### 2026-12-25 (3): larger pictures
 
 - **Click a picture on the site to enlarge it.** It opens in the full window with its numbered steps next to it. Esc or a click closes it.
