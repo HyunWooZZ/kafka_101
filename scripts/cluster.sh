@@ -48,7 +48,7 @@ up() {
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
   # A file, not a pipe: kubectl_apply may have to apply it more than once.
   local strimzi="$TMP/strimzi.yaml"
-  curl -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
+  curl --retry 6 --retry-all-errors -sSfL "https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml" \
     | sed "s/namespace: .*/namespace: ${NS}/" >"$strimzi"
   kubectl_apply -f "$strimzi" >/dev/null
   # A rollout watch can die with the API server's hiccups; check once more.

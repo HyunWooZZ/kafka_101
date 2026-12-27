@@ -5,11 +5,9 @@ package quest
 // at no other time.
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -268,11 +266,8 @@ func (r *Runner) loadRules(ctx context.Context, path string) (bool, error) {
 		return false, nil
 	}
 	r.printf("📜 Loading %s into Prometheus\n", rel(r.Root, path))
-	cmd := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "exec", "-i", "deploy/prometheus", "--",
-		"sh", "-c", "cat > /etc/prometheus/rules/rules.yaml")
-	cmd.Stdin = bytes.NewReader(b)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return false, fmt.Errorf("copy rules into Prometheus: %v: %s (try `make monitoring`)", err, out)
+	if err := r.Cluster.writePodFile(ctx, "deploy/prometheus", "/etc/prometheus/rules/rules.yaml", b); err != nil {
+		return false, fmt.Errorf("copy rules into Prometheus: %w (try `make monitoring`)", err)
 	}
 	if err := act5.Reload(ctx); err != nil {
 		r.printf("❌ Prometheus rejected %s: %v\n", rel(r.Root, path), err)

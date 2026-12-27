@@ -1,17 +1,26 @@
 K3D_VERSION := v5.9.0
 DUCKDB_VERSION := v2.0.1
-DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
+ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
+SUDO := $(if $(filter 0,$(shell id -u)),,sudo)
+
+# Downloads try again for about a minute when a host has a bad moment (CI met
+# a 503), and a download that still fails ends the recipe, also in a pipe.
+CURL := curl --retry 6 --retry-all-errors
+SHELL := bash
+.SHELLFLAGS := -o pipefail -c
 
 .PHONY: tools up down status stop schema-registry lakehouse connect flink flink-sql monitoring security cruise-control tiered-storage dr zones duckdb build hooks
 
 ## tools: install k3d if missing, and the DuckDB CLI into bin/ for Act 3
 ## (kubectl comes with the dev container)
 tools: bin/duckdb
-	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+	@command -v k3d >/dev/null || { mkdir -p bin \
+	  && $(CURL) -sSfL -o bin/k3d https://github.com/k3d-io/k3d/releases/download/$(K3D_VERSION)/k3d-linux-$(ARCH) \
+	  && $(SUDO) install -m 755 bin/k3d /usr/local/bin/k3d; }
 
 bin/duckdb:
 	mkdir -p bin
-	curl -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(DUCKDB_ARCH).tar.gz | tar xz -C bin duckdb
+	$(CURL) -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(ARCH).tar.gz | tar xz -C bin duckdb
 
 ## up: create the k3s cluster and start Kafka (takes a few minutes the first time)
 up: tools
