@@ -260,11 +260,8 @@ func (r *Runner) flood(ctx context.Context, run *Run, f Flood, passwords map[str
 	// The file holds the team's password: do not leave it in the pod, also when
 	// writing it is interrupted.
 	defer r.Cluster.kubectl(context.WithoutCancel(ctx), "exec", pod, "--", "rm", "-f", "/tmp/backfill.properties")
-	write := exec.CommandContext(ctx, "kubectl", "-n", r.Cluster.Namespace, "exec", "-i", pod, "--",
-		"sh", "-c", "cat > /tmp/backfill.properties")
-	write.Stdin = strings.NewReader(props)
-	if out, err := write.CombinedOutput(); err != nil {
-		return fmt.Errorf("write the backfill job's config: %v: %s", err, out)
+	if err := r.Cluster.writePodFile(ctx, pod, "/tmp/backfill.properties", []byte(props)); err != nil {
+		return fmt.Errorf("write the backfill job's config: %w", err)
 	}
 	board, err := newBoard(run)
 	if err != nil {
